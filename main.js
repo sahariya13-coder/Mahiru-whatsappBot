@@ -34,6 +34,42 @@ const OWNER_CONTACT_LINK = OWNER_CONTACT_USERNAME
 const groupOwnerNoticeInFlight = new Set();
 const groupPublicNoticeInFlight = new Set();
 const groupActivationTriggerNoticeInFlight = new Set();
+
+// WhatsApp/Baileys can redeliver the same notify event. Keep a bounded
+// idempotency cache so one incoming message can trigger only one AI reply.
+const processedIncomingMessages = new Map();
+const MESSAGE_DEDUPE_TTL_MS = 3 * 60 * 1000;
+const MAX_PROCESSED_MESSAGE_IDS = 2000;
+
+function isDuplicateIncomingMessage(message) {
+    const key = message?.key || {};
+    const messageId = String(key.id || '').trim();
+    const chatId = String(key.remoteJid || '').trim();
+    if (!messageId || !chatId) return false;
+
+    const senderId = String(key.participant || key.remoteJid || '').trim();
+    const dedupeKey = chatId + '|' + senderId + '|' + messageId;
+    const now = Date.now();
+    const previousAt = processedIncomingMessages.get(dedupeKey);
+
+    if (previousAt && now - previousAt < MESSAGE_DEDUPE_TTL_MS) {
+        console.log('[MESSAGE DEDUPE] Ignored repeated WhatsApp delivery:', messageId);
+        return true;
+    }
+
+    processedIncomingMessages.set(dedupeKey, now);
+
+    if (processedIncomingMessages.size > MAX_PROCESSED_MESSAGE_IDS) {
+        for (const [id, timestamp] of processedIncomingMessages) {
+            if (now - timestamp >= MESSAGE_DEDUPE_TTL_MS) processedIncomingMessages.delete(id);
+        }
+        while (processedIncomingMessages.size > MAX_PROCESSED_MESSAGE_IDS) {
+            processedIncomingMessages.delete(processedIncomingMessages.keys().next().value);
+        }
+    }
+
+    return false;
+}
 const { extractInteractiveCommand } = require('./lib/buttonEngine');
 const { setGroupFeature, FEATURES: REMOTE_GROUP_FEATURES } = require('./lib/groupFeatureControl');
 const { autotypingCommand, isAutotypingEnabled, handleAutotypingForMessage, handleAutotypingForCommand, showTypingAfterCommand } = require('./commands/autotyping');
@@ -335,6 +371,8 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
         const message = messages[0];
         if (!message?.message) return;
+        // Ignore duplicate delivery before any side effects or AI processing.
+        if (isDuplicateIncomingMessage(message)) return;
         // Detect known bot-library message IDs before ordinary command processing.
         if (await antibotCommand.handleAntibotDetection(sock, message)) return;
 
