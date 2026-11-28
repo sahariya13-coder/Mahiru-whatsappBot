@@ -473,7 +473,7 @@ const settings = {
             antiRepeatWindow: envNum('EMOJI_ANTI_REPEAT_WINDOW', 18, { min: 5, max: 40 }),
             useContextPool: true,
             reactOnCommands: true,
-            reactOnChat: envBool('SMART_REACTIONS_ENABLED', true)
+            reactOnChat: false // Permanently disabled.
         },
 
         // ১০. পার্সোনা লক ও প্রেজেন্স/সিন-অ্যাওয়্যার স্মার্ট টেকওভার
