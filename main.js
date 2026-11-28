@@ -390,8 +390,18 @@ async function handleMessages(sock, messageUpdate, printLog) {
         }
 
         chatId = message.key.remoteJid;
-        const senderId = message.key.participant || message.key.remoteJid;
         const isGroup = chatId.endsWith('@g.us');
+        // Prefer Baileys' LID identity over PN when both are present. This keeps
+        // the configured Owner LID intact through authorization and AI prompting.
+        const senderIdentityCandidates = [
+            message.key?.participantAlt,
+            message.key?.remoteJidAlt,
+            message.key?.participant,
+            message.key?.remoteJid
+        ].filter(value => typeof value === 'string' && value.trim() &&
+            !value.endsWith('@g.us') && value !== 'status@broadcast');
+        const senderId = senderIdentityCandidates.find(value => value.toLowerCase().endsWith('@lid')) ||
+            senderIdentityCandidates[0] || message.key.remoteJid;
         const senderIsSudo = await isSudo(senderId);
         const senderIsOwnerOrSudo = await isOwnerOrSudo(senderId, sock, chatId, message);
 
