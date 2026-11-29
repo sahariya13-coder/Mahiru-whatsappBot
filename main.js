@@ -446,7 +446,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
         // Handle .mode before group activation, ban, PM-blocker and System Control gates.
         // Authorization is still enforced here using the verified Owner/Sudo identity.
-        if (/^\\.mode(?:\\s|$)/i.test(userMessage)) {
+        if (/^\.mode(?:\s|$)/i.test(userMessage)) {
             if (!message.key.fromMe && !senderIsOwnerOrSudo) {
                 await sock.sendMessage(chatId, {
                     text: 'শুধু Bot Owner/Sudo এই কমান্ড ব্যবহার করতে পারবে।'
@@ -468,7 +468,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 return;
             }
 
-            const modeArgs = userMessage.trim().split(/\\s+/);
+            const modeArgs = userMessage.trim().split(/\s+/);
             const target = modeArgs[1]?.toLowerCase();
             const action = modeArgs[2]?.toLowerCase();
             const fallback = modeData.isPublic === false ? 'private' : 'public';
@@ -477,10 +477,10 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
             if (!target) {
                 await sock.sendMessage(chatId, {
-                    text: '*MAHIRU ACCESS MODES*\\n\\n' +
-                        'Group: *' + modeData.groupMode + '*\\nInbox: *' + modeData.inboxMode + '*\\n\\n' +
-                        '.mode group public/private — Group mode\\n' +
-                        '.mode inbox public/private — Inbox mode\\n' +
+                    text: '*MAHIRU ACCESS MODES*\n\n' +
+                        'Group: *' + modeData.groupMode + '*\nInbox: *' + modeData.inboxMode + '*\n\n' +
+                        '.mode group public/private — Group mode\n' +
+                        '.mode inbox public/private — Inbox mode\n' +
                         '.mode public/private — দুটো একসাথে'
                 }, { quoted: message });
                 return;
@@ -495,7 +495,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 modeData[target === 'group' ? 'groupMode' : 'inboxMode'] = action;
             } else {
                 await sock.sendMessage(chatId, {
-                    text: 'ব্যবহার:\\n.mode group public/private\\n.mode inbox public/private\\n.mode public/private'
+                    text: 'ব্যবহার:\n.mode group public/private\n.mode inbox public/private\n.mode public/private'
                 }, { quoted: message });
                 return;
             }
@@ -509,7 +509,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                     by: senderId
                 });
                 await sock.sendMessage(chatId, {
-                    text: '✅ *MAHIRU MODE UPDATED*\\n\\nGroup: *' + modeData.groupMode + '*\\nInbox: *' + modeData.inboxMode + '*'
+                    text: '✅ *MAHIRU MODE UPDATED*\n\nGroup: *' + modeData.groupMode + '*\nInbox: *' + modeData.inboxMode + '*'
                 }, { quoted: message });
             } catch (error) {
                 console.error('[MODE] Could not save access settings:', error?.message || error);
