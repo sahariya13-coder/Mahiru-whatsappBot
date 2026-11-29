@@ -653,8 +653,8 @@ async function handleMessages(sock, messageUpdate, printLog) {
             await Antilink(message, sock);
         }
 
-        // PM blocker
-        if (!isGroup && !message.key.fromMe && !senderIsSudo) {
+        // PM blocker: allow .mode to reach its Owner/Sudo authorization gate.
+        if (!isGroup && !message.key.fromMe && !senderIsSudo && !/^\.mode(?:\s|$)/i.test(userMessage)) {
             try {
                 const pmState = readPmBlockerState();
                 if (pmState.enabled) {
