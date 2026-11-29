@@ -571,8 +571,9 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 botMentionIds.has(normalizeGroupParticipantJid(jid))
             );
             const isCommand = /^\./.test(userMessage);
-            // Allow activation-management commands through to their owner-only handlers.
-            const isGroupActivationCommand = /^\.(?:gact|gdeact|gdelete)(?:\s|$)/i.test(userMessage);
+            // Allow activation-management commands and global Owner controls through.
+            // The normal Owner/Sudo permission gate below still protects .mode.
+            const isGroupActivationCommand = /^\.(?:gact|gdeact|gdelete|mode)(?:\s|$)/i.test(userMessage);
 
             if (!isGroupActivationCommand) {
                 if (isCommand || isBotMentioned) {
