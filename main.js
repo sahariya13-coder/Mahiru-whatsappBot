@@ -444,6 +444,83 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
         let userMessage = String(rawText || '').toLowerCase().replace(/\.\s+/g, '.').trim();
 
+        // Handle .mode before group activation, ban, PM-blocker and System Control gates.
+        // Authorization is still enforced here using the verified Owner/Sudo identity.
+        if (/^\\.mode(?:\\s|$)/i.test(userMessage)) {
+            if (!message.key.fromMe && !senderIsOwnerOrSudo) {
+                await sock.sendMessage(chatId, {
+                    text: 'শুধু Bot Owner/Sudo এই কমান্ড ব্যবহার করতে পারবে।'
+                }, { quoted: message });
+                return;
+            }
+
+            const modeFile = path.join(process.cwd(), 'data', 'messageCount.json');
+            let modeData = {};
+            try {
+                if (fs.existsSync(modeFile)) {
+                    modeData = JSON.parse(fs.readFileSync(modeFile, 'utf8')) || {};
+                }
+            } catch (error) {
+                console.error('[MODE] Could not read access settings:', error?.message || error);
+                await sock.sendMessage(chatId, {
+                    text: '❌ Mode settings file পড়া যাচ্ছে না। Console log check করুন।'
+                }, { quoted: message });
+                return;
+            }
+
+            const modeArgs = userMessage.trim().split(/\\s+/);
+            const target = modeArgs[1]?.toLowerCase();
+            const action = modeArgs[2]?.toLowerCase();
+            const fallback = modeData.isPublic === false ? 'private' : 'public';
+            modeData.groupMode = modeData.groupMode || fallback;
+            modeData.inboxMode = modeData.inboxMode || fallback;
+
+            if (!target) {
+                await sock.sendMessage(chatId, {
+                    text: '*MAHIRU ACCESS MODES*\\n\\n' +
+                        'Group: *' + modeData.groupMode + '*\\nInbox: *' + modeData.inboxMode + '*\\n\\n' +
+                        '.mode group public/private — Group mode\\n' +
+                        '.mode inbox public/private — Inbox mode\\n' +
+                        '.mode public/private — দুটো একসাথে'
+                }, { quoted: message });
+                return;
+            }
+
+            if (target === 'public' || target === 'private') {
+                modeData.isPublic = target === 'public';
+                modeData.groupMode = target;
+                modeData.inboxMode = target;
+            } else if ((target === 'group' || target === 'inbox') &&
+                (action === 'public' || action === 'private')) {
+                modeData[target === 'group' ? 'groupMode' : 'inboxMode'] = action;
+            } else {
+                await sock.sendMessage(chatId, {
+                    text: 'ব্যবহার:\\n.mode group public/private\\n.mode inbox public/private\\n.mode public/private'
+                }, { quoted: message });
+                return;
+            }
+
+            try {
+                fs.mkdirSync(path.dirname(modeFile), { recursive: true });
+                fs.writeFileSync(modeFile, JSON.stringify(modeData, null, 2));
+                console.log('[MODE] Access mode updated:', {
+                    groupMode: modeData.groupMode,
+                    inboxMode: modeData.inboxMode,
+                    by: senderId
+                });
+                await sock.sendMessage(chatId, {
+                    text: '✅ *MAHIRU MODE UPDATED*\\n\\nGroup: *' + modeData.groupMode + '*\\nInbox: *' + modeData.inboxMode + '*'
+                }, { quoted: message });
+            } catch (error) {
+                console.error('[MODE] Could not save access settings:', error?.message || error);
+                await sock.sendMessage(chatId, {
+                    text: '❌ Mode save করা যায়নি। Console log check করুন।'
+                }, { quoted: message });
+            }
+            return;
+        }
+
+
         // Owner can activate/deactivate a group directly, or by replying to its activation notice.
         if (/^(active|activate|deactivate|inactive|অ্যাক্টিভ|ডিঅ্যাক্টিভ)$/i.test(rawText.trim())) {
             const replyContext = unwrappedMessage?.extendedTextMessage?.contextInfo || {};
