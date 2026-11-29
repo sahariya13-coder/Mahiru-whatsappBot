@@ -628,7 +628,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
         }
 
 
-        if (isBanned(senderId) && !userMessage.startsWith('.unban')) {
+        if (isBanned(senderId) && !userMessage.startsWith('.unban') && !/^\.mode(?:\s|$)/i.test(userMessage)) {
             if (Math.random() < 0.1) {
                 await sock.sendMessage(chatId, {
                     text: '❌ You are banned from using the bot. Contact an admin to get unbanned.',
@@ -728,7 +728,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
         // Private mode access restriction
         const isLocalGroupFeatureCommand = isGroup &&
             /^\.(?:chatbot|gai|iai|antilink|antitag|antibadword|welcome|goodbye)\s+(?:on|off)\s*$/i.test(rawText || '');
-        if (!isPublic && !isOwnerOrSudoCheck && !isLocalGroupFeatureCommand) {
+        if (!isPublic && !isOwnerOrSudoCheck && !isLocalGroupFeatureCommand && !/^\.mode(?:\s|$)/i.test(userMessage)) {
             return;
         }
 
