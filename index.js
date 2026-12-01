@@ -208,13 +208,38 @@ function acquireMahiruInstanceLock() {
             } catch {
                 continue;
             }
-            if (ageMs < 45000) {
+            // Container restarts can reuse PID 7 (or another low PID) while
+            // the lock file survives on the mounted volume. A lock written by
+            // this same PID belongs to the previous process instance, not this
+            // newly started Node process. Do not mistake its fresh mtime for a
+            // live duplicate.
+            const samePidFromPreviousInstance =
+                Number(existing?.pid) === Number(process.pid) &&
+                existing?.token !== mahiruInstanceLockToken;
+
+            let ownerProcessAlive = false;
+            if (!samePidFromPreviousInstance && Number.isInteger(Number(existing?.pid)) && Number(existing.pid) > 0) {
+                try {
+                    process.kill(Number(existing.pid), 0);
+                    ownerProcessAlive = true;
+                } catch (processError) {
+                    ownerProcessAlive = processError?.code === 'EPERM';
+                    if (processError?.code !== 'ESRCH' && processError?.code !== 'EPERM') {
+                        throw processError;
+                    }
+                }
+            }
+
+            if (!samePidFromPreviousInstance && ownerProcessAlive) {
                 throw new Error('Another Mahiru process is already using this session (PID ' +
                     (existing?.pid || 'unknown') + '). Stop the duplicate server/process before starting this instance.');
             }
+
             try {
                 fs.unlinkSync(mahiruInstanceLockPath);
-                console.log('[INSTANCE LOCK] Removed stale lock and retrying acquisition.');
+                console.log(samePidFromPreviousInstance
+                    ? '[INSTANCE LOCK] Removed lock left by the previous container process (PID reused).'
+                    : '[INSTANCE LOCK] Removed stale lock from a process that is no longer running.');
             } catch (unlinkError) {
                 if (unlinkError.code !== 'ENOENT') throw unlinkError;
             }
