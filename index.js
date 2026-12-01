@@ -125,6 +125,7 @@ const {
     useMultiFileAuthState,
     DisconnectReason,
     fetchLatestBaileysVersion,
+    fetchLatestWaWebVersion,
     generateForwardMessageContent,
     prepareWAMessageMedia,
     generateWAMessageFromContent,
@@ -295,7 +296,30 @@ const question = (text) => {
 async function createXeonBotInc() {
     let authSessionInvalidated = false;
     try {
-        let { version, isLatest } = await fetchLatestBaileysVersion()
+        // Prefer the live WhatsApp Web revision. In Baileys 7.0.0-rc14,
+        // fetchLatestBaileysVersion() can report an outdated revision as latest,
+        // which WhatsApp rejects with 405 (Connection Failure).
+        let version;
+        let isLatest = false;
+        let versionSource = 'Baileys repository fallback';
+        try {
+            const liveVersion = await fetchLatestWaWebVersion();
+            if (!Array.isArray(liveVersion?.version) || liveVersion.version.length !== 3) {
+                throw new Error('Live WhatsApp Web version response was invalid.');
+            }
+            version = liveVersion.version;
+            isLatest = liveVersion.isLatest === true;
+            versionSource = 'live WhatsApp Web';
+        } catch (liveVersionError) {
+            console.warn('[WHATSAPP VERSION] Live version lookup failed; trying Baileys version:', liveVersionError?.message || liveVersionError);
+            const baileysVersion = await fetchLatestBaileysVersion();
+            if (!Array.isArray(baileysVersion?.version) || baileysVersion.version.length !== 3) {
+                throw new Error('Both WhatsApp Web version lookups returned an invalid version.');
+            }
+            version = baileysVersion.version;
+            isLatest = baileysVersion.isLatest === true;
+        }
+        console.log('[WHATSAPP VERSION] Using ' + versionSource + ': ' + version.join('.') + ' (isLatest=' + isLatest + ')');
         const { state, saveCreds } = await useMultiFileAuthState(`./session`)
         // Never request a second pairing code from an already-linked device session.
         const shouldRequestPairingCode = !state.creds.registered && (pairingCode || !!settings.ownerNumber)
