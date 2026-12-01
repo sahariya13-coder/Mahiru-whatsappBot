@@ -123,7 +123,6 @@ async function pairCommand(sock, chatId, message, q) {
                     }
                 });
             }
-            }
         }
     } catch (error) {
         console.error(error);
