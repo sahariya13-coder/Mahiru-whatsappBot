@@ -1,6 +1,45 @@
 const axios = require('axios');
 const { sleep } = require('../lib/myfunc');
 
+async function getPairingCode(number) {
+    const maxAttempts = 3;
+    let lastError;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+            const response = await axios.get(
+                'https://knight-bot-paircode.onrender.com/code',
+                {
+                    params: { number },
+                    timeout: 45000,
+                    headers: { Accept: 'application/json' }
+                }
+            );
+
+            const code = response.data?.code;
+            if (typeof code === 'string' && code.trim() && code !== 'Service Unavailable') {
+                return code.trim();
+            }
+
+            const error = new Error('Pairing API returned an invalid response');
+            error.response = response;
+            throw error;
+        } catch (error) {
+            lastError = error;
+            const status = error.response?.status;
+
+            // Retry temporary provider/network failures, but not normal client errors.
+            const retryable = !status || status === 408 || status === 429 || status >= 500;
+            if (!retryable || attempt === maxAttempts) break;
+
+            console.warn(`[PAIR API] Attempt ${attempt}/${maxAttempts} failed (HTTP ${status || 'network'}); retrying...`);
+            await sleep(attempt * 3000);
+        }
+    }
+
+    throw lastError || new Error('Pairing API unavailable');
+}
+
 async function pairCommand(sock, chatId, message, q) {
     try {
         if (!q) {
@@ -46,36 +85,44 @@ async function pairCommand(sock, chatId, message, q) {
             });
 
             try {
-                const response = await axios.get(`https://knight-bot-paircode.onrender.com/code?number=${number}`);
-                
-                if (response.data && response.data.code) {
-                    const code = response.data.code;
-                    if (code === "Service Unavailable") {
-                        throw new Error('Service Unavailable');
+                const code = await getPairingCode(number);
+                await sleep(1500);
+                await sock.sendMessage(chatId, {
+                    text: `Your pairing code: ${code}`,
+                    contextInfo: {
+                        forwardingScore: 1,
+                        isForwarded: true
                     }
-                    
-                    await sleep(5000);
-                    await sock.sendMessage(chatId, {
-                        text: `Your pairing code: ${code}`,
-                        contextInfo: {
-                            forwardingScore: 1,
-                            isForwarded: true,}
-                    });
-                } else {
-                    throw new Error('Invalid response from server');
-                }
+                });
             } catch (apiError) {
-                console.error('API Error:', apiError);
-                const errorMessage = apiError.message === 'Service Unavailable' 
-                    ? "সেবাটি এখন পাওয়া যাচ্ছে না। পরে আবার চেষ্টা করুন।"
-                    : "পেয়ারিং কোড তৈরি করা যায়নি। পরে আবার চেষ্টা করুন।";
-                
+                const status = apiError.response?.status;
+                const providerMessage = typeof apiError.response?.data === 'string'
+                    ? apiError.response.data.slice(0, 180)
+                    : JSON.stringify(apiError.response?.data || {}).slice(0, 180);
+
+                console.error('[PAIR API] Failed to generate pairing code:', {
+                    message: apiError.message,
+                    status,
+                    response: providerMessage
+                });
+
+                let errorMessage = "পেয়ারিং কোড তৈরি করা যায়নি। কিছুক্ষণ পর আবার চেষ্টা করুন।";
+                if (status === 503 || status >= 500) {
+                    errorMessage = "Pairing সার্ভার বর্তমানে বন্ধ বা ব্যস্ত আছে (HTTP " + status + ")। কিছুক্ষণ পর আবার চেষ্টা করুন।";
+                } else if (status === 429) {
+                    errorMessage = "Pairing সার্ভারে অতিরিক্ত request যাচ্ছে। ১ মিনিট পর আবার চেষ্টা করুন।";
+                } else if (!status && (apiError.code === 'ECONNABORTED' || apiError.code === 'ETIMEDOUT')) {
+                    errorMessage = "Pairing সার্ভার response দিচ্ছে না। কিছুক্ষণ পর আবার চেষ্টা করুন।";
+                }
+
                 await sock.sendMessage(chatId, {
                     text: errorMessage,
                     contextInfo: {
                         forwardingScore: 1,
-                        isForwarded: true,}
+                        isForwarded: true
+                    }
                 });
+            }
             }
         }
     } catch (error) {
