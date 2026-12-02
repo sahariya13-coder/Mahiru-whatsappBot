@@ -72,6 +72,25 @@ function collectFiles(dir, relative = 'data') {
     return output;
 }
 
+function pruneBackupArchives(maxFiles = 3) {
+    try {
+        if (!fs.existsSync(BACKUP_DIR)) return;
+        const archives = fs.readdirSync(BACKUP_DIR, { withFileTypes: true })
+            .filter(entry => entry.isFile() && /^Mahiru-Backup-.*\\.json\\.gz$/i.test(entry.name))
+            .map(entry => {
+                const fullPath = path.join(BACKUP_DIR, entry.name);
+                return { fullPath, mtime: fs.statSync(fullPath).mtimeMs };
+            })
+            .sort((a, b) => b.mtime - a.mtime);
+
+        for (const archive of archives.slice(Math.max(0, maxFiles - 1))) {
+            try { fs.unlinkSync(archive.fullPath); } catch (_) {}
+        }
+    } catch (error) {
+        console.warn('[BACKUP] Archive rotation warning:', error.message);
+    }
+}
+
 function createBackupBuffer() {
     try { require('../lib/lightweight_store').writeToFile(); }
     catch (error) { console.warn('[BACKUP] Store flush warning:', error.message); }
@@ -101,6 +120,8 @@ async function sendBackup(sock, destination = null, label = 'ম্যানু�
     const buffer = createBackupBuffer();
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const fileName = 'Mahiru-Backup-' + stamp + '.json.gz';
+    // Keep room for the new archive; retain at most two older daily/manual archives.
+    pruneBackupArchives(3);
     fs.writeFileSync(path.join(BACKUP_DIR, fileName), buffer);
     const backupDocument = {
         document: buffer,
