@@ -122,7 +122,6 @@ async function sendBackup(sock, destination = null, label = 'ম্যানু�
     const fileName = 'Mahiru-Backup-' + stamp + '.json.gz';
     // Keep room for the new archive; retain at most two older daily/manual archives.
     pruneBackupArchives(3);
-    fs.writeFileSync(path.join(BACKUP_DIR, fileName), buffer);
     const backupDocument = {
         document: buffer,
         mimetype: 'application/gzip',
@@ -138,6 +137,8 @@ async function sendBackup(sock, destination = null, label = 'ম্যানু�
         delivery = await sendToBotInboxAndOwner(sock, backupDocument);
         if (!delivery.sent.length) throw new Error('Backup could not be delivered to either inbox.');
     }
+    // Keep the archive in memory and deliver it directly. Retaining a second
+    // compressed copy on the container disk can exhaust limited hosting storage.
     return { fileName, size: buffer.length, delivery };
 }
 
