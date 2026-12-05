@@ -1,7 +1,41 @@
+const fs = require('fs');
+const path = require('path');
 const { handleGoodbye } = require('../lib/welcome');
 const { isGoodByeOn, getGoodbye } = require('../lib/index');
 const { lidToMention } = require('../lib/jidHelper');
 const fetch = require('node-fetch');
+
+// Default goodbye message — matches the Bekar VPN screenshot format.
+// {user} = leaving member mention, {group} = group name,
+// {date} = DD/MM/YYYY, {time} = HH:MM:SS, both in Asia/Dhaka time.
+const DEFAULT_GOODBYE_MESSAGE = `GoodBye!! {user}\nSee You Soon...... 🙂\n\nDate and Time\n----------------\n{date} | {time}`;
+
+function getDhakaDateTime() {
+    const now = new Date();
+    const date = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Dhaka',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric'
+    }).format(now);
+    const time = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Dhaka',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false
+    }).format(now);
+    return { date, time };
+}
+
+function formatGoodbyeMessage(message, mentionTag, groupName, date, time) {
+    return String(message || DEFAULT_GOODBYE_MESSAGE)
+        .replace(/{user}/g, mentionTag)
+        .replace(/{group}/g, groupName)
+        .replace(/{date}/g, date)
+        .replace(/{time}/g, time)
+        .replace(/{datetime}/g, `${date} | ${time}`);
+}
 
 async function goodbyeCommand(sock, chatId, message, match) {
     if (!chatId.endsWith('@g.us')) {
@@ -38,6 +72,7 @@ async function handleLeaveEvent(sock, id, participants) {
     const customMessage = await getGoodbye(id);
     const groupMetadata = await sock.groupMetadata(id);
     const groupName = groupMetadata.subject;
+    const { date, time } = getDhakaDateTime();
 
     for (const participant of participants) {
         try {
@@ -51,15 +86,26 @@ async function handleLeaveEvent(sock, id, participants) {
             const mentionTag = `@${displayName}`;
             const mentions = mention.mentions.length ? mention.mentions : (mentionJid ? [mentionJid] : []);
 
-            let finalMessage;
-            if (customMessage) {
-                finalMessage = customMessage
-                    .replace(/{user}/g, mentionTag)
-                    .replace(/{group}/g, groupName);
-            } else {
-                finalMessage = ` *${mentionTag}* we will never miss you! `;
+            const finalMessage = formatGoodbyeMessage(
+                customMessage, mentionTag, groupName, date, time
+            );
+
+            // 1. Local BYE image (assets/goodbye.jpg) with the message as caption.
+            try {
+                const localImage = path.join(__dirname, '../assets/goodbye.jpg');
+                if (fs.existsSync(localImage)) {
+                    await sock.sendMessage(id, {
+                        image: fs.readFileSync(localImage),
+                        caption: finalMessage,
+                        mentions
+                    });
+                    continue;
+                }
+            } catch {
+                console.log('Local goodbye image failed, trying generated card');
             }
 
+            // 2. Generated leave card (old behaviour).
             try {
                 let profilePicUrl = `https://img.pyrocdn.com/dbKUgahg.png`;
                 try {
@@ -97,14 +143,9 @@ async function handleLeaveEvent(sock, id, participants) {
             const displayName = mention.number || (mentionJid ? mentionJid.split('@')[0] : 'user');
             const mentions = mention.mentions.length ? mention.mentions : (mentionJid ? [mentionJid] : []);
 
-            let fallbackMessage;
-            if (customMessage) {
-                fallbackMessage = customMessage
-                    .replace(/{user}/g, `@${displayName}`)
-                    .replace(/{group}/g, groupName);
-            } else {
-                fallbackMessage = `বিদায় @${displayName}! 👋`;
-            }
+            const fallbackMessage = formatGoodbyeMessage(
+                customMessage, `@${displayName}`, groupName, date, time
+            );
 
             await sock.sendMessage(id, {
                 text: fallbackMessage,
@@ -114,4 +155,4 @@ async function handleLeaveEvent(sock, id, participants) {
     }
 }
 
-module.exports = { goodbyeCommand, handleLeaveEvent };
+module.exports = { goodbyeCommand, handleLeaveEvent, DEFAULT_GOODBYE_MESSAGE, formatGoodbyeMessage, getDhakaDateTime };
