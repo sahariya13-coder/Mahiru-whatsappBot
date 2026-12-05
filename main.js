@@ -47,6 +47,14 @@ function isDuplicateIncomingMessage(message) {
     const chatId = String(key.remoteJid || '').trim();
     if (!messageId || !chatId) return false;
 
+    // An empty shell (e.g. a view-once still awaiting retry/decryption —
+    // Baileys delivers it first with no content, the real content follows
+    // with the SAME id) must NOT mark the id as seen: marking it here would
+    // make this dedupe drop the real message when it arrives seconds later.
+    const content = message?.message || {};
+    const inner = content.ephemeralMessage?.message || content;
+    if (!inner || Object.keys(inner).length === 0) return false;
+
     const senderId = String(key.participant || key.remoteJid || '').trim();
     const dedupeKey = chatId + '|' + senderId + '|' + messageId;
     const now = Date.now();
