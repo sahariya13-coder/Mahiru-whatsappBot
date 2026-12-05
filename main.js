@@ -376,13 +376,16 @@ async function handleMessages(sock, messageUpdate, printLog) {
         // Detect known bot-library message IDs before ordinary command processing.
         if (await antibotCommand.handleAntibotDetection(sock, message)) return;
 
-        await handleAutoread(sock, message);
-
+        // Store (and start downloading) media BEFORE any read receipt:
+        // marking a view-once message as read burns its media, and a
+        // read receipt that throws must never skip the store step.
         if (message.message) {
             await storeMessage(sock, message);
             // Ensure the lightweight WhatsApp store is flushed after message handling.
             lightweightStore.scheduleSave();
         }
+
+        await handleAutoread(sock, message);
 
         if (message.message?.protocolMessage?.type === 0) {
             await handleMessageRevocation(sock, message);

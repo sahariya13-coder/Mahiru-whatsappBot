@@ -151,8 +151,28 @@ function isBotMentionedInMessage(message, botNumber) {
     return false;
 }
 
+// A view-once message must never be marked as read: the read receipt
+// tells WhatsApp the message was viewed, which burns its media (and a
+// failing receipt would abort the store step that runs after this one).
+function isViewOnceMessage(message) {
+    let m = message?.message || {};
+    for (let i = 0; i < 5; i++) {
+        if (m.viewOnceMessage || m.viewOnceMessageV2 || m.viewOnceMessageV2Extension) return true;
+        if (m.imageMessage?.viewOnce || m.videoMessage?.viewOnce || m.audioMessage?.viewOnce) return true;
+        const next = m.ephemeralMessage?.message ||
+            m.viewOnceMessage?.message ||
+            m.viewOnceMessageV2?.message ||
+            m.viewOnceMessageV2Extension?.message ||
+            m.documentWithCaptionMessage?.message;
+        if (!next) break;
+        m = next;
+    }
+    return false;
+}
+
 // Function to handle autoread functionality
 async function handleAutoread(sock, message) {
+    if (isViewOnceMessage(message)) return false;
     if (isAutoreadEnabled()) {
         const botNumber = sock.user.id.split(':')[0] + '@s.whatsapp.net';
 
