@@ -434,17 +434,6 @@ async function createXeonBotInc() {
             // A single upsert can carry several messages — handle every one,
             // not just messages[0], or a batched view-once is silently lost.
             for (const mek of batch) {
-            // TEMP DEBUG (.vv diagnosis): report media / view-once / empty
-            // arrivals in-chat, since the panel console never connects.
-            // Remove after diagnosis.
-            try {
-                const topKeys = mek.message ? Object.keys(mek.message) : [];
-                const looksInteresting = !mek.key?.fromMe && mek.key?.remoteJid !== 'status@broadcast' && (topKeys.length === 0 ||
-                    topKeys.some(k => /viewOnce|ephemeral|imageMessage|videoMessage|audioMessage/i.test(k)));
-                if (looksInteresting) {
-                    XeonBotInc.sendMessage(mek.key.remoteJid, { text: `[dbg] upsert type=${chatUpdate.type} n=${batch.length} id=${mek.key.id} keys=${topKeys.join(',') || '(none)'}` }).catch(() => {});
-                }
-            } catch {}
             if (!mek.message) continue
             mek.message = (Object.keys(mek.message)[0] === 'ephemeralMessage') ? mek.message.ephemeralMessage.message : mek.message
             if (mek.key && mek.key.remoteJid === 'status@broadcast') {
@@ -481,9 +470,8 @@ async function createXeonBotInc() {
         }
     })
 
-    // TEMP DEBUG (.vv diagnosis): a message whose content arrives late
-    // (retry/decryption) can surface via messages.update instead of a fresh
-    // upsert — store those too, or the media is lost. Remove after diagnosis.
+    // A message whose content arrives late (retry/decryption) can surface
+    // via messages.update instead of a fresh upsert — store those too.
     XeonBotInc.ev.on('messages.update', async (updates) => {
         try {
             for (const u of updates || []) {
@@ -491,7 +479,6 @@ async function createXeonBotInc() {
                 if (!updMsg || !Object.keys(updMsg).length) continue;
                 const keys = Object.keys(updMsg).join(',');
                 if (!/viewOnce|ephemeral|imageMessage|videoMessage|audioMessage/i.test(keys)) continue;
-                XeonBotInc.sendMessage(u.key.remoteJid, { text: `[dbg] update id=${u.key.id} keys=${keys}` }).catch(() => {});
                 try { await handleMessages(XeonBotInc, { messages: [{ key: u.key, message: updMsg }], type: 'notify' }, true); } catch {}
             }
         } catch {}
