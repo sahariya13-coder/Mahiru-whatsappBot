@@ -55,20 +55,32 @@ function extractMedia(quoted) {
 // url/directPath from the QUOTED copy, so downloading from the quote
 // fails with "No valid media URL or directPath present in message".
 // The stored copy is therefore the reliable source for .vv.
+function bareId(jid) {
+    return String(jid || '').split(':')[0].split('@')[0];
+}
+
 function findStoredMedia(chatId, stanzaId) {
     try {
         if (!stanzaId || !fs.existsSync(STORE_PATH)) return null;
         const entries = JSON.parse(fs.readFileSync(STORE_PATH, 'utf8'));
         if (!Array.isArray(entries)) return null;
+        let idMatch = 0;
         for (const entry of entries) {
             const record = Array.isArray(entry) ? entry[1] : entry;
             if (!record || record.id !== stanzaId) continue;
-            if (record.remoteJid && chatId && record.remoteJid !== chatId) continue;
+            idMatch++;
+            // Compare only the bare user part: the same chat can arrive as
+            // @lid on one message and @s.whatsapp.net on another, and a
+            // strict remoteJid check would silently discard the stored copy.
+            if (record.remoteJid && chatId && bareId(record.remoteJid) !== bareId(chatId)) continue;
             if (record.mediaPath && fs.existsSync(record.mediaPath)) {
                 return { type: record.mediaType || '', path: record.mediaPath };
             }
         }
-    } catch {}
+        if (idMatch > 0) console.log('[vv] lookup stanzaId', stanzaId, 'id matched', idMatch, 'entries but no stored file — media was never downloaded on arrival');
+    } catch (e) {
+        console.log('[vv] lookup error', e?.message || e);
+    }
     return null;
 }
 

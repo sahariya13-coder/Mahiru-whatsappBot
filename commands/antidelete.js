@@ -92,6 +92,7 @@ function getMessageContent(message) {
     for (let i = 0; i < 4; i++) {
         const wrapped = content.ephemeralMessage?.message ||
             content.viewOnceMessageV2?.message ||
+            content.viewOnceMessageV2Extension?.message ||
             content.viewOnceMessage?.message ||
             content.documentWithCaptionMessage?.message;
         if (!wrapped) break;
@@ -212,6 +213,7 @@ async function storeMessage(sock, message) {
                     if (latest) {
                         latest.mediaPath = absolutePath;
                         persistMessageStore();
+                        console.log('[antidelete] saved media', key.id, media.type, '->', absolutePath);
                     } else {
                         try { fs.unlinkSync(absolutePath); } catch {}
                     }
