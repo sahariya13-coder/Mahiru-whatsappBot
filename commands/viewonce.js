@@ -1,8 +1,15 @@
+const fs = require('fs');
+const path = require('path');
 const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
+
+const STORE_PATH = path.join(__dirname, '../data/antidelete-store.json');
+
+function sleep(ms) {
+    return new Promise((r) => setTimeout(r, ms));
+}
 
 function unwrapMessage(msg) {
     let m = msg || {};
-    // Ephemeral / disappearing wrapper
     if (m.ephemeralMessage?.message) m = m.ephemeralMessage.message;
     if (m.viewOnceMessage?.message) return m.viewOnceMessage.message;
     if (m.viewOnceMessageV2?.message) return m.viewOnceMessageV2.message;
@@ -10,7 +17,7 @@ function unwrapMessage(msg) {
     return m;
 }
 
-function getQuotedMessage(message) {
+function getQuotedInfo(message) {
     const m = unwrapMessage(message?.message);
     const ctx =
         m.extendedTextMessage?.contextInfo ||
@@ -20,13 +27,12 @@ function getQuotedMessage(message) {
         m.listResponseMessage?.contextInfo ||
         m.templateButtonReplyMessage?.contextInfo ||
         null;
-    return ctx?.quotedMessage || null;
+    return { quoted: ctx?.quotedMessage || null, stanzaId: ctx?.stanzaId || '', ctx };
 }
 
 function extractMedia(quoted) {
     if (!quoted) return null;
     const q = unwrapMessage(quoted);
-    // viewOnceMessageV2 / V2Extension / viewOnceMessage wrappers
     const inner =
         q.viewOnceMessageV2Extension?.message ||
         q.viewOnceMessageV2?.message ||
@@ -36,11 +42,44 @@ function extractMedia(quoted) {
     if (innerUnwrapped.imageMessage) return { type: 'image', msg: innerUnwrapped.imageMessage };
     if (innerUnwrapped.videoMessage) return { type: 'video', msg: innerUnwrapped.videoMessage };
     if (innerUnwrapped.audioMessage) return { type: 'audio', msg: innerUnwrapped.audioMessage };
-    // Direct image/video/audio with viewOnce flag (old format)
     if (q.imageMessage?.viewOnce) return { type: 'image', msg: q.imageMessage };
     if (q.videoMessage?.viewOnce) return { type: 'video', msg: q.videoMessage };
     if (q.audioMessage?.viewOnce) return { type: 'audio', msg: q.audioMessage };
     return null;
+}
+
+// Antidelete already downloads every incoming message's media on arrival
+// (commands/antidelete.js storeMessage) and saves it under
+// data/antidelete-media/ with the record in data/antidelete-store.json.
+// The ORIGINAL message still has its media URL, but WhatsApp strips
+// url/directPath from the QUOTED copy, so downloading from the quote
+// fails with "No valid media URL or directPath present in message".
+// The stored copy is therefore the reliable source for .vv.
+function findStoredMedia(chatId, stanzaId) {
+    try {
+        if (!stanzaId || !fs.existsSync(STORE_PATH)) return null;
+        const entries = JSON.parse(fs.readFileSync(STORE_PATH, 'utf8'));
+        if (!Array.isArray(entries)) return null;
+        for (const entry of entries) {
+            const record = Array.isArray(entry) ? entry[1] : entry;
+            if (!record || record.id !== stanzaId) continue;
+            if (record.remoteJid && chatId && record.remoteJid !== chatId) continue;
+            if (record.mediaPath && fs.existsSync(record.mediaPath)) {
+                return { type: record.mediaType || '', path: record.mediaPath };
+            }
+        }
+    } catch {}
+    return null;
+}
+
+async function waitForStoredMedia(chatId, stanzaId, timeoutMs = 12000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() <= deadline) {
+        const found = findStoredMedia(chatId, stanzaId);
+        if (found) return found;
+        await sleep(500);
+    }
+    return findStoredMedia(chatId, stanzaId);
 }
 
 async function downloadBuffer(mediaMsg, type) {
@@ -52,9 +91,27 @@ async function downloadBuffer(mediaMsg, type) {
 
 async function viewonceCommand(sock, chatId, message) {
     try {
-        const quoted = getQuotedMessage(message);
-        const media = extractMedia(quoted);
+        const { quoted, stanzaId } = getQuotedInfo(message);
 
+        // 1) Stored copy captured on arrival (reliable).
+        if (stanzaId) {
+            const stored = await waitForStoredMedia(chatId, stanzaId);
+            if (stored) {
+                const buffer = fs.readFileSync(stored.path);
+                const caption = extractMedia(quoted)?.msg?.caption || '';
+                if (stored.type === 'video') {
+                    await sock.sendMessage(chatId, { video: buffer, fileName: 'media.mp4', caption }, { quoted: message });
+                } else if (stored.type === 'audio') {
+                    await sock.sendMessage(chatId, { audio: buffer, ptt: true, mimetype: 'audio/ogg; codecs=opus' }, { quoted: message });
+                } else {
+                    await sock.sendMessage(chatId, { image: buffer, fileName: 'media.jpg', caption }, { quoted: message });
+                }
+                return;
+            }
+        }
+
+        // 2) Fallback: download from the quoted message itself.
+        const media = extractMedia(quoted);
         if (!media) {
             await sock.sendMessage(chatId, { text: '❌ একবার দেখা যায় এমন কোনো ছবি অথবা ভিডিওতে রিপ্লাই দিন।' }, { quoted: message });
             return;
@@ -74,7 +131,7 @@ async function viewonceCommand(sock, chatId, message) {
     } catch (error) {
         console.error('[vv]', error?.message || error);
         await sock.sendMessage(chatId, {
-            text: '❌ View-once মিডিয়া আনা যায়নি।\n\nসম্ভাব্য কারণ:\n• মিডিয়াটা আগেই খোলা হয়ে গেছে / expired হয়ে গেছে — View-once একবারই download করা যায়\n• Bot মিডিয়াটা পাওয়ার আগেই কেউ খুলে ফেলেছে\n\nনতুন একটা View-once ছবি/ভিডিও পাঠিয়ে, না খুলে সাথে সাথে ওটাতে reply দিয়ে `.vv` লিখুন।'
+            text: '❌ View-once মিডিয়া আনা যায়নি।\n\nWhatsApp quoted মেসেজ থেকে মিডিয়ার লিংক দেয় না, তাই bot আসার সময়ই মিডিয়াটা save করে রাখে। এই কপিটা পাওয়া যায়নি — সম্ভবত মিডিয়াটা bot restart-এর আগে পাঠানো হয়েছিল, অথবা আগেই খোলা হয়ে গেছে।\n\nনতুন একটা View-once ছবি/ভিডিও পাঠিয়ে, না খুলে সাথে সাথে ওটাতে reply দিয়ে `.vv` লিখুন।'
         }, { quoted: message });
     }
 }

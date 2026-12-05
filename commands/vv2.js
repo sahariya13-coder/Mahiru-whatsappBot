@@ -1,4 +1,12 @@
+const fs = require('fs');
+const path = require('path');
 const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
+
+const STORE_PATH = path.join(__dirname, '../data/antidelete-store.json');
+
+function sleep(ms) {
+    return new Promise((r) => setTimeout(r, ms));
+}
 
 function dmJid(message, senderId) {
   let jid = senderId || message.key.participant || message.key.remoteJid || '';
@@ -6,6 +14,33 @@ function dmJid(message, senderId) {
     jid = message.key.participant || '';
   }
   return String(jid).replace(/:\d+@/, '@');
+}
+
+function findStoredMedia(chatId, stanzaId) {
+    try {
+        if (!stanzaId || !fs.existsSync(STORE_PATH)) return null;
+        const entries = JSON.parse(fs.readFileSync(STORE_PATH, 'utf8'));
+        if (!Array.isArray(entries)) return null;
+        for (const entry of entries) {
+            const record = Array.isArray(entry) ? entry[1] : entry;
+            if (!record || record.id !== stanzaId) continue;
+            if (record.remoteJid && chatId && record.remoteJid !== chatId) continue;
+            if (record.mediaPath && fs.existsSync(record.mediaPath)) {
+                return { type: record.mediaType || '', path: record.mediaPath };
+            }
+        }
+    } catch {}
+    return null;
+}
+
+async function waitForStoredMedia(chatId, stanzaId, timeoutMs = 12000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() <= deadline) {
+        const found = findStoredMedia(chatId, stanzaId);
+        if (found) return found;
+        await sleep(500);
+    }
+    return findStoredMedia(chatId, stanzaId);
 }
 
 async function vv2Command(sock, chatId, message, senderId) {
@@ -24,6 +59,31 @@ async function vv2Command(sock, chatId, message, senderId) {
     }
 
     const quotedMsg = ctx.quotedMessage;
+    const stanzaId = ctx.stanzaId || '';
+    const dest = dmJid(message, senderId);
+    if (!dest || dest.endsWith('@g.us') || dest.endsWith('@broadcast')) {
+      return fail('❌ Could not find your DM.');
+    }
+
+    // 1) Stored copy captured on arrival (reliable — quoted copy has no media URL).
+    if (stanzaId) {
+      const stored = await waitForStoredMedia(chatId, stanzaId);
+      if (stored) {
+        const buffer = fs.readFileSync(stored.path);
+        const payload = stored.type === 'video'
+          ? { video: buffer, mimetype: 'video/mp4' }
+          : stored.type === 'audio'
+            ? { audio: buffer, ptt: true, mimetype: 'audio/ogg; codecs=opus' }
+            : { image: buffer, mimetype: 'image/jpeg' };
+        await sock.sendMessage(dest, payload);
+        if (dest !== chatId) {
+          await sock.sendMessage(chatId, { text: '✅ আপনার ইনবক্সে পাঠানো হয়েছে।' }, { quoted: message });
+        }
+        return;
+      }
+    }
+
+    // 2) Fallback: download from the quoted message itself.
     const hasViewOnce =
       !!quotedMsg.viewOnceMessageV2 ||
       !!quotedMsg.viewOnceMessageV2Extension ||
@@ -64,11 +124,6 @@ async function vv2Command(sock, chatId, message, senderId) {
       return fail('❌ Unsupported view-once message type.');
     }
 
-    const dest = dmJid(message, senderId);
-    if (!dest || dest.endsWith('@g.us') || dest.endsWith('@broadcast')) {
-      return fail('❌ Could not find your DM.');
-    }
-
     const downloadType =
       mtype === 'imageMessage' ? 'image' : mtype === 'videoMessage' ? 'video' : 'audio';
 
@@ -92,7 +147,7 @@ async function vv2Command(sock, chatId, message, senderId) {
     }
   } catch (error) {
     console.error('[vv2]', error?.message || error);
-    await fail('❌ Error processing view-once message: ' + (error.message || 'Unknown error'));
+    await fail('❌ View-once মিডিয়া আনা যায়নি: ' + (error.message || 'Unknown error') + '\n\nনতুন একটা View-once পাঠিয়ে, না খুলে সাথে সাথে reply দিয়ে `.vv2` লিখুন।');
   }
 }
 
