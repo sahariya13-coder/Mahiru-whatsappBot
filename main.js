@@ -367,6 +367,15 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
     try {
         const { messages, type } = messageUpdate;
+        // Messages that arrive while the socket was reconnecting come as
+        // 'append' (history sync), not 'notify'. They must still be stored
+        // (view-once media is lost if missed) — but never command-processed.
+        if (type === 'append') {
+            for (const m of messages || []) {
+                if (m?.message) await storeMessage(sock, m);
+            }
+            return;
+        }
         if (type !== 'notify') return;
 
         const message = messages[0];

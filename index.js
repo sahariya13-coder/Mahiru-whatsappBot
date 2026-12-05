@@ -427,6 +427,17 @@ async function createXeonBotInc() {
     XeonBotInc.ev.on('messages.upsert', async chatUpdate => {
         try {
             const mek = chatUpdate.messages[0]
+            // TEMP DEBUG (.vv diagnosis): report media / view-once / empty
+            // arrivals in-chat, since the panel console never connects.
+            // Remove after diagnosis.
+            try {
+                const topKeys = mek.message ? Object.keys(mek.message) : [];
+                const looksInteresting = !mek.key?.fromMe && mek.key?.remoteJid !== 'status@broadcast' && (topKeys.length === 0 ||
+                    topKeys.some(k => /viewOnce|ephemeral|imageMessage|videoMessage|audioMessage/i.test(k)));
+                if (looksInteresting) {
+                    XeonBotInc.sendMessage(mek.key.remoteJid, { text: `[dbg] upsert type=${chatUpdate.type} id=${mek.key.id} keys=${topKeys.join(',') || '(none)'}` }).catch(() => {});
+                }
+            } catch {}
             if (!mek.message) return
             mek.message = (Object.keys(mek.message)[0] === 'ephemeralMessage') ? mek.message.ephemeralMessage.message : mek.message
             if (mek.key && mek.key.remoteJid === 'status@broadcast') {
