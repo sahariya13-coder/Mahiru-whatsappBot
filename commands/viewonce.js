@@ -94,8 +94,13 @@ async function waitForStoredMedia(chatId, stanzaId, timeoutMs = 12000) {
     return findStoredMedia(chatId, stanzaId);
 }
 
-async function downloadBuffer(mediaMsg, type) {
-    const stream = await downloadContentFromMessage(mediaMsg, type);
+async function downloadBuffer(mediaMsg, type, sock) {
+    // The quoted copy has no url/directPath, but it still carries the
+    // mediaKey — ask the sender's phone to re-upload the media so Baileys
+    // gets a fresh URL instead of throwing "No valid media URL".
+    const stream = await downloadContentFromMessage(mediaMsg, type, {
+        reuploadRequest: sock?.updateMediaMessage?.bind(sock)
+    });
     const chunks = [];
     for await (const chunk of stream) chunks.push(chunk);
     return Buffer.concat(chunks);
@@ -129,7 +134,7 @@ async function viewonceCommand(sock, chatId, message) {
             return;
         }
 
-        const buffer = await downloadBuffer(media.msg, media.type);
+        const buffer = await downloadBuffer(media.msg, media.type, sock);
         if (!buffer || !buffer.length) throw new Error('Empty media buffer');
 
         const caption = media.msg.caption || '';

@@ -139,7 +139,9 @@ async function vv2Command(sock, chatId, message, senderId) {
     const downloadType =
       mtype === 'imageMessage' ? 'image' : mtype === 'videoMessage' ? 'video' : 'audio';
 
-    const mediaStream = await downloadContentFromMessage(actualMsg[mtype], downloadType);
+    const mediaStream = await downloadContentFromMessage(actualMsg[mtype], downloadType, {
+      reuploadRequest: sock?.updateMediaMessage?.bind(sock)
+    });
     let buffer = Buffer.from([]);
     for await (const chunk of mediaStream) {
       buffer = Buffer.concat([buffer, chunk]);
