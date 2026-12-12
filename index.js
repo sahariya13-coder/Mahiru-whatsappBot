@@ -116,7 +116,7 @@ try {
     console.warn('[MAHIRU] Legacy data filename migration skipped:', migrationError?.message || migrationError);
 }
 
-// Restore local + Redis active data before loading modules that read JSON settings.
+// Recover missing/corrupt local data before loading modules that read JSON settings.
 const persistentDataReady = require('./lib/persistent_data').start()
 const axios = require('axios')
 let handleMessages, handleGroupParticipantUpdate, handleStatus;
@@ -868,7 +868,7 @@ function startXeonBotInc() {
 persistentDataReady.then(() => {
     // Acquire before loading handlers or opening the WhatsApp socket.
     acquireMahiruInstanceLock();
-    // Load handlers and data-backed state only after Redis/local restoration.
+    // Load handlers and data-backed state only after local data recovery.
     ({ handleMessages, handleGroupParticipantUpdate, handleStatus } = require('./main'));
     // Clean only dedicated temp folders; session, database and backups are excluded.
     require('./lib/safeAutoCleanup').start();

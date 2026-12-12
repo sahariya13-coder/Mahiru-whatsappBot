@@ -113,9 +113,9 @@ function createBackupBuffer() {
 }
 
 async function sendBackup(sock, destination = null, label = 'ম্যানুয়াল') {
-    // Push the latest persistent data to Redis before producing the WhatsApp archive.
-    try { await require('../lib/persistent_data').syncActiveToRedis(); }
-    catch (error) { console.warn('[BACKUP] Redis sync warning:', error.message); }
+    // Refresh the local data snapshot before producing the WhatsApp archive.
+    try { require('../lib/persistent_data').backup(); }
+    catch (error) { console.warn('[BACKUP] Local snapshot warning:', error.message); }
     fs.mkdirSync(BACKUP_DIR, { recursive: true });
     const buffer = createBackupBuffer();
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -352,8 +352,8 @@ function restoreBackupBuffer(compressed) {
 
 // Build a backup archive for Telegram delivery (no WhatsApp send).
 async function createTelegramBackup() {
-    try { await require('../lib/persistent_data').syncActiveToRedis(); }
-    catch (error) { console.warn('[BACKUP] Redis sync warning:', error.message); }
+    try { require('../lib/persistent_data').backup(); }
+    catch (error) { console.warn('[BACKUP] Local snapshot warning:', error.message); }
     const buffer = createBackupBuffer();
     const fileName = 'Mahiru-Backup-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json.gz';
     markLastBackup(fileName);
