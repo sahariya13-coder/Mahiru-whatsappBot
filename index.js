@@ -49,6 +49,10 @@ function explainError(info) {
 
 async function notifyOwnerError(args, source = 'Console Error') {
     const info = getErrorInfo(Array.isArray(args) ? args : [args]);
+    // Transient WhatsApp disconnects self-reconnect; don't alarm the Owner.
+    // (Logged-out / 401 still gets reported.)
+    const transient = /connection closed|connection terminated|stream errored|timed out|restart required|\b428\b|\b408\b|\b515\b/i;
+    if (transient.test(info.message) && !/logged.?out|\b401\b/i.test(info.message)) return false;
     const fingerprint = (info.name + '|' + info.message + '|' + info.location).slice(0, 500);
     const now = Date.now();
     // একই error সর্বোচ্চ প্রতি ৪ ঘণ্টায় একবার Owner-কে পাঠানো হবে।
