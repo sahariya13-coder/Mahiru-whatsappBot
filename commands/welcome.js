@@ -95,8 +95,13 @@ async function handleJoinEvent(sock, id, participants) {
                 const infoLines = [];
                 if (memberName) infoLines.push(`👤 Name: ${memberName}`);
                 if (memberNumber) infoLines.push(`📱 Number: ${memberNumber}`);
-                infoLines.push(`🆔 ID: ${memberId}`);
-                finalMessage += `\n\n${infoLines.join('\n')}`;
+                if (!memberName && !memberNumber) infoLines.push(`🆔 ID: ${memberId}`);
+                // Member info goes at the top, right under the welcome
+                // title line, so it reads as part of the greeting.
+                const lines = finalMessage.split('\n');
+                const insertAt = lines.length > 1 ? 1 : 0;
+                lines.splice(insertAt, 0, '', ...infoLines);
+                finalMessage = lines.join('\n');
             }
 
             await sock.sendMessage(id, {
