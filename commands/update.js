@@ -213,6 +213,49 @@ async function restartProcess(sock, chatId, message) {
     }, 500);
 }
 
+/**
+ * Safety gate: create a full backup and send it to Telegram BEFORE any
+ * update is applied. Throws (aborting the update) if backup creation or
+ * Telegram delivery fails, or if Telegram backup env is not configured.
+ */
+async function backupBeforeUpdate(fetchImpl = fetch) {
+    const token = String(process.env.BACKUP_TG_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '').trim();
+    const tgChatId = String(process.env.BACKUP_TG_CHAT_ID || process.env.TELEGRAM_CHAT_ID || '').trim();
+    if (!token || !tgChatId) {
+        throw new Error('Update-er age backup pathano jayni: BACKUP_TG_BOT_TOKEN / BACKUP_TG_CHAT_ID set nai. Update abort kora holo.');
+    }
+    let buffer, fileName;
+    try {
+        ({ buffer, fileName } = await require('./backup').createTelegramBackup());
+    } catch (e) {
+        throw new Error('Update-er age backup toiri failed: ' + e.message + ' — Update abort kora holo.');
+    }
+    if (!buffer || !buffer.length) {
+        throw new Error('Update-er age backup empty asche. Update abort kora holo.');
+    }
+    const form = new FormData();
+    form.append('chat_id', tgChatId);
+    form.append('caption', '🛡️ Pre-Update Backup (update-er age auto backup)\n📁 ' + fileName +
+        '\n🕒 ' + new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' }) +
+        '\nUpdate-e problem hole ei file diye Restore korte parba.');
+    form.append('document', new Blob([buffer], { type: 'application/gzip' }), fileName);
+    let res;
+    try {
+        res = await fetchImpl(`https://api.telegram.org/bot${token}/sendDocument`, {
+            method: 'POST', body: form, signal: AbortSignal.timeout(120000)
+        });
+    } catch (e) {
+        throw new Error('Pre-update backup Telegram-e pathano failed: ' + e.message + ' — Update abort kora holo.');
+    }
+    let payload = null;
+    try { payload = await res.json(); } catch {}
+    if (!res.ok || payload?.ok !== true) {
+        throw new Error('Pre-update backup Telegram-e pathano failed: ' +
+            (payload?.description || ('Telegram HTTP ' + res.status)) + ' — Update abort kora holo.');
+    }
+    return { fileName, size: buffer.length };
+}
+
 async function updateCommand(sock, chatId, message, zipOverride) {
     const senderId = message.key.participant || message.key.remoteJid;
     const isOwner = await isOwnerOrSudo(senderId, sock, chatId);
@@ -223,7 +266,9 @@ async function updateCommand(sock, chatId, message, zipOverride) {
     }
     try {
         // Minimal UX
-        await sock.sendMessage(chatId, { text: '🔄 বট আপডেট হচ্ছে, অপেক্ষা করুন…' }, { quoted: message });
+        await sock.sendMessage(chatId, { text: '💾 Update-er age backup niye Telegram-e pathano hocche…' }, { quoted: message });
+        const preBackup = await backupBeforeUpdate();
+        await sock.sendMessage(chatId, { text: `✅ Pre-update backup Telegram-e pathano hoise (${preBackup.fileName})। 🔄 বট আপডেট হচ্ছে, অপেক্ষা করুন…` }, { quoted: message });
         if (await hasGitRepo()) {
             // silent
             const { oldRev, newRev, alreadyUpToDate, commits, files } = await updateViaGit();
@@ -250,5 +295,6 @@ async function updateCommand(sock, chatId, message, zipOverride) {
 }
 
 module.exports = updateCommand;
+module.exports.backupBeforeUpdate = backupBeforeUpdate;
 
 
