@@ -80,7 +80,7 @@ const MENU_CATEGORIES = Object.freeze({
             { cmd: 'mute / unmute', desc: 'গ্রুপ লক বা আনলক' },
             { cmd: 'antilink / antibadword / antitag', desc: 'গ্রুপ প্রোটেকশন শিল্ড' },
             { cmd: 'welcome / goodbye / groupinfo', desc: 'গ্রুপ ওয়েলকাম ও তথ্য' },
-            { cmd: 'rules', desc: 'গ্রুপের Rules দেখা (Admin: .rules set)' }
+            { cmd: 'rules', desc: 'গ্রুপের Rules দেখা (Admin: .rules set / reset / delete)' }
         ]
     },
     ai: {
