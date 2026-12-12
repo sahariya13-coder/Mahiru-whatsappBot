@@ -6,7 +6,10 @@ const isOwnerOrSudo = require('../lib/isOwner');
 function clearDirectory(dirPath) {
     try {
         if (!fs.existsSync(dirPath)) {
-            return { success: false, message: `ফোল্ডারটি পাওয়া যায়নি: ${dirPath}` };
+            // Missing tmp/temp is normal (nothing to clear) — create it so
+            // later downloads have a place to write, and report success.
+            fs.mkdirSync(dirPath, { recursive: true });
+            return { success: true, message: `${path.basename(dirPath)} ফোল্ডার থেকে 0টি ফাইল পরিষ্কার করা হয়েছে`, count: 0 };
         }
         const files = fs.readdirSync(dirPath);
         let deletedCount = 0;
