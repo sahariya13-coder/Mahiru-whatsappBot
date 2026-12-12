@@ -273,7 +273,7 @@ function buildPopupSections(prefix, isPrivileged = false) {
 
     return [
         {
-            title: '⚡ MAHIRU v1.0 ULTIMATE • কমান্ড ক্যাটাগরি',
+            title: `⚡ MAHIRU v${settings.version || '3.0.10'} ULTIMATE • কমান্ড ক্যাটাগরি`,
             highlight_label: 'PRO HUB',
             rows
         }
@@ -289,7 +289,7 @@ async function helpCommand(sock, chatId, message) {
     const botTitle = toSmallCaps(botName);
     const ownerName = settings.ownerDisplayName || 'MSK';
     const verClean = String(settings.version || '1.0.0-ULTIMATE').replace(/^v/i, '');
-    const footer = settings.mahiru?.ui?.footerText || `Powered By ${botTitle} • মাহিরু v1.0`;
+    const footer = settings.mahiru?.ui?.footerText || `Powered By ${botTitle} • মাহিরু v${settings.version || '3.0.10'}`;
     const timeInfo = getDhakaTimeInfo();
     const userName = message?.pushName || 'Friend';
     const catKey = getRequestedCategory(message);
@@ -330,7 +330,7 @@ async function helpCommand(sock, chatId, message) {
 
         // খ) .menu all — কমপ্যাক্ট ফুল ইনডেক্স (Read More ফোল্ডসহ, ১০০% লিংক-ফ্রি)
         if (catKey === 'all') {
-            const headerFrame = buildInfoFrame('Mahiru v1.0 Command Index', [
+            const headerFrame = buildInfoFrame(`Mahiru v${settings.version || '3.0.10'} Command Index`, [
                 { icon: '🤖', label: 'ASSISTANT', value: `মাহিরু v${verClean}` },
                 { icon: '👑', label: 'OWNER', value: ownerName },
                 { icon: '📦', label: 'MODULES', value: `${getTotalCommandCount(isPrivileged)}+ Active Commands` },
@@ -367,7 +367,7 @@ async function helpCommand(sock, chatId, message) {
 
         // গ) মেইন প্রিমিয়াম হোম মেনু (.menu / .help / .m) — শর্ট, ক্লিন, কখনো Read More কাটবে না!
         const modeText = String(settings.commandMode || 'public').toUpperCase();
-        const homeFrame = buildInfoFrame('Mahiru v1.0 Command Hub', [
+        const homeFrame = buildInfoFrame(`Mahiru v${settings.version || '3.0.10'} Command Hub`, [
             { raw: `${timeInfo.greetEmoji} *${toSmallCaps(timeInfo.greeting)}, ${userName}!*` },
             { icon: '🤖', label: 'SYSTEM', value: `মাহিরু v${verClean}` },
             { icon: '👑', label: 'OWNER', value: ownerName },
@@ -397,7 +397,7 @@ async function helpCommand(sock, chatId, message) {
         await sendInteractiveCard(sock, chatId, {
             body: bodyText,
             footer,
-            headerTitle: `${botTitle} • মাহিরু v1.0`,
+            headerTitle: `${botTitle} • মাহিরু v${settings.version || '3.0.10'}`,
             headerSubtitle: `⚡ ${toSmallCaps('ULTIMATE AI & BOT ENGINE')}`,
             headerType: 'image',
             useVerifiedQuote: true,

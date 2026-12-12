@@ -466,6 +466,13 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
         let userMessage = String(rawText || '').toLowerCase().replace(/\.\s+/g, '.').trim();
 
+        // Welcome RULES button: handle immediately (also when the tap
+        // arrives as plain body text "RULES 📜" from the owner's own phone).
+        if (interactiveCommand === '.rules' || /^rules\s*📜?$/i.test(String(rawText || '').trim())) {
+            await rulesCommand(sock, chatId, message, '.rules');
+            return;
+        }
+
         // Handle .mode before group activation, ban, PM-blocker and System Control gates.
         // Authorization is still enforced here using the verified Owner/Sudo identity.
         if (/^\.mode(?:\s|$)/i.test(userMessage)) {

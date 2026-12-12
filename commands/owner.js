@@ -119,7 +119,7 @@ async function ownerCommand(sock, chatId, message = null) {
     try {
         await sendInteractiveCard(sock, chatId, {
             body: bodyText,
-            footer: settings.mahiru?.ui?.footerText || `Powered By ${botTitle} • মাহিরু v1.0`,
+            footer: settings.mahiru?.ui?.footerText || `Powered By ${botTitle} • মাহিরু v${settings.version || '3.0.10'}`,
             headerTitle: `${botTitle} • OWNER`,
             headerSubtitle: `👑 ${ownerDisplay}`,
             headerType: 'none',
