@@ -137,7 +137,7 @@ const pingCommand = require('./commands/ping');
 const aliveCommand = require('./commands/alive');
 const blurCommand = require('./commands/img-blur');
 const { welcomeCommand, handleJoinEvent } = require('./commands/welcome');
-const { rulesCommand } = require('./commands/rules');
+const { rulesCommand, shouldDeleteTapBubble } = require('./commands/rules');
 const { goodbyeCommand, handleLeaveEvent } = require('./commands/goodbye');
 const { handleAntiBadwordCommand, handleBadwordDetection } = require('./lib/antibadword');
 const antibadwordCommand = require('./commands/antibadword');
@@ -467,9 +467,10 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
         let userMessage = String(rawText || '').toLowerCase().replace(/\.\s+/g, '.').trim();
 
-        // Rules list rows are display-only. A row tap sends a reply
-        // bubble in the group; delete it so no command stays visible.
-        if (rawText === 'rules_view') {
+        // Legacy rules list rows are display-only. Only an actual
+        // list-row tap bubble from another member may be deleted —
+        // never a bot/own message, never the rules reply itself.
+        if (rawText === 'rules_view' && unwrappedMessage?.listResponseMessage && !message.key.fromMe) {
             try { await sock.sendMessage(chatId, { delete: message.key }); } catch {}
             return;
         }
@@ -477,12 +478,15 @@ async function handleMessages(sock, messageUpdate, printLog) {
         // Welcome RULES button: handle immediately (also when the tap
         // arrives as plain body text "RULES 📜" from the owner's own phone).
         if (interactiveCommand === '.rules' || /^rules\s*📜?$/i.test(String(rawText || '').trim())) {
-            // Quick-reply tap posts a visible bubble in the group;
-            // delete it (bot admin / own account) so no command shows.
-            if (interactiveCommand === '.rules' && !message.key.fromMe) {
+            const isButtonTap = interactiveCommand === '.rules';
+            // Send the rules card FIRST, unquoted, so deleting the
+            // tap bubble afterwards can never remove the reply.
+            const sent = await rulesCommand(sock, chatId, message, '.rules', { quoted: false });
+            // Then delete ONLY the tap bubble (guarded against ever
+            // targeting the reply's own key).
+            if (isButtonTap && shouldDeleteTapBubble(message.key, sent?.key)) {
                 try { await sock.sendMessage(chatId, { delete: message.key }); } catch {}
             }
-            await rulesCommand(sock, chatId, message, '.rules');
             return;
         }
 

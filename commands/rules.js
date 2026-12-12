@@ -44,7 +44,7 @@ async function isGroupAdmin(sock, chatId, message) {
     }
 }
 
-async function rulesCommand(sock, chatId, message, rawText = '') {
+async function rulesCommand(sock, chatId, message, rawText = '', options = {}) {
     const send = text => sock.sendMessage(chatId, { text }, { quoted: message });
     if (!chatId.endsWith('@g.us')) return send('❌ এই কমান্ডটি শুধু গ্রুপে ব্যবহার করা যাবে।');
 
@@ -78,18 +78,21 @@ async function rulesCommand(sock, chatId, message, rawText = '') {
         const metadata = await sock.groupMetadata(chatId);
         groupName = metadata.subject || groupName;
     } catch {}
-    // Rules sheet: classic listMessage. Tapping its button opens the
-    // sheet locally on the tapper's phone — no message is sent to the
-    // group, and there are no radio circles / Select button.
+    // Rules display: interactive card (proven to render on the
+    // owner's WhatsApp, full rules text, no radio/Select). Classic
+    // listMessage does NOT render there (proven 2026-12-13: welcome
+    // list invisible, rules list reply vanished), so never use it.
+    // When invoked from the RULES button tap, send unquoted: the tap
+    // bubble is auto-deleted afterwards and a quote of it must not
+    // drag the reply down with it.
     try {
-        return await sendRulesList(sock, chatId, { groupName });
+        return await sendRulesCard(sock, chatId, {
+            groupName,
+            quoted: options.quoted === false ? null : message
+        });
     } catch (error) {
-        console.error('[RULES] list failed, card fallback:', error?.message || error);
-        try {
-            return await sendRulesCard(sock, chatId, { groupName, quoted: message });
-        } catch {
-            return send(getGroupRules(chatId));
-        }
+        console.error('[RULES] card failed, text fallback:', error?.message || error);
+        return sock.sendMessage(chatId, { text: getGroupRules(chatId) });
     }
 }
 
@@ -172,4 +175,13 @@ async function sendRulesList(sock, chatId, options = {}) {
     return sent;
 }
 
-module.exports = { rulesCommand, getGroupRules, sendRulesCard, sendRulesList, buildRulesRows, DEFAULT_RULES };
+// Auto-delete guard: only the user's RULES tap bubble may be deleted,
+// never the bot's rules reply. Refuse when keys are missing or the
+// tap key is the reply key (same message id).
+function shouldDeleteTapBubble(tapKey, replyKey) {
+    if (!tapKey?.id || !tapKey?.remoteJid) return false;
+    if (replyKey?.id && tapKey.id === replyKey.id) return false;
+    return true;
+}
+
+module.exports = { rulesCommand, getGroupRules, sendRulesCard, sendRulesList, buildRulesRows, shouldDeleteTapBubble, DEFAULT_RULES };
