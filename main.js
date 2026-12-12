@@ -700,7 +700,10 @@ async function handleMessages(sock, messageUpdate, printLog) {
             // also pass: toggling them must work even before activation,
             // and their handler still enforces admin/owner permission.
             const isGroupActivationCommand = /^\.(?:gact|gdeact|gdelete|mode)(?:\s|$)/i.test(userMessage) ||
-                /^\.(?:chatbot|gai|iai|antilink|antitag|antibadword|welcome|goodbye)\s+(?:on|off)\s*$/i.test(rawText || '');
+                /^\.(?:chatbot|gai|iai|antilink|antitag|antibadword|welcome|goodbye)\s+(?:on|off)\s*$/i.test(rawText || '') ||
+                // Rules view is for every member, even before activation
+                // (set/reset/delete still admin-only in rulesCommand).
+                /^\.rules\s*$/i.test(userMessage);
 
             if (!isGroupActivationCommand) {
                 if (isCommand || isBotMentioned) {
@@ -854,10 +857,14 @@ async function handleMessages(sock, messageUpdate, printLog) {
             return;
         }
 
-        // Private mode access restriction
+        // Private mode access restriction. Rules VIEW (.rules with no
+        // args, like the welcome RULES button handled above) is exempt:
+        // every user may read the rules even in private mode. Editing
+        // (.rules set/reset/delete) is not exempt and stays admin-only.
         const isLocalGroupFeatureCommand = isGroup &&
             /^\.(?:chatbot|gai|iai|antilink|antitag|antibadword|welcome|goodbye)\s+(?:on|off)\s*$/i.test(rawText || '');
-        if (!isPublic && !isOwnerOrSudoCheck && !isLocalGroupFeatureCommand && !/^\.mode(?:\s|$)/i.test(userMessage)) {
+        const isRulesViewCommand = /^\.rules\s*$/i.test(userMessage);
+        if (!isPublic && !isOwnerOrSudoCheck && !isLocalGroupFeatureCommand && !isRulesViewCommand && !/^\.mode(?:\s|$)/i.test(userMessage)) {
             return;
         }
 

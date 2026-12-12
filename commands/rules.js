@@ -85,15 +85,20 @@ async function rulesCommand(sock, chatId, message, rawText = '', options = {}) {
     // When invoked from the RULES button tap, send unquoted: the tap
     // bubble is auto-deleted afterwards and a quote of it must not
     // drag the reply down with it.
+    let sent;
     try {
-        return await sendRulesCard(sock, chatId, {
+        sent = await sendRulesCard(sock, chatId, {
             groupName,
             quoted: options.quoted === false ? null : message
         });
     } catch (error) {
         console.error('[RULES] card failed, text fallback:', error?.message || error);
-        return sock.sendMessage(chatId, { text: getGroupRules(chatId) });
+        sent = await sock.sendMessage(chatId, { text: getGroupRules(chatId) });
     }
+    // Owner request: the rules message itself auto-deletes after
+    // 2 minutes (button tap and .rules alike). Only this message.
+    scheduleRulesAutoDelete(sock, chatId, sent);
+    return sent;
 }
 
 function getGroupRules(chatId) {
@@ -178,10 +183,30 @@ async function sendRulesList(sock, chatId, options = {}) {
 // Auto-delete guard: only the user's RULES tap bubble may be deleted,
 // never the bot's rules reply. Refuse when keys are missing or the
 // tap key is the reply key (same message id).
+const RULES_AUTO_DELETE_MS = 2 * 60 * 1000;
+
+// Delete ONLY the bot's own rules message after 2 minutes.
+// In-memory timer: if the bot restarts inside the window the
+// message simply stays (graceful, no crash).
+function scheduleRulesAutoDelete(sock, chatId, sent, delayMs = RULES_AUTO_DELETE_MS) {
+    const key = sent?.key;
+    if (!key?.id || !key?.remoteJid) return null;
+    const timer = setTimeout(async () => {
+        try {
+            await sock.sendMessage(chatId, { delete: key });
+            console.log(`[RULES] auto-deleted rules message in ${chatId} after ${Math.round(delayMs / 1000)}s`);
+        } catch (error) {
+            console.error('[RULES] auto-delete failed:', error?.message || error);
+        }
+    }, delayMs);
+    if (typeof timer.unref === 'function') timer.unref();
+    return timer;
+}
+
 function shouldDeleteTapBubble(tapKey, replyKey) {
     if (!tapKey?.id || !tapKey?.remoteJid) return false;
     if (replyKey?.id && tapKey.id === replyKey.id) return false;
     return true;
 }
 
-module.exports = { rulesCommand, getGroupRules, sendRulesCard, sendRulesList, buildRulesRows, shouldDeleteTapBubble, DEFAULT_RULES };
+module.exports = { rulesCommand, getGroupRules, sendRulesCard, sendRulesList, buildRulesRows, shouldDeleteTapBubble, scheduleRulesAutoDelete, RULES_AUTO_DELETE_MS, DEFAULT_RULES };
