@@ -5,6 +5,8 @@ const path = require('path');
 
 const RULES_FILE = path.join(__dirname, '../data/groupRules.json');
 
+const DEFAULT_RULES = `📢 গ্রুপের সকল সদস্যদের প্রতি বিশেষ অনুরোধ 📢\n\nএই গ্রুপটি সবার জন্য একটি সুন্দর আলাপ-আলোচনার স্থান।\n\nতাই গ্রুপের পরিবেশ সুন্দর ও বন্ধুত্বপূর্ণ রাখতে সবাইকে কিছু বিষয় মেনে চলার অনুরোধ করা হচ্ছে। 🤝\n\n✅ সবার সাথে ভদ্র ও সম্মানজনক আচরণ করুন।\n✅ শালীন ও সুন্দর ভাষায় কথা বলুন।\n✅ একে অপরের মতামতকে সম্মান করুন।\n\n🚫 যা সম্পূর্ণ নিষিদ্ধ: ❌ খারাপ বা অশালীন ভাষা ব্যবহার।\n\n❌ কাউকে অপমান বা খারাপ আচরণ করা।\n❌ কোনো ধরনের লিংক শেয়ার করা।\n❌ অপ্রয়োজনীয় স্প্যাম বা ঝামেলা সৃষ্টি করা।\n\n⚠️ নিয়ম ভঙ্গ করলে প্রয়োজনীয় ব্যবস্থা নেওয়া হতে পারে।\n\n🌸 আসুন, সবাই মিলে একটি সুন্দর, ভদ্র ও বন্ধুত্বপূর্ণ কমিউনিটি গড়ে তুলি। ❤️✨`;
+
 function loadAll() {
     try {
         const data = JSON.parse(fs.readFileSync(RULES_FILE, 'utf8'));
@@ -77,9 +79,8 @@ async function rulesCommand(sock, chatId, message, rawText = '') {
         description = String(metadata.desc || '').trim();
     } catch {}
     const custom = String(all[chatId] || '').trim();
-    const body = custom || description ||
-        '🌸 সবাইকে সম্মান করবে।\n🚫 কোনো Spam বা অশালীন আচরণ করা যাবে না।\n⚠️ Group-এর Rules মেনে চলবে।';
-    return send(`📜 *${groupName} — Rules*\n\n${body}`);
+    const body = custom || DEFAULT_RULES;
+    return send(custom ? `📜 *${groupName} — Rules*\n\n${body}` : body);
 }
 
 module.exports = { rulesCommand };
