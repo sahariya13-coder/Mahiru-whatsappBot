@@ -52,6 +52,20 @@ async function handleJoinEvent(sock, id, participants) {
             if (botJids.includes(mentionJid)) continue;
             const mentionToken = `@${mentionJid.split('@')[0].split(':')[0]}`;
 
+            // New member's own name / username / number / ID for the welcome.
+            const metaParticipant = (groupMetadata.participants || []).find(p =>
+                normalizeJid(p.id) === mentionJid ||
+                normalizeJid(p.lid) === mentionJid ||
+                normalizeJid(p.phoneNumber) === mentionJid
+            ) || {};
+            const memberName = participant?.name || participant?.notify || participant?.username
+                || metaParticipant.name || metaParticipant.notify || metaParticipant.username || '';
+            const phoneJid = [participant?.phoneNumber, metaParticipant.phoneNumber,
+                mentionJid.endsWith('@s.whatsapp.net') ? mentionJid : '']
+                .map(normalizeJid).find(j => j.endsWith('@s.whatsapp.net')) || '';
+            const memberNumber = phoneJid ? `+${phoneJid.split('@')[0]}` : '';
+            const memberId = mentionJid;
+
             let finalMessage = String(customMessage || '');
 
             // {user} is the recommended placeholder. Older custom messages
@@ -69,7 +83,21 @@ async function handleJoinEvent(sock, id, participants) {
 
             finalMessage = finalMessage
                 .replace(/{group}/gi, groupName)
-                .replace(/{description}/gi, groupDesc);
+                .replace(/{description}/gi, groupDesc)
+                .replace(/{name}/gi, memberName || mentionToken)
+                .replace(/{username}/gi, memberName || mentionToken)
+                .replace(/{number}/gi, memberNumber || mentionToken)
+                .replace(/{id}/gi, memberId);
+
+            // Always show the new member's own name/number/ID with the
+            // welcome, unless the custom message already includes them.
+            if (!finalMessage.includes(memberId)) {
+                const infoLines = [];
+                if (memberName) infoLines.push(`👤 Name: ${memberName}`);
+                if (memberNumber) infoLines.push(`📱 Number: ${memberNumber}`);
+                infoLines.push(`🆔 ID: ${memberId}`);
+                finalMessage += `\n\n${infoLines.join('\n')}`;
+            }
 
             await sock.sendMessage(id, {
                 text: finalMessage,

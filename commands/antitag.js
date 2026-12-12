@@ -1,6 +1,7 @@
 const { setAntitag, getAntitag, removeAntitag } = require('../lib/index');
 const isAdmin = require('../lib/isAdmin');
 const { notifyOwner } = require('../lib/ownerNotify');
+const { formatUserLabel } = require('../lib/displayName');
 
 async function handleAntitagCommand(sock, chatId, userMessage, senderId, isSenderAdmin, message) {
     try {
@@ -139,14 +140,15 @@ async function handleTagDetection(sock, chatId, message, senderId) {
                 try {
                     const metadata = await sock.groupMetadata(chatId);
                     const groupName = metadata?.subject || chatId;
+                    const tagger = await formatUserLabel(sock, senderId, { chatId, metadata, message });
                     await notifyOwner(sock,
                         '*🔰 ANTITAG REPORT 🔰*\n\n' +
-                        '*👤 Tagall করেছেন:* @' + senderId.split('@')[0] + '\n' +
+                        '*👤 Tagall করেছেন:* ' + tagger.label + '\n' +
                         '*👥 গ্রুপ:* ' + groupName + '\n' +
                         '*⚙️ Action:* ' + (antitagSetting.action || 'delete') + '\n' +
                         '*🕒 সময়:* ' + new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' }) + '\n\n' +
                         '*📝 Message:*\n' + messageText,
-                        { mentions: [senderId] }
+                        { mentions: tagger.mentions }
                     );
                 } catch (noticeError) {
                     console.error('[ANTITAG] Owner notice failed:', noticeError.message);
