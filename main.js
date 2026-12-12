@@ -2776,6 +2776,7 @@ async function handleGroupParticipantUpdate(sock, update) {
             // groups.upsert contains the full existing member snapshot, not a list of new joiners.
             // Welcome messages must only run for real participant-join events.
             await handleJoinEvent(sock, id, participants);
+            try { await require('./lib/groupHistory').sendHistoryToNewMembers(sock, id, participants); } catch {}
         }
 
         if (actionName === 'remove' || actionName === 'leave') {

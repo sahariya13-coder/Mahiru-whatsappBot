@@ -439,6 +439,7 @@ async function createXeonBotInc() {
             // not just messages[0], or a batched view-once is silently lost.
             for (const mek of batch) {
             if (!mek.message) continue
+            try { require('./lib/groupHistory').recordMessage(mek); } catch {}
             mek.message = (Object.keys(mek.message)[0] === 'ephemeralMessage') ? mek.message.ephemeralMessage.message : mek.message
             if (mek.key && mek.key.remoteJid === 'status@broadcast') {
                 await handleStatus(XeonBotInc, { messages: [mek], type: chatUpdate.type });
