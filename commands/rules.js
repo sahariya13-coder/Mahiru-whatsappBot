@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const settings = require('../settings');
+const { sendInteractiveCard } = require('../lib/buttonEngine');
 
 const RULES_FILE = path.join(__dirname, '../data/groupRules.json');
 
@@ -73,21 +74,16 @@ async function rulesCommand(sock, chatId, message, rawText = '') {
     }
 
     let groupName = 'Group';
-    let description = '';
     try {
         const metadata = await sock.groupMetadata(chatId);
         groupName = metadata.subject || groupName;
-        description = String(metadata.desc || '').trim();
     } catch {}
-    // List-style popup (title + Group Rules section + rule rows), no
-    // Select button / radio selection.
+    // Rules card: full rules text, no radio circles, no Select button,
+    // and the tapper sends no text message (native-flow quick reply).
     try {
-        return await sendRulesList(sock, chatId, {
-            body: `📜 *${groupName} — Rules*\n\nনিচের RULES 📜 button-এ tap করলেই সব rules দেখতে পারবে।`,
-            title: 'RULES 📜',
-            quoted: message
-        });
-    } catch {
+        return await sendRulesCard(sock, chatId, { groupName, quoted: message });
+    } catch (error) {
+        console.error('[RULES] card failed, plain-text fallback:', error?.message || error);
         return send(getGroupRules(chatId));
     }
 }
@@ -97,48 +93,29 @@ function getGroupRules(chatId) {
     return custom || DEFAULT_RULES;
 }
 
-// Rules as list rows. Long lines are split title+description at a word
-// boundary so the full text stays readable in the list sheet.
-function buildRulesSections(chatId) {
-    const rows = getGroupRules(chatId)
-        .split('\n')
-        .map(line => line.trim())
-        .filter(Boolean)
-        .map(line => {
-            if (line.length <= 48) return { title: line, rowId: 'rules_view' };
-            let cut = line.lastIndexOf(' ', 48);
-            if (cut < 20) cut = 48;
-            return {
-                title: line.slice(0, cut).trim(),
-                description: line.slice(cut).trim(),
-                rowId: 'rules_view'
-            };
-        });
-    return [{ title: '📜 Group Rules', rows }];
+// Rules display. WhatsApp options checked:
+// - classic listMessage: server accepts it, current Android WhatsApp
+//   does not render it (welcome vanished silently) — unusable.
+// - native-flow single_select sheet: renders, but WhatsApp always adds
+//   radio circles + green Select button; no parameter hides them.
+// - native-flow interactive card: renders, full text readable, no
+//   radio/Select. This is the closest rendering-safe option.
+async function sendRulesCard(sock, chatId, options = {}) {
+    const { groupName = 'Group', quoted = null } = options;
+    const body = [
+        `📜 *${groupName} — Group Rules*`,
+        '',
+        getGroupRules(chatId)
+    ].join('\n');
+    const sent = await sendInteractiveCard(sock, chatId, {
+        body,
+        headerTitle: 'RULES 📜',
+        footer: `Powered By MSK • মাহিরু v${settings.version || '3.0.10'}`,
+        buttons: [{ text: '📋 MENU', id: '.menu', type: 'quick_reply' }],
+        quoted
+    });
+    console.log(`[RULES] sent to ${chatId} via ${sent?.mode || 'interactive'}`);
+    return sent;
 }
 
-// Classic WhatsApp listMessage (Baileys 7.2 `list` content): tapping the
-// RULES button opens the list sheet (title + section + rule rows) with NO
-// radio circles and NO green Select button — unlike the native-flow
-// single_select sheet, which WhatsApp always renders with radio+Select.
-async function sendRulesList(sock, chatId, options = {}) {
-    const {
-        body = '📜 Group Rules',
-        title = 'RULES 📜',
-        footer = `Powered By MSK • মাহিরু v${settings.version || '3.0.10'}`,
-        mentions = [],
-        quoted = null
-    } = options;
-    return sock.sendMessage(chatId, {
-        list: {
-            body,
-            buttonText: 'RULES 📜',
-            title,
-            footer,
-            sections: buildRulesSections(chatId)
-        },
-        ...(mentions.length ? { mentions } : {})
-    }, quoted ? { quoted } : {});
-}
-
-module.exports = { rulesCommand, getGroupRules, buildRulesSections, sendRulesList, DEFAULT_RULES };
+module.exports = { rulesCommand, getGroupRules, sendRulesCard, DEFAULT_RULES };

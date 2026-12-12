@@ -2792,12 +2792,16 @@ async function handleGroupParticipantUpdate(sock, update) {
         if ((actionName === 'add' || actionName === 'invite') && source !== 'groups.upsert') {
             // groups.upsert contains the full existing member snapshot, not a list of new joiners.
             // Welcome messages must only run for real participant-join events.
-            await handleJoinEvent(sock, id, participants);
+            // Each step guarded separately: a transient Connection Closed in
+            // one must not block the others.
+            try { await handleJoinEvent(sock, id, participants); }
+            catch (e) { console.error('[WELCOME] join handler failed:', e?.message || e); }
             try { await require('./lib/groupHistory').sendHistoryToNewMembers(sock, id, participants); } catch {}
         }
 
         if (actionName === 'remove' || actionName === 'leave') {
-            await handleLeaveEvent(sock, id, participants);
+            try { await handleLeaveEvent(sock, id, participants); }
+            catch (e) { console.error('[GOODBYE] leave handler failed:', e?.message || e); }
         }
 
     } catch (error) {

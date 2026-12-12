@@ -1,6 +1,5 @@
 const { handleWelcome } = require('../lib/welcome');
 const { sendInteractiveCard } = require('../lib/buttonEngine');
-const { sendRulesList } = require('./rules');
 const settings = require('../settings');
 const { isWelcomeOn, getWelcome } = require('../lib/index');
 
@@ -110,30 +109,28 @@ async function handleJoinEvent(sock, id, participants) {
                 finalMessage = lines.join('\n');
             }
 
-            // Welcome text + RULES list button. mentions makes the
-            // স্বাগতম @<lid> token render as a real name tag, and the
-            // classic list sheet shows the rules with no Select button.
+            // Welcome = native-flow interactive card (proven to render on
+            // current WhatsApp) with a RULES quick-reply button every
+            // member can tap. Do NOT use classic listMessage here: the
+            // server accepts it but current Android WhatsApp does not
+            // render it, so the welcome silently never appears and no
+            // error/fallback ever triggers. mentions makes the স্বাগতম
+            // @<lid> token render as a real name tag.
             const mentions = [...new Set([mentionJid, phoneJid].filter(Boolean))];
             try {
-                await sendRulesList(sock, id, {
+                const sent = await sendInteractiveCard(sock, id, {
                     body: finalMessage,
-                    title: `${settings.botName || 'Mahiru Shiina'} • মাহিরু v${settings.version || '3.0.10'}`,
+                    mentions,
+                    buttons: [{ text: 'RULES 📜', id: '.rules', type: 'quick_reply' }],
+                });
+                console.log(`[WELCOME] sent to ${id} for ${mentionJid} via ${sent?.mode || 'interactive'}`);
+            } catch (buttonError) {
+                console.error('[WELCOME] card failed, plain-text fallback:', buttonError?.message || buttonError);
+                const sent = await sock.sendMessage(id, {
+                    text: finalMessage,
                     mentions
                 });
-            } catch (buttonError) {
-                console.error('Welcome button error:', buttonError?.message || buttonError);
-                try {
-                    await sendInteractiveCard(sock, id, {
-                        body: finalMessage,
-                        mentions,
-                        buttons: [{ text: 'RULES 📜', id: '.rules', type: 'quick_reply' }],
-                    });
-                } catch {
-                    await sock.sendMessage(id, {
-                        text: finalMessage,
-                        mentions
-                    });
-                }
+                console.log(`[WELCOME] sent to ${id} for ${mentionJid} via plain-text fallback, id=${sent?.key?.id || 'unknown'}`);
             }
         }
     } catch (error) {
