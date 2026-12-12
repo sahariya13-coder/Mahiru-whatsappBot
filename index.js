@@ -763,18 +763,15 @@ async function createXeonBotInc() {
         }
     });
 
+    // Group metadata/settings notices: Baileys replays FULL metadata for
+    // every group on restart/initial sync, so this must go through the
+    // stored-state diff + startup-grace handler — otherwise Telegram gets
+    // one 'Group name change...' notice per group on every restart
+    // (Msk screenshot 2026-12-13 04:56). Only real later changes notify.
     XeonBotInc.ev.on('groups.update', async (updates) => {
         for (const u of updates || []) {
             try {
-                const parts = [];
-                if (u.subject) parts.push(`📛 Group name change: ${u.subject}`);
-                if (u.desc !== undefined) parts.push('📝 Group description change hoise');
-                if (u.announce !== undefined) parts.push(u.announce ? '📣 Announce-only ON' : '🔊 Announce-only OFF');
-                if (u.restrict !== undefined) parts.push(u.restrict ? '🔒 Group settings admin-only ON' : '🔓 Group settings admin-only OFF');
-                if (parts.length && u.id) {
-                    require('./lib/telegramControl').notifyGroupActivity(
-                        parts.join('\n') + '\n⏰ ' + new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' }), u.id);
-                }
+                await require('./lib/telegramControl').handleGroupMetadataUpdate(u);
             } catch {}
         }
     });
