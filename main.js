@@ -476,11 +476,24 @@ async function handleMessages(sock, messageUpdate, printLog) {
         // out-of-range numbers resolve to '' and stay silent.
         if (/^\d{1,3}$/.test(String(rawText || '').trim())) {
             const menuCtx = unwrappedMessage?.extendedTextMessage?.contextInfo || {};
-            const menuCmd = menuIndex.resolveMenuNumberReply({
+            const menuSel = menuIndex.resolveMenuSelection({
                 quotedId: menuCtx.stanzaId,
                 chatId,
                 text: rawText
             });
+            if (menuSel && menuSel.kind === 'submenu') {
+                // Entry has sub-options: send them as a NEW numbered
+                // message and register it — replying to THAT message
+                // with a number runs the chosen sub-option (dispatch
+                // then goes through all normal gates).
+                const sentSub = await sock.sendMessage(chatId, {
+                    text: menuIndex.buildSubmenuText(menuSel, '.')
+                }, { quoted: message });
+                menuIndex.registerSubmenuMessage(sentSub?.key?.id, chatId, menuSel.options);
+                console.log('[MENU] Number reply -> submenu', menuSel.title, 'in', chatId);
+                return;
+            }
+            const menuCmd = menuSel && menuSel.kind === 'command' ? menuSel.run : '';
             if (menuCmd) {
                 rawText = '.' + menuCmd;
                 userMessage = rawText;
