@@ -152,10 +152,10 @@ async function songCommand(sock, chatId, message, commandText = '') {
     const duration = formatDuration(video.timestamp || video.duration || video.lengthSeconds);
 
     const songCaption =
-      '🎵 *' + (video.title || 'YouTube Audio') + '*\n' +
+      '🎵 Downloading: *' + (video.title || 'YouTube Audio') + '*\n' +
       '⏱ Duration: ' + duration + '\n' +
-      '👀 Views: ' + fmtViews(video.views ?? video.viewCount ?? video.view_count) + '\n\n' +
-      'ডাউনলোড হচ্ছে...';
+      '👀 Views: ' + fmtViews(video.views ?? video.viewCount ?? video.view_count) + '\n' +
+      '✨ *Mahiru Shiina*';
 
     if (thumbnail) {
       await sock.sendMessage(chatId, {
