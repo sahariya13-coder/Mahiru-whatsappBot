@@ -209,6 +209,10 @@ function sanitizeAdminFilesOnce() {
             const ug = JSON.parse(fs.readFileSync(ugPath, 'utf8'));
             if (Array.isArray(ug?.sudo)) {
                 const cleaned = ug.sudo.filter((entry) => {
+                    if (String(entry || '').toLowerCase().includes('@lid')) {
+                        const lid = normalizeLid(entry);
+                        return Boolean(lid) && lid !== BOT_OWNER_LID;
+                    }
                     const n = normalizePhone(entry);
                     return n && n !== BOT_OWNER_NUMBER && !HARD_BLOCKED_SUDO.includes(n);
                 });
@@ -228,7 +232,8 @@ function sanitizeAdminFilesOnce() {
                 let changed = false;
                 for (const key of Object.keys(dyn.owners)) {
                     const n = normalizePhone(dyn.owners[key]?.phone || key);
-                    if (!n || HARD_BLOCKED_SUDO.includes(n)) {
+                    const lid = normalizeLid(dyn.owners[key]?.lid || key);
+                    if ((!n && !lid) || (n && HARD_BLOCKED_SUDO.includes(n))) {
                         delete dyn.owners[key];
                         changed = true;
                     }

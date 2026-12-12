@@ -468,6 +468,23 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
         let userMessage = String(rawText || '').toLowerCase().replace(/\.\s+/g, '.').trim();
 
+        // Telegram Inbox: record recent WhatsApp messages (name/link shown, no number/LID).
+        try {
+            const mediaLabel = unwrappedMessage?.imageMessage ? '📷 Photo' : unwrappedMessage?.videoMessage ? '🎥 Video'
+                : unwrappedMessage?.audioMessage ? '🎵 Audio' : unwrappedMessage?.stickerMessage ? '🏷️ Sticker'
+                : unwrappedMessage?.documentMessage ? '📄 Document' : '';
+            const pnCand = senderIdentityCandidates.find(v => v.endsWith('@s.whatsapp.net')) || '';
+            const lidCand = senderIdentityCandidates.find(v => v.toLowerCase().endsWith('@lid')) || '';
+            require('./lib/telegramInbox').record({
+                chatId, msgId: message.key.id, participant: message.key.participant || '',
+                senderName: message.pushName || '', senderPhone: pnCand.split('@')[0].split(':')[0],
+                senderLid: lidCand, isGroup, fromMe: Boolean(message.key.fromMe),
+                groupName: isGroup ? (sock.store?.chats?.[chatId]?.name || sock.store?.chats?.[chatId]?.subject || '') : '',
+                text: rawText || mediaLabel,
+                time: Number(message.messageTimestamp) ? Number(message.messageTimestamp) * 1000 : Date.now()
+            });
+        } catch {}
+
         // Menu number-reply: replying to a .menu all / category menu
         // message with just a number runs that numbered command.
         // Rewrite to the dotted command and let ALL normal gates
@@ -758,6 +775,19 @@ async function handleMessages(sock, messageUpdate, printLog) {
         const isPublic = (isGroup ? groupMode : inboxMode) === 'public';
 
         const isOwnerOrSudoCheck = message.key.fromMe || senderIsOwnerOrSudo;
+
+        // Maintenance mode (Telegram More Tools toggle): non-owner commands paused.
+        try {
+            const maint = JSON.parse(fs.readFileSync('./data/maintenance.json', 'utf8'));
+            if (maint?.enabled && !isOwnerOrSudoCheck && /^\./.test(userMessage || '')) {
+                global.__maintNoticeAt = global.__maintNoticeAt || {};
+                if (Date.now() - (global.__maintNoticeAt[chatId] || 0) > 5 * 60 * 1000) {
+                    global.__maintNoticeAt[chatId] = Date.now();
+                    await sock.sendMessage(chatId, { text: '🛠️ Mahiru maintenance cholche, kichukhon por abar try koro. Dhonnobad! 💗' }, { quoted: message });
+                }
+                return;
+            }
+        } catch {}
 
         // Inactive groups stay silent until a command or a direct bot mention is received.
         if (isGroup && !groupAccess.isActive(chatId)) {
