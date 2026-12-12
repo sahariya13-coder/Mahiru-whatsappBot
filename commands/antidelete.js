@@ -129,7 +129,8 @@ async function handleAntideleteCommand(sock, chatId, message, match) {
     }
 
     const config = loadAntideleteConfig();
-    const action = (match || '').trim().toLowerCase();
+    let action = (match || '').trim().toLowerCase();
+    if (action === 'toggle') action = config.enabled ? 'off' : 'on';
 
     if (!action) {
         return sock.sendMessage(chatId, {

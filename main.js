@@ -81,7 +81,7 @@ function isDuplicateIncomingMessage(message) {
     return false;
 }
 const { extractInteractiveCommand } = require('./lib/buttonEngine');
-const { setGroupFeature, FEATURES: REMOTE_GROUP_FEATURES } = require('./lib/groupFeatureControl');
+const { setGroupFeature, getGroupFeatureState, FEATURES: REMOTE_GROUP_FEATURES } = require('./lib/groupFeatureControl');
 const { autotypingCommand, isAutotypingEnabled, handleAutotypingForMessage, handleAutotypingForCommand, showTypingAfterCommand } = require('./commands/autotyping');
 const { autoreadCommand, isAutoreadEnabled, handleAutoread } = require('./commands/autoread');
 
@@ -138,6 +138,7 @@ const aliveCommand = require('./commands/alive');
 const blurCommand = require('./commands/img-blur');
 const { welcomeCommand, handleJoinEvent } = require('./commands/welcome');
 const { rulesCommand, shouldDeleteTapBubble } = require('./commands/rules');
+const menuIndex = require('./lib/menuIndex');
 const { goodbyeCommand, handleLeaveEvent } = require('./commands/goodbye');
 const { handleAntiBadwordCommand, handleBadwordDetection } = require('./lib/antibadword');
 const antibadwordCommand = require('./commands/antibadword');
@@ -467,6 +468,34 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
         let userMessage = String(rawText || '').toLowerCase().replace(/\.\s+/g, '.').trim();
 
+        // Menu number-reply: replying to a .menu all / category menu
+        // message with just a number runs that numbered command.
+        // Rewrite to the dotted command and let ALL normal gates
+        // (private mode, inactive group, ban, admin/owner, blocked)
+        // apply exactly as if it was typed. Non-menu replies and
+        // out-of-range numbers resolve to '' and stay silent.
+        if (/^\d{1,3}$/.test(String(rawText || '').trim())) {
+            const menuCtx = unwrappedMessage?.extendedTextMessage?.contextInfo || {};
+            const menuCmd = menuIndex.resolveMenuNumberReply({
+                quotedId: menuCtx.stanzaId,
+                chatId,
+                text: rawText
+            });
+            if (menuCmd) {
+                rawText = '.' + menuCmd;
+                userMessage = rawText;
+                // Handlers that parse the message text directly
+                // (sudo/adm, autoread, ...) must see the dispatched
+                // command, not the bare number that was typed.
+                if (unwrappedMessage?.extendedTextMessage) {
+                    unwrappedMessage.extendedTextMessage.text = rawText;
+                } else if (unwrappedMessage && typeof unwrappedMessage.conversation === 'string') {
+                    unwrappedMessage.conversation = rawText;
+                }
+                console.log('[MENU] Number reply ->', rawText, 'in', chatId);
+            }
+        }
+
         // Legacy rules list rows are display-only. Only an actual
         // list-row tap bubble from another member may be deleted —
         // never a bot/own message, never the rules reply itself.
@@ -700,7 +729,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             // also pass: toggling them must work even before activation,
             // and their handler still enforces admin/owner permission.
             const isGroupActivationCommand = /^\.(?:gact|gdeact|gdelete|mode)(?:\s|$)/i.test(userMessage) ||
-                /^\.(?:chatbot|gai|iai|antilink|antitag|antibadword|welcome|goodbye)\s+(?:on|off)\s*$/i.test(rawText || '') ||
+                /^\.(?:chatbot|gai|iai|antilink|antitag|antibadword|welcome|goodbye)\s+(?:on|off|toggle)\s*$/i.test(rawText || '') ||
                 // Rules view is for every member, even before activation
                 // (set/reset/delete still admin-only in rulesCommand).
                 /^\.rules\s*$/i.test(userMessage);
@@ -862,7 +891,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
         // every user may read the rules even in private mode. Editing
         // (.rules set/reset/delete) is not exempt and stays admin-only.
         const isLocalGroupFeatureCommand = isGroup &&
-            /^\.(?:chatbot|gai|iai|antilink|antitag|antibadword|welcome|goodbye)\s+(?:on|off)\s*$/i.test(rawText || '');
+            /^\.(?:chatbot|gai|iai|antilink|antitag|antibadword|welcome|goodbye)\s+(?:on|off|toggle)\s*$/i.test(rawText || '');
         const isRulesViewCommand = /^\.rules\s*$/i.test(userMessage);
         if (!isPublic && !isOwnerOrSudoCheck && !isLocalGroupFeatureCommand && !isRulesViewCommand && !/^\.mode(?:\s|$)/i.test(userMessage)) {
             return;
@@ -1036,7 +1065,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 const cmd = command.toLowerCase();
                 const action = ['.addowner', '.grant', '.giveaccess'].includes(cmd) ? 'grant_owner'
                     : ['.delowner', '.rmowner', '.revokeaccess', '.takeaccess'].includes(cmd) ? 'revoke_owner'
-                    : ['.lockdown', '.unlockdown'].includes(cmd) ? 'lockdown' : '';
+                    : (['.lockdown', '.unlockdown'].includes(cmd) && (args[0] || '').toLowerCase() !== 'status') ? 'lockdown' : '';
                 if (action) {
                     const gate = privacyFirewall.checkSensitiveActionGate({
                         isSuperOwner: true,
@@ -1052,13 +1081,16 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 if (['.ownerlist', '.owners'].includes(cmd)) {
                     await sock.sendMessage(chatId, { text: dynamicOwners.formatDynamicOwnersList() }, { quoted: message });
                 } else if (cmd === '.owneralert') {
-                    const mode = (args[0] || 'status').toLowerCase();
+                    let mode = (args[0] || 'status').toLowerCase();
+                    if (mode === 'toggle') mode = dynamicOwners.isOwnerAlertEnabled() ? 'off' : 'on';
                     if (mode === 'on' || mode === 'off') {
                         const saved = dynamicOwners.setOwnerAlerts(mode === 'on');
                         await sock.sendMessage(chatId, { text: saved ? '🛡️ Owner security alerts ' + mode.toUpperCase() + ' করা হয়েছে।' : '❌ Alert setting save করা যায়নি।' }, { quoted: message });
                     } else {
                         await sock.sendMessage(chatId, { text: 'Owner alerts: ' + (dynamicOwners.isOwnerAlertEnabled() ? 'ON' : 'OFF') + '\nব্যবহার: .owneralert on/off' }, { quoted: message });
                     }
+                } else if ((cmd === '.lockdown' || cmd === '.unlockdown') && (args[0] || '').toLowerCase() === 'status') {
+                    await sock.sendMessage(chatId, { text: dynamicOwners.formatDynamicOwnersList() }, { quoted: message });
                 } else if (cmd === '.lockdown' || cmd === '.unlockdown') {
                     const enabled = cmd === '.lockdown';
                     const saved = dynamicOwners.setLockdown(enabled);
@@ -1243,7 +1275,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 commandExecuted = true;
                 break;
             // Group-local feature switches: .chatbot off, .antilink on, etc.
-            case isGroup && /^\.(?:chatbot|gai|iai|antilink|antitag|antibadword|welcome|goodbye)\s+(?:on|off)\s*$/i.test(rawText || ''): {
+            case isGroup && /^\.(?:chatbot|gai|iai|antilink|antitag|antibadword|welcome|goodbye)\s+(?:on|off|toggle)\s*$/i.test(rawText || ''): {
                 const parts = String(rawText || '').trim().split(/\s+/);
                 const featureName = parts[0].slice(1).toLowerCase();
                 const action = (parts[1] || '').toLowerCase();
@@ -1267,8 +1299,11 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 }
 
                 try {
-                    const result = setGroupFeature(chatId, featureName, action === 'on');
-                    console.log(`[GROUP FEATURE] ${featureName} ${action} in ${chatId}: ok=${result.ok}`);
+                    const enable = action === 'toggle'
+                        ? !getGroupFeatureState(chatId, featureName)
+                        : action === 'on';
+                    const result = setGroupFeature(chatId, featureName, enable);
+                    console.log(`[GROUP FEATURE] ${featureName} ${enable ? 'on' : 'off'} in ${chatId}: ok=${result.ok}`);
                     if (!result.ok) throw new Error('এই Feature সমর্থিত নয়।');
                     const labels = {
                         chatbot: 'Chatbot',
@@ -1281,7 +1316,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                         goodbye: 'Goodbye'
                     };
                     await sock.sendMessage(chatId, {
-                        text: '✅ *' + (labels[featureName] || featureName) + ' ' + action.toUpperCase() + ' করা হয়েছে।*\n📛 Group: ' + chatId
+                        text: '✅ *' + (labels[featureName] || featureName) + ' ' + (enable ? 'ON' : 'OFF') + ' করা হয়েছে।*\n📛 Group: ' + chatId
                     }, { quoted: message });
                 } catch (featureError) {
                     console.error('[GROUP FEATURE] Update failed:', featureError);

@@ -1981,7 +1981,8 @@ async function handleCmdControlCommand(sock, chatId, message, rawArgs = '') {
 async function handleGuardCommand(sock, chatId, message, rawArgs = '') {
     if (!(await isAuthorizedOwner(sock, chatId, message))) return;
     const parts = rawArgs.trim().split(/\s+/).filter(Boolean);
-    const sub = (parts[0] || '').toLowerCase();
+    let sub = (parts[0] || '').toLowerCase();
+    if (sub === 'toggle') sub = getAntiAbuseConfig().enabled ? 'off' : 'on';
     if (sub === 'off') { setAntiAbuseConfig({ enabled: false }); return safeSend(sock, chatId, { text: '⚪ অ্যান্টি-অ্যাবিউজ গার্ড বন্ধ করা হয়েছে।' }, { quoted: message }); }
     if (['on', 'block', 'warn_then_block', 'warn_then_off', 'mute'].includes(sub)) {
         const action = sub === 'on' ? undefined : (sub === 'mute' ? 'off' : sub);
@@ -2059,8 +2060,14 @@ async function handleChatbotCommand(sock, chatId, message, match = '') {
     const ver = getVersionClean();
     const p = settings?.prefix || '.';
     const parts = (match || '').trim().split(/\s+/).filter(Boolean);
-    const cmd = (parts[0] || '').toLowerCase();
+    let cmd = (parts[0] || '').toLowerCase();
     const chatKey = getProfileKey(chatId, chatId, message);
+    if (cmd === 'toggle') {
+        const currentlyOn = chatId.endsWith('@g.us')
+            ? botConfig.enabledGroups?.[chatId] === true
+            : botConfig.globalEnabled !== false && !botConfig.disabledChats?.[chatKey];
+        cmd = currentlyOn ? 'off' : 'on';
+    }
     const senderId = message?.key?.participant || message?.key?.remoteJid || 'owner';
 
     if (cmd === 'on' || cmd === 'back' || cmd === 'resume') {
@@ -2220,7 +2227,9 @@ async function handleChatbotCommand(sock, chatId, message, match = '') {
 
 async function handleHumanCommand(sock, chatId, message, action = '', isOwner = false) {
     if (!isOwner && !(await isAuthorizedOwner(sock, chatId, message))) return;
-    botConfig.humanMode = action.toLowerCase() !== 'off';
+    botConfig.humanMode = action.toLowerCase() === 'toggle'
+        ? !botConfig.humanMode
+        : action.toLowerCase() !== 'off';
     saveConfig();
     return safeSend(sock, chatId, { text: `✨ হিউম্যান চ্যাট স্টাইল: *${botConfig.humanMode ? 'চালু ✅' : 'বন্ধ ❌'}*` }, { quoted: message });
 }
@@ -2228,6 +2237,10 @@ async function handleHumanCommand(sock, chatId, message, action = '', isOwner = 
 async function handleInboxRuleCommand(sock, chatId, message, ruleArgs = '', isOwner = false) {
     if (!isOwner && !(await isAuthorizedOwner(sock, chatId, message))) return;
     const text = ruleArgs.trim();
+    if (text.toLowerCase() === 'status' || text.toLowerCase() === 'show') {
+        const current = botConfig.customRules[chatId];
+        return safeSend(sock, chatId, { text: current ? `📌 *এই চ্যাটের AI custom rule:*\n> ${current}\n\nবদলাতে: \`.rule <নতুন নিয়ম>\` | মুছতে: \`.rule clear\`` : '📭 এই চ্যাটে কোনো custom rule সেট করা নেই।\nসেট করতে: `.rule <নিয়ম>`' }, { quoted: message });
+    }
     if (!text || text.toLowerCase() === 'clear') {
         delete botConfig.customRules[chatId]; saveConfig();
         return safeSend(sock, chatId, { text: '🗑️ এই চ্যাটের রুল মুছে ফেলা হয়েছে।' }, { quoted: message });

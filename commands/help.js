@@ -6,6 +6,7 @@
 const settings = require('../settings');
 const buttonEngine = require('../lib/buttonEngine');
 const ownerAccess = require('../lib/isOwner');
+const menuIndex = require('../lib/menuIndex');
 
 async function isPrivilegedMenuRequest(sock, chatId, message) {
     if (message?.key?.fromMe === true) return true;
@@ -74,12 +75,12 @@ const MENU_CATEGORIES = Object.freeze({
         title: 'MASTER GROUP CONTROL',
         subtitle: 'গ্রুপ কিল-সুইচ, অ্যাডমিন ও শিল্ড',
         commands: [
-            { cmd: 'tagall / hidetag', desc: 'সবার কাছে মেনশন/মেসেজ' },
+            { cmd: 'tagall / hidetag', run: 'tagall', desc: 'সবার কাছে মেনশন/মেসেজ' },
             { cmd: 'kick / ban / unban', desc: 'মেম্বার রিমুভ ও ব্যান' },
             { cmd: 'promote / demote', desc: 'অ্যাডমিন বানানো বা সরানো' },
             { cmd: 'mute / unmute', desc: 'গ্রুপ লক বা আনলক' },
-            { cmd: 'antilink / antibadword / antitag', desc: 'গ্রুপ প্রোটেকশন শিল্ড' },
-            { cmd: 'welcome / goodbye / groupinfo', desc: 'গ্রুপ ওয়েলকাম ও তথ্য' },
+            { cmd: 'antilink / antibadword / antitag', run: 'antilink toggle', desc: 'গ্রুপ প্রোটেকশন শিল্ড' },
+            { cmd: 'welcome / goodbye / groupinfo', run: 'welcome toggle', desc: 'গ্রুপ ওয়েলকাম ও তথ্য' },
             { cmd: 'rules', desc: 'গ্রুপের Rules দেখা (Admin: .rules set / reset / delete)' }
         ]
     },
@@ -101,41 +102,41 @@ const MENU_CATEGORIES = Object.freeze({
         title: 'BOT OWNER & SECURITY',
         subtitle: 'শুধু Bot Owner • Private Owner controls',
         commands: [
-            { cmd: 'adm add / del / list / status / purge', desc: 'Owner-only Sudo কন্ট্রোল' },
-            { cmd: 'chatbot on / off / status', desc: 'Mahiru AI কন্ট্রোল' },
-            { cmd: 'gai on / off', desc: 'Group AI কন্ট্রোল' },
-            { cmd: 'iai on / off', desc: 'Inbox AI কন্ট্রোল' },
-            { cmd: 'human on / off', desc: 'Human persona কন্ট্রোল' },
-            { cmd: 'takeover on / off / status', desc: 'এই ইনবক্সে AI থামিয়ে Manual Mode চালু/বন্ধ' },
-            { cmd: 'voice test <কথা>', desc: 'ভয়েস রিপ্লাই পরীক্ষা' },
+            { cmd: 'adm add / del / list / status / purge', run: 'adm list', desc: 'Owner-only Sudo কন্ট্রোল' },
+            { cmd: 'chatbot on / off / status', run: 'chatbot toggle', desc: 'Mahiru AI কন্ট্রোল' },
+            { cmd: 'gai on / off', run: 'gai toggle', desc: 'Group AI কন্ট্রোল' },
+            { cmd: 'iai on / off', run: 'iai toggle', desc: 'Inbox AI কন্ট্রোল' },
+            { cmd: 'human on / off', run: 'human toggle', desc: 'Human persona কন্ট্রোল' },
+            { cmd: 'takeover on / off / status', run: 'takeover toggle', desc: 'এই ইনবক্সে AI থামিয়ে Manual Mode চালু/বন্ধ' },
+            { cmd: 'voice test <কথা>', run: 'voice test', desc: 'ভয়েস রিপ্লাই পরীক্ষা' },
             { cmd: 'role <নম্বর> gf|friend|family|client', desc: 'চ্যাটের AI রোল সেট' },
             { cmd: 'style tui|tumi|apni|auto', desc: 'AI সম্বোধনের ধরন সেট' },
-            { cmd: 'cmd list / off / on', desc: 'কমান্ড চালু বা বন্ধ' },
+            { cmd: 'cmd list / off / on', run: 'cmd list', desc: 'কমান্ড চালু বা বন্ধ' },
             { cmd: 'summary', desc: 'ইনবক্স ও গ্রুপের অ্যাক্টিভিটি রিপোর্ট' },
-            { cmd: 'rule <নিয়ম> / rule clear', desc: 'এই চ্যাটের AI custom rule' },
-            { cmd: 'orule add / del / list', desc: 'স্থায়ী Owner নিয়ম' },
-            { cmd: 'guard on / off', desc: 'Anti-abuse সুরক্ষা' },
+            { cmd: 'rule <নিয়ম> / rule clear', run: 'rule status', desc: 'এই চ্যাটের AI custom rule' },
+            { cmd: 'orule add / del / list', run: 'orule list', desc: 'স্থায়ী Owner নিয়ম' },
+            { cmd: 'guard on / off', run: 'guard toggle', desc: 'Anti-abuse সুরক্ষা' },
             { cmd: 'resetapi', desc: 'AI API cooldown reset' },
             { cmd: 'lang bn|banglish|en|auto', desc: 'AI ভাষা মোড সেট' },
             { cmd: 'research <বিষয়>', desc: 'লাইভ ওয়েব রিসার্চ' },
-            { cmd: 'mode public / private', desc: 'বটের Public/Private মোড' },
-            { cmd: 'settings / update', desc: 'সেটিংস ও আপডেট' },
-            { cmd: 'doc / bk / clearsession / cleartmp', desc: 'Health, Backup ও Cleanup' },
-            { cmd: 'clean / deepclean', desc: 'Owner-only safe temporary-file cleanup' },
-            { cmd: 'fx / fix / recover', desc: 'Owner-only system integrity recovery check' },
+            { cmd: 'mode public / private', run: 'mode', desc: 'বটের Public/Private মোড' },
+            { cmd: 'settings / update', run: 'settings', desc: 'সেটিংস ও আপডেট' },
+            { cmd: 'doc / bk / clearsession / cleartmp', run: 'doc', desc: 'Health, Backup ও Cleanup' },
+            { cmd: 'clean / deepclean', run: 'clean', desc: 'Owner-only safe temporary-file cleanup' },
+            { cmd: 'fx / fix / recover', run: 'fx', desc: 'Owner-only system integrity recovery check' },
             { cmd: 'maint', desc: 'Owner-only maintenance and SRE report' },
             { cmd: 'reload', desc: 'Owner-only AI provider configuration reload' },
-            { cmd: 'cmdstats / topcmd', desc: 'কমান্ড ব্যবহারের পরিসংখ্যান' },
+            { cmd: 'cmdstats / topcmd', run: 'cmdstats', desc: 'কমান্ড ব্যবহারের পরিসংখ্যান' },
             { cmd: 'block / unblock', desc: 'Owner-only WhatsApp user block control' },
-            { cmd: 'addowner / delowner / ownerlist', desc: 'Dynamic Owner access management' },
-            { cmd: 'lockdown / unlockdown', desc: 'Dynamic Owner emergency access lockdown' },
-            { cmd: 'owneralert on / off', desc: 'Security alert notification control' },
-            { cmd: 'setpin / pin / lockpin', desc: 'Master PIN protection for sensitive controls' },
-            { cmd: 'firewall / styleinfo / stylereset', desc: 'Privacy firewall and style-learning controls' },
-            { cmd: 'dcmd / trigger / brand / orule', desc: 'Dynamic commands, triggers, branding and owner rules' },
-            { cmd: 'sch / remind / tasks', desc: 'শিডিউল তৈরি, তালিকা দেখা ও বাতিল' },
-            { cmd: 'anticall / pmblocker / antidelete', desc: 'কল ও ইনবক্স সুরক্ষা' },
-            { cmd: 'autoread / autotyping / autostatus', desc: 'অটোমেশন কন্ট্রোল' }
+            { cmd: 'addowner / delowner / ownerlist', run: 'ownerlist', desc: 'Dynamic Owner access management' },
+            { cmd: 'lockdown / unlockdown', run: 'lockdown status', desc: 'Dynamic Owner emergency access lockdown' },
+            { cmd: 'owneralert on / off', run: 'owneralert toggle', desc: 'Security alert notification control' },
+            { cmd: 'setpin / pin / lockpin', run: 'pin', desc: 'Master PIN protection for sensitive controls' },
+            { cmd: 'firewall / styleinfo / stylereset', run: 'firewall', desc: 'Privacy firewall and style-learning controls' },
+            { cmd: 'dcmd / trigger / brand / orule', run: 'dcmd list', desc: 'Dynamic commands, triggers, branding and owner rules' },
+            { cmd: 'sch / remind / tasks', run: 'sch list', desc: 'শিডিউল তৈরি, তালিকা দেখা ও বাতিল' },
+            { cmd: 'anticall / pmblocker / antidelete', run: 'anticall toggle', desc: 'কল ও ইনবক্স সুরক্ষা' },
+            { cmd: 'autoread / autotyping / autostatus', run: 'autoread', desc: 'অটোমেশন কন্ট্রোল' }
         ]
     },
     media: {
@@ -311,8 +312,8 @@ async function helpCommand(sock, chatId, message) {
                 `💡 _অন্য ক্যাটাগরি দেখতে নিচের *📋 কমান্ড মেনু* বাটনে ট্যাপ করো।_`
             ].join('\n');
 
-            await sendInteractiveCard(sock, chatId, {
-                body,
+            const sentCat = await sendInteractiveCard(sock, chatId, {
+                body: body + '\n\n🔢 _কোনো কমান্ড চালাতে এই মেসেজে Reply করে শুধু তার নম্বরটা লিখো (যেমন: 1)_',
                 footer,
                 headerTitle: `${botTitle} • ${cat.title}`,
                 headerSubtitle: `${cat.icon} ${cat.subtitle}`,
@@ -326,6 +327,7 @@ async function helpCommand(sock, chatId, message) {
                 ],
                 quoted: message
             });
+            menuIndex.registerMenuMessage(sentCat?.key?.id, chatId, cat.commands);
             return;
         }
 
@@ -339,16 +341,18 @@ async function helpCommand(sock, chatId, message) {
             ]);
 
             const sections = [];
+            const allEntries = [];
             let idx = 1;
             for (const key of ['shortcuts', 'group', 'ai', ...(isPrivileged ? ['owner'] : []), 'media', 'tools', 'sticker', 'textmaker', 'games']) {
                 const cat = MENU_CATEGORIES[key];
                 const built = buildCommandSection(`${cat.icon} ${cat.title}`, cat.commands.map((c) => c.cmd), idx, p);
                 sections.push(built.text);
+                allEntries.push(...cat.commands);
                 idx = built.nextIndex;
             }
 
-            const body = `${headerFrame}\n${READ_MORE}\n\n${sections.join('\n\n')}`;
-            await sendInteractiveCard(sock, chatId, {
+            const body = `${headerFrame}\n${READ_MORE}\n\n${sections.join('\n\n')}\n\n🔢 _কোনো কমান্ড চালাতে এই মেসেজে Reply করে শুধু তার নম্বরটা লিখো (যেমন: 1)_`;
+            const sentAll = await sendInteractiveCard(sock, chatId, {
                 body,
                 footer,
                 headerTitle: `${botTitle} • FULL INDEX`,
@@ -363,6 +367,7 @@ async function helpCommand(sock, chatId, message) {
                 ],
                 quoted: message
             });
+            menuIndex.registerMenuMessage(sentAll?.key?.id, chatId, allEntries);
             return;
         }
 

@@ -70,7 +70,8 @@ async function autoStatusCommand(sock, chatId, msg, args) {
         }
 
         // Handle on/off commands
-        const command = String(args[0]).toLowerCase();
+        let command = String(args[0]).toLowerCase();
+        if (command === 'toggle') command = config.enabled ? 'off' : 'on';
 
         if (command === 'on') {
             config.enabled = true;

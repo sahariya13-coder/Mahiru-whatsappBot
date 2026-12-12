@@ -39,8 +39,9 @@ async function pmblockerCommand(sock, chatId, message, args) {
     }
     
     const argStr = (args || '').trim();
-    const [sub, ...rest] = argStr.split(' ');
+    let [sub, ...rest] = argStr.split(' ');
     const state = readState();
+    if ((sub || '').toLowerCase() === 'toggle') sub = state.enabled ? 'off' : 'on';
 
     if (!sub || !['on', 'off', 'status', 'setmsg'].includes(sub.toLowerCase())) {
         await sock.sendMessage(chatId, { text: '*ব্যক্তিগত মেসেজ নিয়ন্ত্রণ (শুধু Owner)*\n\n.pmblocker on — ব্যক্তিগত মেসেজ বন্ধ চালু\n.pmblocker off — ব্যক্তিগত মেসেজ নিয়ন্ত্রণ বন্ধ\n.pmblocker status — বর্তমান অবস্থা দেখুন\n.pmblocker setmsg <লেখা> — সতর্কবার্তা নির্ধারণ করুন' }, { quoted: message });

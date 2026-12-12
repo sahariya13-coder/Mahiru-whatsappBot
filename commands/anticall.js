@@ -22,7 +22,8 @@ function writeState(enabled) {
 
 async function anticallCommand(sock, chatId, message, args) {
     const state = readState();
-    const sub = (args || '').trim().toLowerCase();
+    let sub = (args || '').trim().toLowerCase();
+    if (sub === 'toggle') sub = state.enabled ? 'off' : 'on';
 
     if (!sub || (sub !== 'on' && sub !== 'off' && sub !== 'status')) {
         await sock.sendMessage(chatId, { text: '*কল নিয়ন্ত্রণ*\n\n.anticall on — আসা কল স্বয়ংক্রিয়ভাবে কেটে দেবে\n.anticall off — কল নিয়ন্ত্রণ বন্ধ করবে\n.anticall status — বর্তমান অবস্থা দেখাবে' }, { quoted: message });
