@@ -1,5 +1,6 @@
 const { handleWelcome } = require('../lib/welcome');
 const { sendInteractiveCard } = require('../lib/buttonEngine');
+const { getGroupRules } = require('./rules');
 const { isWelcomeOn, getWelcome } = require('../lib/index');
 
 async function welcomeCommand(sock, chatId, message, match) {
@@ -112,7 +113,19 @@ async function handleJoinEvent(sock, id, participants) {
             try {
                 await sendInteractiveCard(sock, id, {
                     body: finalMessage,
-                    buttons: [{ text: 'RULES 📜', id: '.rules', type: 'quick_reply' }],
+                    buttons: [{
+                        text: 'RULES 📜',
+                        type: 'single_select',
+                        sections: [{
+                            title: '📜 Group Rules',
+                            rows: getGroupRules(id).split('\n').map(line => line.trim()).filter(Boolean).slice(0, 10).map(line => ({
+                                header: '',
+                                title: line.slice(0, 72),
+                                description: line.length > 72 ? line.slice(72, 144) : '',
+                                id: '.rules'
+                            }))
+                        }]
+                    }],
                     mentions: [mentionJid]
                 });
             } catch (buttonError) {

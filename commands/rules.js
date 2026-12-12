@@ -96,4 +96,9 @@ async function rulesCommand(sock, chatId, message, rawText = '') {
     }
 }
 
-module.exports = { rulesCommand };
+function getGroupRules(chatId) {
+    const custom = String(loadAll()[chatId] || '').trim();
+    return custom || DEFAULT_RULES;
+}
+
+module.exports = { rulesCommand, getGroupRules, DEFAULT_RULES };
