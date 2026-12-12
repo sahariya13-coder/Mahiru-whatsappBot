@@ -88,7 +88,9 @@ async function handleJoinEvent(sock, id, participants) {
                 .replace(/{name}/gi, memberName || mentionToken)
                 .replace(/{username}/gi, memberName || mentionToken)
                 .replace(/{number}/gi, memberNumber || mentionToken)
-                .replace(/{id}/gi, memberId);
+                .replace(/{id}/gi, memberId)
+                .replace(/{member}/gi, String((groupMetadata.participants || []).length))
+                .replace(/{count}/gi, String((groupMetadata.participants || []).length));
 
             // Always show the new member's own name/number/ID with the
             // welcome, unless the custom message already includes them.
@@ -97,6 +99,7 @@ async function handleJoinEvent(sock, id, participants) {
                 if (memberName) infoLines.push(`👤 Name: ${memberName}`);
                 if (memberNumber) infoLines.push(`📱 Number: ${memberNumber}`);
                 infoLines.push(`🆔 ID: ${memberId}`);
+                infoLines.push(`👥 Member: #${(groupMetadata.participants || []).length}`);
                 // Name/ID go right under the স্বাগতম line; rest unchanged.
                 const lines = finalMessage.split('\n');
                 let insertAt = lines.findIndex(line => line.includes('স্বাগতম') || line.includes(mentionToken));
