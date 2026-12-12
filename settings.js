@@ -326,6 +326,7 @@ const settings = {
     storeWriteInterval: envNum('STORE_WRITE_INTERVAL', 10000, { min: 10000, max: 120000 }),
     description: 'Mahiru Shiina • Mahiru v3.0.10 ULTIMATE — Autonomous WhatsApp AI Assistant, Interactive UI & Security Engine.',
     version: '3.0.10',
+    updateZipUrl: envStr('UPDATE_ZIP_URL', 'https://github.com/sahariya13-coder/Mahiru-whatsappBot/archive/refs/heads/main.zip'),
     ownerInboxNumber: envStr('OWNER_INBOX_NUMBER', ''),
     legacyVersion: '1.0.0',
     ramProfile: RAM_PROFILE_RAW,
