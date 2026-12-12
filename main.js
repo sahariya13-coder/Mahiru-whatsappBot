@@ -466,6 +466,9 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
         let userMessage = String(rawText || '').toLowerCase().replace(/\.\s+/g, '.').trim();
 
+        // Rules list rows are display-only; tapping one does nothing.
+        if (rawText === 'rules_view') return;
+
         // Welcome RULES button: handle immediately (also when the tap
         // arrives as plain body text "RULES 📜" from the owner's own phone).
         if (interactiveCommand === '.rules' || /^rules\s*📜?$/i.test(String(rawText || '').trim())) {

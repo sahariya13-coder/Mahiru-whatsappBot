@@ -3,7 +3,6 @@
 const fs = require('fs');
 const path = require('path');
 const settings = require('../settings');
-const { sendInteractiveCard } = require('../lib/buttonEngine');
 
 const RULES_FILE = path.join(__dirname, '../data/groupRules.json');
 
@@ -80,20 +79,16 @@ async function rulesCommand(sock, chatId, message, rawText = '') {
         groupName = metadata.subject || groupName;
         description = String(metadata.desc || '').trim();
     } catch {}
-    const custom = String(all[chatId] || '').trim();
-    const rawBody = custom || DEFAULT_RULES;
-    const body = '╭━━━ 📜 GROUP RULES 📜 ━━━╮\n\n' + rawBody + '\n\n╰━━━━━━━━━━━━━━━━━━╯';
-    // Menu-style card: header line on top, rules in the body.
+    // List-style popup (title + Group Rules section + rule rows), no
+    // Select button / radio selection.
     try {
-        return await sendInteractiveCard(sock, chatId, {
-            body,
-            headerTitle: `${settings.botName || 'Mahiru Shiina'} • মাহিরু v${settings.version || '3.0.10'}`,
-            headerSubtitle: `📜 ${groupName} — Rules`,
-            buttons: [{ text: 'MENU 📚', id: '.menu', type: 'quick_reply' }],
+        return await sendRulesList(sock, chatId, {
+            body: `📜 *${groupName} — Rules*\n\nনিচের RULES 📜 button-এ tap করলেই সব rules দেখতে পারবে।`,
+            title: 'RULES 📜',
             quoted: message
         });
     } catch {
-        return send(body);
+        return send(getGroupRules(chatId));
     }
 }
 
@@ -102,4 +97,48 @@ function getGroupRules(chatId) {
     return custom || DEFAULT_RULES;
 }
 
-module.exports = { rulesCommand, getGroupRules, DEFAULT_RULES };
+// Rules as list rows. Long lines are split title+description at a word
+// boundary so the full text stays readable in the list sheet.
+function buildRulesSections(chatId) {
+    const rows = getGroupRules(chatId)
+        .split('\n')
+        .map(line => line.trim())
+        .filter(Boolean)
+        .map(line => {
+            if (line.length <= 48) return { title: line, rowId: 'rules_view' };
+            let cut = line.lastIndexOf(' ', 48);
+            if (cut < 20) cut = 48;
+            return {
+                title: line.slice(0, cut).trim(),
+                description: line.slice(cut).trim(),
+                rowId: 'rules_view'
+            };
+        });
+    return [{ title: '📜 Group Rules', rows }];
+}
+
+// Classic WhatsApp listMessage (Baileys 7.2 `list` content): tapping the
+// RULES button opens the list sheet (title + section + rule rows) with NO
+// radio circles and NO green Select button — unlike the native-flow
+// single_select sheet, which WhatsApp always renders with radio+Select.
+async function sendRulesList(sock, chatId, options = {}) {
+    const {
+        body = '📜 Group Rules',
+        title = 'RULES 📜',
+        footer = `Powered By MSK • মাহিরু v${settings.version || '3.0.10'}`,
+        mentions = [],
+        quoted = null
+    } = options;
+    return sock.sendMessage(chatId, {
+        list: {
+            body,
+            buttonText: 'RULES 📜',
+            title,
+            footer,
+            sections: buildRulesSections(chatId)
+        },
+        ...(mentions.length ? { mentions } : {})
+    }, quoted ? { quoted } : {});
+}
+
+module.exports = { rulesCommand, getGroupRules, buildRulesSections, sendRulesList, DEFAULT_RULES };

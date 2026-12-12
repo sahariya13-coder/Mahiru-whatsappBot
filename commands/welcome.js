@@ -1,6 +1,7 @@
 const { handleWelcome } = require('../lib/welcome');
 const { sendInteractiveCard } = require('../lib/buttonEngine');
-const { getGroupRules } = require('./rules');
+const { sendRulesList } = require('./rules');
+const settings = require('../settings');
 const { isWelcomeOn, getWelcome } = require('../lib/index');
 
 async function welcomeCommand(sock, chatId, message, match) {
@@ -109,18 +110,30 @@ async function handleJoinEvent(sock, id, participants) {
                 finalMessage = lines.join('\n');
             }
 
-            // Menu-style button under the welcome text: Rules.
+            // Welcome text + RULES list button. mentions makes the
+            // স্বাগতম @<lid> token render as a real name tag, and the
+            // classic list sheet shows the rules with no Select button.
+            const mentions = [...new Set([mentionJid, phoneJid].filter(Boolean))];
             try {
-                await sendInteractiveCard(sock, id, {
+                await sendRulesList(sock, id, {
                     body: finalMessage,
-                    buttons: [{ text: 'RULES 📜', id: '.rules', type: 'quick_reply' }],
+                    title: `${settings.botName || 'Mahiru Shiina'} • মাহিরু v${settings.version || '3.0.10'}`,
+                    mentions
                 });
             } catch (buttonError) {
                 console.error('Welcome button error:', buttonError?.message || buttonError);
-                await sock.sendMessage(id, {
-                    text: finalMessage,
-                    mentions: [mentionJid]
-                });
+                try {
+                    await sendInteractiveCard(sock, id, {
+                        body: finalMessage,
+                        mentions,
+                        buttons: [{ text: 'RULES 📜', id: '.rules', type: 'quick_reply' }],
+                    });
+                } catch {
+                    await sock.sendMessage(id, {
+                        text: finalMessage,
+                        mentions
+                    });
+                }
             }
         }
     } catch (error) {
