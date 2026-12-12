@@ -15,8 +15,8 @@ function extractUrl(text) {
 
 function formatInfo(video) {
   return '🎬 *' + (video.title || 'YouTube Video') +
-    '*\\n⏱ Duration: ' + fmtDuration(video.timestamp || video.duration) +
-    '\\n👀 Views: ' + fmtViews(video.views ?? video.viewCount ?? video.view_count);
+    '*\n⏱ Duration: ' + fmtDuration(video.timestamp || video.duration) +
+    '\n👀 Views: ' + fmtViews(video.views ?? video.viewCount ?? video.view_count);
 }
 function fmtDuration(x) {
   if(typeof x==='string'&&x.trim()&&x!=='[object Object]') return x.trim();
