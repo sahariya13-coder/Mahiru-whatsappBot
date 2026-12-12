@@ -1,3 +1,5 @@
+const { formatUserLabel } = require('../lib/displayName');
+
 const compliments = [
     "You're amazing just the way you are!",
     "You have a great sense of humor!",
@@ -61,8 +63,10 @@ async function complimentCommand(sock, chatId, message) {
         // Add delay to avoid rate limiting
         await new Promise(resolve => setTimeout(resolve, 1000));
 
+        const target = chatId.endsWith('@g.us') ? await formatUserLabel(sock, userToCompliment, { chatId }) : null;
+        const targetLabel = target ? target.label : `@${userToCompliment.split('@')[0]}`;
         await sock.sendMessage(chatId, { 
-            text: `Hey @${userToCompliment.split('@')[0]}, ${compliment}`,
+            text: `Hey ${targetLabel}, ${compliment}`,
             mentions: [userToCompliment]
         });
     } catch (error) {

@@ -1,6 +1,7 @@
 const fs = require('fs');
 const isAdmin = require('../lib/isAdmin');
 const { isSudo } = require('../lib/index');
+const { formatUserLabel } = require('../lib/displayName');
 
 async function banCommand(sock, chatId, message) {
     const isGroup = chatId.endsWith('@g.us');
@@ -66,6 +67,10 @@ async function banCommand(sock, chatId, message) {
     try {
         const bannedUsers = JSON.parse(fs.readFileSync('./data/banned.json', 'utf8'));
 
+        const target = isGroup ? await formatUserLabel(sock, userToBan, { chatId }) : null;
+        const targetLabel = target ? target.label : `@${userToBan.split('@')[0]}`;
+        const targetName = target ? target.label : userToBan.split('@')[0];
+
         if (!bannedUsers.includes(userToBan)) {
             bannedUsers.push(userToBan);
 
@@ -75,12 +80,12 @@ async function banCommand(sock, chatId, message) {
             );
 
             await sock.sendMessage(chatId, {
-                text: `@${userToBan.split('@')[0]}-কে সফলভাবে নিষিদ্ধ করা হয়েছে!`,
+                text: `${targetLabel}-কে সফলভাবে নিষিদ্ধ করা হয়েছে!`,
                 mentions: [userToBan]
             }, { quoted: message });
         } else {
             await sock.sendMessage(chatId, {
-                text: `${userToBan.split('@')[0]} আগে থেকেই নিষিদ্ধ!`,
+                text: `${targetName} আগে থেকেই নিষিদ্ধ!`,
                 mentions: [userToBan]
             }, { quoted: message });
         }

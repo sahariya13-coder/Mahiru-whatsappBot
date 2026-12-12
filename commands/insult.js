@@ -1,3 +1,5 @@
+const { formatUserLabel } = require('../lib/displayName');
+
 const insults = [
     "You're like a cloud. When you disappear, it's a beautiful day!",
     "You bring everyone so much joy when you leave the room!",
@@ -60,8 +62,10 @@ async function insultCommand(sock, chatId, message) {
         // Add delay to avoid rate limiting
         await new Promise(resolve => setTimeout(resolve, 1000));
 
+        const target = chatId.endsWith('@g.us') ? await formatUserLabel(sock, userToInsult, { chatId }) : null;
+        const targetLabel = target ? target.label : `@${userToInsult.split('@')[0]}`;
         await sock.sendMessage(chatId, { 
-            text: `Hey @${userToInsult.split('@')[0]}, ${insult}`,
+            text: `Hey ${targetLabel}, ${insult}`,
             mentions: [userToInsult]
         });
     } catch (error) {

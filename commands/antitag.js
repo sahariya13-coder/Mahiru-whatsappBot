@@ -137,10 +137,11 @@ async function handleTagDetection(sock, chatId, message, senderId) {
             if (totalMentions >= mentionThreshold || hasManyNumericMentions) {
                 
                 const action = antitagSetting.action || 'delete';
+                let tagger = null;
                 try {
                     const metadata = await sock.groupMetadata(chatId);
                     const groupName = metadata?.subject || chatId;
-                    const tagger = await formatUserLabel(sock, senderId, { chatId, metadata, message });
+                    tagger = await formatUserLabel(sock, senderId, { chatId, metadata, message });
                     await notifyOwner(sock,
                         '*🔰 ANTITAG REPORT 🔰*\n\n' +
                         '*👤 Tagall করেছেন:* ' + tagger.label + '\n' +
@@ -186,9 +187,9 @@ async function handleTagDetection(sock, chatId, message, senderId) {
                     await sock.groupParticipantsUpdate(chatId, [senderId], "remove");
 
                     // Send notification
-                    const usernames = [`@${senderId.split('@')[0]}`];
+                    const kicked = tagger || await formatUserLabel(sock, senderId, { chatId, message });
                     await sock.sendMessage(chatId, {
-                        text: `🚫 *Antitag Detected!*\n\n${usernames.join(', ')} has been kicked for tagging all members.`,
+                        text: `🚫 *Antitag Detected!*\n\n${kicked.label} has been kicked for tagging all members.`,
                         mentions: [senderId]
                     }, { quoted: message });
                 }

@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const isAdmin = require('../lib/isAdmin');
+const { formatUserLabel } = require('../lib/displayName');
 
 const warningsFilePath = path.join(process.cwd(), 'data', 'warnings.json');
 
@@ -44,8 +45,9 @@ async function warningsCommand(sock, chatId, mentionedJidList = [], message = nu
     const groupWarnings = warnings[chatId] && typeof warnings[chatId] === 'object' ? warnings[chatId] : {};
     const count = Number(groupWarnings[target] || 0);
 
+    const targetInfo = await formatUserLabel(sock, target, { chatId });
     await sock.sendMessage(chatId, {
-        text: '⚠️ *সতর্কবার্তার তথ্য*\nব্যবহারকারী: @' + target.split('@')[0] +
+        text: '⚠️ *সতর্কবার্তার তথ্য*\nব্যবহারকারী: ' + targetInfo.label +
             '\nএই গ্রুপে Warning: ' + count + '/3',
         mentions: [target]
     }, message ? { quoted: message } : {});

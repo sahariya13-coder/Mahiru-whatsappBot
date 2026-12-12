@@ -1,3 +1,5 @@
+const { formatUserLabel } = require('../lib/displayName');
+
 async function groupInfoCommand(sock, chatId, msg) {
     try {
         // Get group metadata
@@ -14,10 +16,15 @@ async function groupInfoCommand(sock, chatId, msg) {
         // Get admins from participants
         const participants = groupMetadata.participants;
         const groupAdmins = participants.filter(p => p.admin);
-        const listAdmin = groupAdmins.map((v, i) => `${i + 1}. @${v.id.split('@')[0]}`).join('\n');
-        
+
         // Get group owner
         const owner = groupMetadata.owner || groupAdmins.find(p => p.admin === 'superadmin')?.id || chatId.split('-')[0] + '@s.whatsapp.net';
+
+        const [adminLabels, ownerLabel] = await Promise.all([
+            Promise.all(groupAdmins.map(v => formatUserLabel(sock, v.id, { chatId, metadata: groupMetadata }))),
+            formatUserLabel(sock, owner, { chatId, metadata: groupMetadata })
+        ]);
+        const listAdmin = adminLabels.map((user, i) => `${i + 1}. ${user.label}`).join('\n');
 
         // Create info text
         const text = `
@@ -29,7 +36,7 @@ async function groupInfoCommand(sock, chatId, msg) {
 ▢ *👥Members* :
 • ${participants.length}
 ▢ *🤿Group Owner:*
-• @${owner.split('@')[0]}
+• ${ownerLabel.label}
 ▢ *🕵🏻‍♂️Admins:*
 ${listAdmin}
 

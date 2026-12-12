@@ -1,4 +1,5 @@
 const isAdmin = require('../lib/isAdmin');
+const { formatUserLabel } = require('../lib/displayName');
 
 async function tagNotAdminCommand(sock, chatId, senderId, message) {
     try {
@@ -23,9 +24,12 @@ async function tagNotAdminCommand(sock, chatId, senderId, message) {
             return;
         }
 
+        const labels = await Promise.all(nonAdmins.map(jid =>
+            formatUserLabel(sock, jid, { chatId, metadata: groupMetadata })
+        ));
         let text = '🔊 *Hello Everyone:*\n\n';
-        nonAdmins.forEach(jid => {
-            text += `@${jid.split('@')[0]}\n`;
+        labels.forEach(u => {
+            text += `${u.label}\n`;
         });
 
         await sock.sendMessage(chatId, { text, mentions: nonAdmins }, { quoted: message });

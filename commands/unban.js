@@ -3,6 +3,7 @@ const path = require('path');
 const { channelInfo } = require('../lib/messageConfig');
 const isAdmin = require('../lib/isAdmin');
 const { isSudo } = require('../lib/index');
+const { formatUserLabel } = require('../lib/displayName');
 
 async function unbanCommand(sock, chatId, message) {
     // Restrict in groups to admins; in private to owner/sudo
@@ -48,18 +49,24 @@ async function unbanCommand(sock, chatId, message) {
     try {
         const bannedUsers = JSON.parse(fs.readFileSync('./data/banned.json'));
         const index = bannedUsers.indexOf(userToUnban);
+        // Group members only: resolve LID to a readable label in groups;
+        // private-chat flow keeps its original display.
+        const targetInfo = isGroup
+            ? await formatUserLabel(sock, userToUnban, { chatId })
+            : null;
+        const targetLabel = targetInfo ? targetInfo.label : userToUnban.split('@')[0];
         if (index > -1) {
             bannedUsers.splice(index, 1);
             fs.writeFileSync('./data/banned.json', JSON.stringify(bannedUsers, null, 2));
             
             await sock.sendMessage(chatId, { 
-                text: `${userToUnban.split('@')[0]}-এর নিষেধাজ্ঞা তুলে নেওয়া হয়েছে!`,
+                text: `${targetLabel}-এর নিষেধাজ্ঞা তুলে নেওয়া হয়েছে!`,
                 mentions: [userToUnban],
                 ...channelInfo 
             });
         } else {
             await sock.sendMessage(chatId, { 
-                text: `${userToUnban.split('@')[0]} নিষিদ্ধ নন!`,
+                text: `${targetLabel} নিষিদ্ধ নন!`,
                 mentions: [userToUnban],
                 ...channelInfo 
             });

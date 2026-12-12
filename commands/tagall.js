@@ -1,4 +1,5 @@
 const isAdmin = require('../lib/isAdmin');  // Move isAdmin to helpers
+const { formatUserLabel } = require('../lib/displayName');
 
 async function tagAllCommand(sock, chatId, senderId, message) {
     try {
@@ -25,9 +26,12 @@ async function tagAllCommand(sock, chatId, senderId, message) {
         }
 
         // Create message with each member on a new line
+        const labels = await Promise.all(participants.map(p =>
+            formatUserLabel(sock, p.id, { chatId, metadata: groupMetadata })
+        ));
         let messageText = '🔊 *Hello Everyone:*\n\n';
-        participants.forEach(participant => {
-            messageText += `@${participant.id.split('@')[0]}\n`; // Add \n for new line
+        labels.forEach(u => {
+            messageText += `${u.label}\n`; // Add \n for new line
         });
 
         // Send message with mentions

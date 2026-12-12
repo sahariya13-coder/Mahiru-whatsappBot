@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const isAdmin = require('../lib/isAdmin');
+const { formatUserLabel } = require('../lib/displayName');
 
 // Define paths
 const databaseDir = path.join(process.cwd(), 'data');
@@ -94,10 +95,19 @@ async function warnCommand(sock, chatId, senderId, mentionedJids, message) {
             warnings[chatId][userToWarn]++;
             fs.writeFileSync(warningsPath, JSON.stringify(warnings, null, 2));
 
+            let metadata = null;
+            try {
+                metadata = await sock.groupMetadata(chatId);
+            } catch {}
+            const [warnedInfo, senderInfo] = await Promise.all([
+                formatUserLabel(sock, userToWarn, { chatId, metadata }),
+                formatUserLabel(sock, senderId, { chatId, metadata, message })
+            ]);
+
             const warningMessage = `*『 WARNING ALERT 』*\n\n` +
-                `👤 *Warned User:* @${userToWarn.split('@')[0]}\n` +
+                `👤 *Warned User:* ${warnedInfo.label}\n` +
                 `⚠️ *Warning Count:* ${warnings[chatId][userToWarn]}/3\n` +
-                `👑 *Warned By:* @${senderId.split('@')[0]}\n\n` +
+                `👑 *Warned By:* ${senderInfo.label}\n\n` +
                 `📅 *Date:* ${new Date().toLocaleString()}`;
 
             await sock.sendMessage(chatId, { 
@@ -115,7 +125,7 @@ async function warnCommand(sock, chatId, senderId, mentionedJids, message) {
                 fs.writeFileSync(warningsPath, JSON.stringify(warnings, null, 2));
                 
                 const kickMessage = `*『 AUTO-KICK 』*\n\n` +
-                    `@${userToWarn.split('@')[0]} has been removed from the group after receiving 3 warnings! ⚠️`;
+                    `${warnedInfo.label} has been removed from the group after receiving 3 warnings! ⚠️`;
 
                 await sock.sendMessage(chatId, { 
                     text: kickMessage,

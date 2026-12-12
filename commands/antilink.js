@@ -1,6 +1,7 @@
 const { bots } = require('../lib/antilink');
 const { setAntilink, getAntilink, removeAntilink } = require('../lib/index');
 const isAdmin = require('../lib/isAdmin');
+const { formatUserLabel } = require('../lib/displayName');
 
 async function handleAntilinkCommand(sock, chatId, userMessage, senderId, isSenderAdmin, message) {
     try {
@@ -128,8 +129,9 @@ async function handleLinkDetection(sock, chatId, message, userMessage, senderId)
             console.error('Failed to delete message:', error);
         }
 
+        const sender = await formatUserLabel(sock, senderId, { chatId, message });
         const mentionedJidList = [senderId];
-        await sock.sendMessage(chatId, { text: `সতর্কতা! @${senderId.split('@')[0]}, এখানে লিংক দেওয়া নিষিদ্ধ।`, mentions: mentionedJidList });
+        await sock.sendMessage(chatId, { text: `সতর্কতা! ${sender.label}, এখানে লিংক দেওয়া নিষিদ্ধ।`, mentions: mentionedJidList });
     } else {
         console.log('No link detected or protection not enabled for this type of link.');
     }

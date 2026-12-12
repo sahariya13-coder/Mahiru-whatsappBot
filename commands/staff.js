@@ -1,3 +1,5 @@
+const { formatUserLabel } = require('../lib/displayName');
+
 async function staffCommand(sock, chatId, msg) {
     try {
         // Get group metadata
@@ -14,7 +16,10 @@ async function staffCommand(sock, chatId, msg) {
         // Get admins from participants
         const participants = groupMetadata.participants;
         const groupAdmins = participants.filter(p => p.admin);
-        const listAdmin = groupAdmins.map((v, i) => `${i + 1}. @${v.id.split('@')[0]}`).join('\n▢ ');
+        const adminLabels = await Promise.all(groupAdmins.map(v =>
+            formatUserLabel(sock, v.id, { chatId, metadata: groupMetadata })
+        ));
+        const listAdmin = adminLabels.map((u, i) => `${i + 1}. ${u.label}`).join('\n▢ ');
         
         // Get group owner
         const owner = groupMetadata.owner || groupAdmins.find(p => p.admin === 'superadmin')?.id || chatId.split('-')[0] + '@s.whatsapp.net';

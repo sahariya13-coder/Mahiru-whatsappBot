@@ -3,6 +3,7 @@ const path = require('path');
 const { handleGoodbye } = require('../lib/welcome');
 const { isGoodByeOn, getGoodbye } = require('../lib/index');
 const { lidToMention } = require('../lib/jidHelper');
+const { formatUserLabel } = require('../lib/displayName');
 const fetch = require('node-fetch');
 
 // Default goodbye message — matches the Bekar VPN screenshot format.
@@ -82,8 +83,13 @@ async function handleLeaveEvent(sock, id, participants) {
                 ...ids,
             ]);
             const mentionJid = mention.jid || ids[0];
-            const displayName = mention.number || (mentionJid ? mentionJid.split('@')[0] : 'user');
-            const mentionTag = `@${displayName}`;
+            const leaving = await formatUserLabel(sock, mentionJid, {
+                chatId: id,
+                metadata: groupMetadata,
+                pushName: typeof participant === 'object' ? (participant?.name || participant?.notify || participant?.username || '') : ''
+            });
+            const displayName = leaving.name || leaving.phone || (mentionJid ? mentionJid.split('@')[0] : 'user');
+            const mentionTag = leaving.label;
             const mentions = mention.mentions.length ? mention.mentions : (mentionJid ? [mentionJid] : []);
 
             const finalMessage = formatGoodbyeMessage(
@@ -140,11 +146,15 @@ async function handleLeaveEvent(sock, id, participants) {
             const ids = resolveParticipantIds(participant);
             const mention = lidToMention(ids);
             const mentionJid = mention.jid || ids[0];
-            const displayName = mention.number || (mentionJid ? mentionJid.split('@')[0] : 'user');
+            const leaving = await formatUserLabel(sock, mentionJid, {
+                chatId: id,
+                metadata: groupMetadata,
+                pushName: typeof participant === 'object' ? (participant?.name || participant?.notify || participant?.username || '') : ''
+            });
             const mentions = mention.mentions.length ? mention.mentions : (mentionJid ? [mentionJid] : []);
 
             const fallbackMessage = formatGoodbyeMessage(
-                customMessage, `@${displayName}`, groupName, date, time
+                customMessage, leaving.label, groupName, date, time
             );
 
             await sock.sendMessage(id, {

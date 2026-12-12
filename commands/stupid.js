@@ -1,4 +1,5 @@
 const fetch = require('node-fetch');
+const { formatUserLabel } = require('../lib/displayName');
 
 async function stupidCommand(sock, chatId, quotedMsg, mentionedJid, sender, args) {
     try {
@@ -32,10 +33,12 @@ async function stupidCommand(sock, chatId, quotedMsg, mentionedJid, sender, args
         // Get the image buffer
         const imageBuffer = await response.buffer();
 
+        const whoLabel = await formatUserLabel(sock, who, { chatId });
+
         // Send the image with caption
         await sock.sendMessage(chatId, {
             image: imageBuffer,
-            caption: `*@${who.split('@')[0]}*`,
+            caption: `*${whoLabel.label}*`,
             mentions: [who]
         });
 

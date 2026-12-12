@@ -7,6 +7,7 @@ const path = require('path');
 const isAdmin = require('../lib/isAdmin');
 const isOwnerOrSudo = require('../lib/isOwner');
 const { lidToMention, findParticipant, buildComparableIds } = require('../lib/jidHelper');
+const { formatUserLabel } = require('../lib/displayName');
 const { incrementWarningCount, resetWarningCount } = require('../lib/index');
 
 const STATE_FILE = path.join(__dirname, '../data/antibot.json');
@@ -171,8 +172,9 @@ async function handleAntibotDetection(sock, message) {
 
     // Prefer kick JID that exists in group metadata
     let kickJid = targetJid;
+    let meta = null;
     try {
-      const meta = await sock.groupMetadata(chatId);
+      meta = await sock.groupMetadata(chatId);
       const found = findParticipant(meta.participants, [
         targetJid,
         senderRaw,
@@ -183,7 +185,8 @@ async function handleAntibotDetection(sock, message) {
       else if (found?.phoneNumber) kickJid = found.phoneNumber;
     } catch {}
 
-    const tag = mention.number || kickJid.split('@')[0];
+    const target = await formatUserLabel(sock, kickJid, { chatId, message, metadata: meta });
+    const tag = target.label;
     const mentions = mention.mentions.length ? mention.mentions : [kickJid];
 
     // Delete the bot message first
@@ -195,13 +198,13 @@ async function handleAntibotDetection(sock, message) {
       try {
         await sock.groupParticipantsUpdate(chatId, [kickJid], 'remove');
         await sock.sendMessage(chatId, {
-          text: `🤖 *@${tag}*-কে গ্রুপ থেকে সরানো হয়েছে। এখানে অন্য বট অনুমোদিত নয়।`,
+          text: `🤖 *${tag}*-কে গ্রুপ থেকে সরানো হয়েছে। এখানে অন্য বট অনুমোদিত নয়।`,
           mentions,
         });
       } catch (e) {
         console.error('[antibot] kick:', e?.message || e);
         await sock.sendMessage(chatId, {
-          text: `🤖 *@${tag}*-এর বট কার্যক্রম শনাক্ত হয়েছে, তবে সরানো যায়নি। বটের অ্যাডমিন অনুমতি পরীক্ষা করুন।`,
+          text: `🤖 *${tag}*-এর বট কার্যক্রম শনাক্ত হয়েছে, তবে সরানো যায়নি। বটের অ্যাডমিন অনুমতি পরীক্ষা করুন।`,
           mentions,
         });
       }
@@ -215,7 +218,7 @@ async function handleAntibotDetection(sock, message) {
         await sock.groupParticipantsUpdate(chatId, [kickJid], 'remove');
         await resetWarningCount(chatId, kickJid);
         await sock.sendMessage(chatId, {
-          text: `🤖 ৩ বার সতর্ক করার পর *@${tag}*-কে গ্রুপ থেকে সরানো হয়েছে।`,
+          text: `🤖 ৩ বার সতর্ক করার পর *${tag}*-কে গ্রুপ থেকে সরানো হয়েছে।`,
           mentions,
         });
       } catch (e) {
@@ -223,7 +226,7 @@ async function handleAntibotDetection(sock, message) {
       }
     } else {
       await sock.sendMessage(chatId, {
-        text: `🤖 *@${tag}*-কে সতর্ক করা হয়েছে (${warningCount}/৩)। গ্রুপে অন্য বট অনুমোদিত নয়।`,
+        text: `🤖 *${tag}*-কে সতর্ক করা হয়েছে (${warningCount}/৩)। গ্রুপে অন্য বট অনুমোদিত নয়।`,
         mentions,
       });
     }

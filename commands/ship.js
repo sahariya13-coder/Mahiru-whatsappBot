@@ -1,3 +1,5 @@
+const { formatUserLabel } = require('../lib/displayName');
+
 async function shipCommand(sock, chatId, msg, groupMetadata) {
     try {
         // Get all participants from the group
@@ -15,12 +17,14 @@ async function shipCommand(sock, chatId, msg, groupMetadata) {
             secondUser = ps[Math.floor(Math.random() * ps.length)];
         } while (secondUser === firstUser);
 
-        // Format the mentions
-        const formatMention = id => '@' + id.split('@')[0];
+        const [first, second] = await Promise.all([
+            formatUserLabel(sock, firstUser, { chatId, metadata: participants }),
+            formatUserLabel(sock, secondUser, { chatId, metadata: participants })
+        ]);
 
         // Create and send the ship message
         await sock.sendMessage(chatId, {
-            text: `${formatMention(firstUser)} ❤️ ${formatMention(secondUser)}\nঅভিনন্দন 💖🍻`,
+            text: `${first.label} ❤️ ${second.label}\nঅভিনন্দন 💖🍻`,
             mentions: [firstUser, secondUser]
         });
 

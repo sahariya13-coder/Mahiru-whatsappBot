@@ -1,4 +1,5 @@
 const isAdmin = require('../lib/isAdmin');
+const { formatUserLabel } = require('../lib/displayName');
 
 async function kickCommand(sock, chatId, senderId, mentionedJids, message) {
     const isOwner = message.key.fromMe;
@@ -111,9 +112,10 @@ async function kickCommand(sock, chatId, senderId, mentionedJids, message) {
     try {
         await sock.groupParticipantsUpdate(chatId, usersToKick, "remove");
         
-        const usernames = await Promise.all(usersToKick.map(async jid => {
-            return `@${jid.split('@')[0]}`;
-        }));
+        const kicked = await Promise.all(usersToKick.map(jid =>
+            formatUserLabel(sock, jid, { chatId, metadata })
+        ));
+        const usernames = kicked.map(u => u.label);
         
         await sock.sendMessage(chatId, { 
             text: `${usernames.join(', ')} -কে সফলভাবে গ্রুপ থেকে বের করা হয়েছে!`,

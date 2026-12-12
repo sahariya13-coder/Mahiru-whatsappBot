@@ -1,5 +1,6 @@
 const axios = require('axios');
 const { channelInfo } = require('../lib/messageConfig');
+const { formatUserLabel } = require('../lib/displayName');
 
 async function characterCommand(sock, chatId, message) {
     let userToAnalyze;
@@ -55,9 +56,12 @@ async function characterCommand(sock, chatId, message) {
             return `${trait}: ${percentage}%`;
         });
 
+        const target = chatId.endsWith('@g.us') ? await formatUserLabel(sock, userToAnalyze, { chatId }) : null;
+        const targetLabel = target ? target.label : userToAnalyze.split('@')[0];
+
         // Create character analysis message
         const analysis = `🔮 *Character Analysis* 🔮\n\n` +
-            `👤 *User:* ${userToAnalyze.split('@')[0]}\n\n` +
+            `👤 *User:* ${targetLabel}\n\n` +
             `✨ *Key Traits:*\n${traitPercentages.join('\n')}\n\n` +
             `🎯 *Overall Rating:* ${Math.floor(Math.random() * 21) + 80}%\n\n` +
             `Note: This is a fun analysis and should not be taken seriously!`;

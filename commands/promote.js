@@ -1,4 +1,5 @@
 const isAdmin = require('../lib/isAdmin');
+const { formatUserLabel } = require('../lib/displayName');
 
 async function promoteCommand(sock, chatId, mentionedJids, message) {
     if (!chatId.endsWith('@g.us')) {
@@ -31,11 +32,17 @@ async function promoteCommand(sock, chatId, mentionedJids, message) {
     try {
         const result = await sock.groupParticipantsUpdate(chatId, targets, 'promote');
         const actor = senderId || sock.user?.id || '';
-        const names = targets.map(jid => '@' + jid.split('@')[0]);
+        const metadata = await sock.groupMetadata(chatId).catch(() => null);
+        const promoted = await Promise.all(targets.map(jid =>
+            formatUserLabel(sock, jid, { chatId, metadata })
+        ));
+        const actorLabel = actor
+            ? await formatUserLabel(sock, actor, { chatId, metadata, ...(actor === senderId ? { message } : {}) })
+            : null;
         await sock.sendMessage(chatId, {
             text: '✅ *Group Promotion সম্পন্ন*\n\n' +
-                '*Promoted:* ' + names.join(', ') + '\n' +
-                '*করা হয়েছে:* @' + (actor.split('@')[0] || 'Unknown'),
+                '*Promoted:* ' + promoted.map(u => u.label).join(', ') + '\n' +
+                '*করা হয়েছে:* ' + (actorLabel?.label || 'Unknown'),
             mentions: [...targets, ...(actor ? [actor] : [])]
         }, { quoted: message });
         return result;
@@ -50,10 +57,17 @@ async function handlePromotionEvent(sock, groupId, participants, author) {
         if (!Array.isArray(participants) || !participants.length) return;
         const targets = participants.map(item => typeof item === 'string' ? item : item?.id).filter(Boolean);
         const actor = typeof author === 'string' ? author : author?.id;
+        const metadata = await sock.groupMetadata(groupId).catch(() => null);
+        const promoted = await Promise.all(targets.map(jid =>
+            formatUserLabel(sock, jid, { chatId: groupId, metadata })
+        ));
+        const actorLabel = actor
+            ? await formatUserLabel(sock, actor, { chatId: groupId, metadata })
+            : null;
         const mentions = [...targets, ...(actor ? [actor] : [])];
         await sock.sendMessage(groupId, {
-            text: '⬆️ *Group Promotion*\n' + targets.map(jid => '@' + jid.split('@')[0]).join(', ') +
-                '\nকরা হয়েছে: ' + (actor ? '@' + actor.split('@')[0] : 'System'),
+            text: '⬆️ *Group Promotion*\n' + promoted.map(u => u.label).join(', ') +
+                '\nকরা হয়েছে: ' + (actorLabel?.label || 'System'),
             mentions
         });
     } catch (error) {

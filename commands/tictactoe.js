@@ -1,4 +1,5 @@
 const TicTacToe = require('../lib/tictactoe');
+const { formatUserLabel } = require('../lib/displayName');
 
 // Store games globally
 const games = {};
@@ -42,10 +43,12 @@ async function tictactoeCommand(sock, chatId, senderId, text) {
                 '9': '9️⃣',
             }[v]));
 
+            const turnLabel = await formatUserLabel(sock, room.game.currentTurn, { chatId });
+
             const str = `
 🎮 *TicTacToe Game Started!*
 
-Waiting for @${room.game.currentTurn.split('@')[0]} to play...
+Waiting for ${turnLabel.label} to play...
 
 ${arr.slice(0, 3).join('')}
 ${arr.slice(3, 6).join('')}
@@ -147,9 +150,14 @@ async function handleTicTacToeMove(sock, chatId, senderId, text) {
             // Set the winner to the opponent of the surrendering player
             winner = senderId === room.game.playerX ? room.game.playerO : room.game.playerX;
             
+            const [senderLabel, winnerLabel] = await Promise.all([
+                formatUserLabel(sock, senderId, { chatId }),
+                formatUserLabel(sock, winner, { chatId })
+            ]);
+
             // Send a surrender message
             await sock.sendMessage(chatId, { 
-                text: `🏳️ @${senderId.split('@')[0]} খেলা ছেড়ে দিয়েছে! @${winner.split('@')[0]} গেমে জয়ী হয়েছে!`,
+                text: `🏳️ ${senderLabel.label} খেলা ছেড়ে দিয়েছে! ${winnerLabel.label} গেমে জয়ী হয়েছে!`,
                 mentions: [senderId, winner]
             });
             
@@ -158,13 +166,19 @@ async function handleTicTacToeMove(sock, chatId, senderId, text) {
             return;
         }
 
+        const [xLabel, oLabel, statusLabel] = await Promise.all([
+            formatUserLabel(sock, room.game.playerX, { chatId }),
+            formatUserLabel(sock, room.game.playerO, { chatId }),
+            formatUserLabel(sock, winner || room.game.currentTurn, { chatId })
+        ]);
+
         let gameStatus;
         if (winner) {
-            gameStatus = `🎉 @${winner.split('@')[0]} গেমে জয়ী হয়েছে!`;
+            gameStatus = `🎉 ${statusLabel.label} গেমে জয়ী হয়েছে!`;
         } else if (isTie) {
             gameStatus = `🤝 Game ended in a draw!`;
         } else {
-            gameStatus = `🎲 Turn: @${room.game.currentTurn.split('@')[0]} (${senderId === room.game.playerX ? '❎' : '⭕'})`;
+            gameStatus = `🎲 Turn: ${statusLabel.label} (${senderId === room.game.playerX ? '❎' : '⭕'})`;
         }
 
         const str = `
@@ -176,8 +190,8 @@ ${arr.slice(0, 3).join('')}
 ${arr.slice(3, 6).join('')}
 ${arr.slice(6).join('')}
 
-▢ Player ❎: @${room.game.playerX.split('@')[0]}
-▢ Player ⭕: @${room.game.playerO.split('@')[0]}
+▢ Player ❎: ${xLabel.label}
+▢ Player ⭕: ${oLabel.label}
 
 ${!winner && !isTie ? '• Type a number (1-9) to make your move\n• Type *surrender* to give up' : ''}
 `;

@@ -1,5 +1,6 @@
 const axios = require('axios');
 const { channelInfo } = require('../lib/messageConfig');
+const { formatUserLabel } = require('../lib/displayName');
 
 async function wastedCommand(sock, chatId, message) {
     let userToWaste;
@@ -36,10 +37,16 @@ async function wastedCommand(sock, chatId, message) {
             { responseType: 'arraybuffer' }
         );
 
+        // Group members only: resolve LID to a readable label in groups;
+        // private-chat flow keeps its original display.
+        const targetInfo = chatId.endsWith('@g.us')
+            ? await formatUserLabel(sock, userToWaste, { chatId })
+            : null;
+
         // Send the wasted image
         await sock.sendMessage(chatId, {
             image: Buffer.from(wastedResponse.data),
-            caption: `⚰️ *Wasted* : ${userToWaste.split('@')[0]} 💀\n\nচিরশান্তিতে থাকুন!`,
+            caption: `⚰️ *Wasted* : ${targetInfo ? targetInfo.label : userToWaste.split('@')[0]} 💀\n\nচিরশান্তিতে থাকুন!`,
             mentions: [userToWaste],
             ...channelInfo
         });

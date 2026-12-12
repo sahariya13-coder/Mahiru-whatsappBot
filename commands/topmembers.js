@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { formatUserLabel } = require('../lib/displayName');
 
 const dataFilePath = path.join(__dirname, '..', 'data', 'messageCount.json');
 
@@ -31,7 +32,7 @@ function incrementMessageCount(groupId, userId) {
     saveMessageCounts(messageCounts);
 }
 
-function topMembers(sock, chatId, isGroup) {
+async function topMembers(sock, chatId, isGroup) {
     if (!isGroup) {
         sock.sendMessage(chatId, { text: 'এই কমান্ডটি শুধু গ্রুপে ব্যবহার করা যাবে।' });
         return;
@@ -49,9 +50,17 @@ function topMembers(sock, chatId, isGroup) {
         return;
     }
 
+    let metadata = null;
+    try {
+        metadata = await sock.groupMetadata(chatId);
+    } catch {}
+    const memberInfos = await Promise.all(
+        sortedMembers.map(([userId]) => formatUserLabel(sock, userId, { chatId, metadata }))
+    );
+
     let message = '🏆 Top Members Based on Message Count:\n\n';
-    sortedMembers.forEach(([userId, count], index) => {
-        message += `${index + 1}. @${userId.split('@')[0]} - ${count} messages\n`;
+    sortedMembers.forEach(([, count], index) => {
+        message += `${index + 1}. ${memberInfos[index].label} - ${count} messages\n`;
     });
 
     sock.sendMessage(chatId, { text: message, mentions: sortedMembers.map(([userId]) => userId) });
