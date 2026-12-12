@@ -39,7 +39,7 @@ async function stupidCommand(sock, chatId, quotedMsg, mentionedJid, sender, args
         await sock.sendMessage(chatId, {
             image: imageBuffer,
             caption: `*${whoLabel.label}*`,
-            mentions: [who]
+            mentions: whoLabel.mentions.length ? whoLabel.mentions : [who]
         });
 
     } catch (error) {

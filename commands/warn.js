@@ -112,7 +112,7 @@ async function warnCommand(sock, chatId, senderId, mentionedJids, message) {
 
             await sock.sendMessage(chatId, { 
                 text: warningMessage,
-                mentions: [userToWarn, senderId]
+                mentions: [...new Set([...warnedInfo.mentions, ...senderInfo.mentions])]
             });
 
             // Auto-kick after 3 warnings
@@ -129,7 +129,7 @@ async function warnCommand(sock, chatId, senderId, mentionedJids, message) {
 
                 await sock.sendMessage(chatId, { 
                     text: kickMessage,
-                    mentions: [userToWarn]
+                    mentions: warnedInfo.mentions.length ? warnedInfo.mentions : [userToWarn]
                 });
             }
         } catch (error) {

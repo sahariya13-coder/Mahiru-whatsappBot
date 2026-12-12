@@ -41,9 +41,9 @@ async function promoteCommand(sock, chatId, mentionedJids, message) {
             : null;
         await sock.sendMessage(chatId, {
             text: '✅ *Group Promotion সম্পন্ন*\n\n' +
-                '*Promoted:* ' + promoted.map(u => u.label).join(', ') + '\n' +
-                '*করা হয়েছে:* ' + (actorLabel?.label || 'Unknown'),
-            mentions: [...targets, ...(actor ? [actor] : [])]
+                '*Promoted:* ' + promoted.map(u => u.tag).join(', ') + '\n' +
+                '*করা হয়েছে:* ' + (actorLabel?.tag || 'Unknown'),
+            mentions: [...new Set([...promoted.flatMap(u => u.mentions), ...(actorLabel?.mentions || [])])]
         }, { quoted: message });
         return result;
     } catch (error) {
@@ -64,10 +64,10 @@ async function handlePromotionEvent(sock, groupId, participants, author) {
         const actorLabel = actor
             ? await formatUserLabel(sock, actor, { chatId: groupId, metadata })
             : null;
-        const mentions = [...targets, ...(actor ? [actor] : [])];
+        const mentions = [...new Set([...promoted.flatMap(u => u.mentions), ...(actorLabel?.mentions || [])])];
         await sock.sendMessage(groupId, {
-            text: '⬆️ *Group Promotion*\n' + promoted.map(u => u.label).join(', ') +
-                '\nকরা হয়েছে: ' + (actorLabel?.label || 'System'),
+            text: '⬆️ *Group Promotion*\n' + promoted.map(u => u.tag).join(', ') +
+                '\nকরা হয়েছে: ' + (actorLabel?.tag || 'System'),
             mentions
         });
     } catch (error) {

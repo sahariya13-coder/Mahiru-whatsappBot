@@ -56,8 +56,8 @@ async function characterCommand(sock, chatId, message) {
             return `${trait}: ${percentage}%`;
         });
 
-        const target = chatId.endsWith('@g.us') ? await formatUserLabel(sock, userToAnalyze, { chatId }) : null;
-        const targetLabel = target ? target.label : userToAnalyze.split('@')[0];
+        const target = await formatUserLabel(sock, userToAnalyze, { chatId });
+        const targetLabel = target.tag;
 
         // Create character analysis message
         const analysis = `🔮 *Character Analysis* 🔮\n\n` +
@@ -70,7 +70,7 @@ async function characterCommand(sock, chatId, message) {
         await sock.sendMessage(chatId, {
             image: { url: profilePic },
             caption: analysis,
-            mentions: [userToAnalyze],
+            mentions: target.mentions.length ? target.mentions : [userToAnalyze],
             ...channelInfo
         });
 

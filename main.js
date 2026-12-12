@@ -28,6 +28,7 @@ const { isSudo } = require('./lib/index');
 const isOwnerOrSudo = require('./lib/isOwner');
 const { suggestCommand } = require('./lib/commandSuggest');
 const groupAccess = require('./lib/groupAccess');
+const { formatUserLabel } = require('./lib/displayName');
 const OWNER_CONTACT_USERNAME = String(settings.ownerUsername || 'MSKBro0').replace(/^@+/, '');
 const OWNER_CONTACT_LINK = OWNER_CONTACT_USERNAME
     ? 'https://wa.me/' + OWNER_CONTACT_USERNAME
@@ -466,12 +467,21 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
         let userMessage = String(rawText || '').toLowerCase().replace(/\.\s+/g, '.').trim();
 
-        // Rules list rows are display-only; tapping one does nothing.
-        if (rawText === 'rules_view') return;
+        // Rules list rows are display-only. A row tap sends a reply
+        // bubble in the group; delete it so no command stays visible.
+        if (rawText === 'rules_view') {
+            try { await sock.sendMessage(chatId, { delete: message.key }); } catch {}
+            return;
+        }
 
         // Welcome RULES button: handle immediately (also when the tap
         // arrives as plain body text "RULES 📜" from the owner's own phone).
         if (interactiveCommand === '.rules' || /^rules\s*📜?$/i.test(String(rawText || '').trim())) {
+            // Quick-reply tap posts a visible bubble in the group;
+            // delete it (bot admin / own account) so no command shows.
+            if (interactiveCommand === '.rules' && !message.key.fromMe) {
+                try { await sock.sendMessage(chatId, { delete: message.key }); } catch {}
+            }
             await rulesCommand(sock, chatId, message, '.rules');
             return;
         }
@@ -707,7 +717,8 @@ async function handleMessages(sock, messageUpdate, printLog) {
                                     const metadata = await sock.groupMetadata(chatId);
                                     groupName = metadata?.subject || groupName;
                                 } catch {}
-                                const senderName = message.pushName || senderId;
+                                const senderInfo = await formatUserLabel(sock, senderId, { chatId, message }).catch(() => null);
+                                const senderName = senderInfo ? senderInfo.tag : (message.pushName || 'Unknown');
                                 const triggerLabel = isBotMentioned ? 'Mahiru-কে Mention' : 'Command';
                                 const notice = await sock.sendMessage(ownerJid, {
                                     text: [
@@ -721,6 +732,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                                         '↩️ এই নোটিশে Reply করে *Active* লিখলে গ্রুপ চালু হবে।',
                                         `🛠️ বিকল্প: .gact ${chatId}`
                                     ].join('\n'),
+                                    ...(senderInfo ? { mentions: senderInfo.mentions } : {}),
                                     linkPreview: null
                                 });
                                 if (notice?.key?.id) groupAccess.setPendingReply(notice.key.id, chatId);
@@ -2768,12 +2780,14 @@ async function handleGroupParticipantUpdate(sock, update) {
                     console.error('[GROUP ACCESS] Could not read removed group name:', metadataError?.message || metadataError);
                 }
                 if (!groupName) groupName = 'নাম পাওয়া যায়নি';
+                const remover = author ? await formatUserLabel(sock, author, { chatId: id }).catch(() => null) : null;
                 await notifyOwner(sock,
                     '🚪 *MAHIRU BOT GROUP থেকে REMOVE হয়েছে*\n\n' +
                     '📛 *Group Name:* ' + groupName + '\n' +
                     '🆔 *Group ID:* ' + id + '\n' +
-                    '👤 *যিনি Remove করেছেন:* ' + (author || 'Unknown') + '\n' +
-                    '⏰ *সময়:* ' + new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })
+                    '👤 *যিনি Remove করেছেন:* ' + (remover ? remover.tag : 'Unknown') + '\n' +
+                    '⏰ *সময়:* ' + new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' }),
+                    remover ? { mentions: remover.mentions } : {}
                 );
             }
         }

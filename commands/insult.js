@@ -62,11 +62,11 @@ async function insultCommand(sock, chatId, message) {
         // Add delay to avoid rate limiting
         await new Promise(resolve => setTimeout(resolve, 1000));
 
-        const target = chatId.endsWith('@g.us') ? await formatUserLabel(sock, userToInsult, { chatId }) : null;
-        const targetLabel = target ? target.label : `@${userToInsult.split('@')[0]}`;
+        const target = await formatUserLabel(sock, userToInsult, { chatId });
+        const targetLabel = target.tag;
         await sock.sendMessage(chatId, { 
             text: `Hey ${targetLabel}, ${insult}`,
-            mentions: [userToInsult]
+            mentions: target.mentions.length ? target.mentions : [userToInsult]
         });
     } catch (error) {
         console.error('Error in insult command:', error);

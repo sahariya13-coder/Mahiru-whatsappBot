@@ -130,7 +130,7 @@ async function handleLinkDetection(sock, chatId, message, userMessage, senderId)
         }
 
         const sender = await formatUserLabel(sock, senderId, { chatId, message });
-        const mentionedJidList = [senderId];
+        const mentionedJidList = sender.mentions.length ? sender.mentions : [senderId];
         await sock.sendMessage(chatId, { text: `সতর্কতা! ${sender.label}, এখানে লিংক দেওয়া নিষিদ্ধ।`, mentions: mentionedJidList });
     } else {
         console.log('No link detected or protection not enabled for this type of link.');

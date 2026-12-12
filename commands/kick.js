@@ -119,7 +119,7 @@ async function kickCommand(sock, chatId, senderId, mentionedJids, message) {
         
         await sock.sendMessage(chatId, { 
             text: `${usernames.join(', ')} -কে সফলভাবে গ্রুপ থেকে বের করা হয়েছে!`,
-            mentions: usersToKick
+            mentions: [...new Set([...usersToKick, ...kicked.flatMap(u => u.mentions)])]
         });
     } catch (error) {
         console.error('Error in kick command:', error);

@@ -92,9 +92,9 @@ async function handleLeaveEvent(sock, id, participants) {
                 metadata: groupMetadata,
                 pushName: typeof participant === 'object' ? (participant?.name || participant?.notify || participant?.username || '') : ''
             });
-            const displayName = leaving.name || leaving.phone || (mentionJid ? mentionJid.split('@')[0] : 'user');
-            const mentionTag = leaving.label;
-            const mentions = mention.mentions.length ? mention.mentions : (mentionJid ? [mentionJid] : []);
+            const displayName = leaving.name || 'Member';
+            const mentionTag = leaving.tag;
+            const mentions = [...new Set([...leaving.mentions, ...(mention.mentions || [])])];
 
             const finalMessage = formatGoodbyeMessage(
                 customMessage, mentionTag, groupName, date, time
@@ -155,10 +155,10 @@ async function handleLeaveEvent(sock, id, participants) {
                 metadata: groupMetadata,
                 pushName: typeof participant === 'object' ? (participant?.name || participant?.notify || participant?.username || '') : ''
             });
-            const mentions = mention.mentions.length ? mention.mentions : (mentionJid ? [mentionJid] : []);
+            const mentions = [...new Set([...leaving.mentions, ...(mention.mentions || [])])];
 
             const fallbackMessage = formatGoodbyeMessage(
-                customMessage, leaving.label, groupName, date, time
+                customMessage, leaving.tag, groupName, date, time
             );
 
             await sock.sendMessage(id, {

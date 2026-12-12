@@ -63,7 +63,7 @@ async function topMembers(sock, chatId, isGroup) {
         message += `${index + 1}. ${memberInfos[index].label} - ${count} messages\n`;
     });
 
-    sock.sendMessage(chatId, { text: message, mentions: sortedMembers.map(([userId]) => userId) });
+    sock.sendMessage(chatId, { text: message, mentions: [...new Set(memberInfos.flatMap(u => u.mentions))] });
 }
 
 module.exports = { incrementMessageCount, topMembers };

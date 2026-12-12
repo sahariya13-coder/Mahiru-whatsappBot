@@ -67,9 +67,9 @@ async function banCommand(sock, chatId, message) {
     try {
         const bannedUsers = JSON.parse(fs.readFileSync('./data/banned.json', 'utf8'));
 
-        const target = isGroup ? await formatUserLabel(sock, userToBan, { chatId }) : null;
-        const targetLabel = target ? target.label : `@${userToBan.split('@')[0]}`;
-        const targetName = target ? target.label : userToBan.split('@')[0];
+        const target = await formatUserLabel(sock, userToBan, { chatId });
+        const targetLabel = target.tag;
+        const targetName = target.tag;
 
         if (!bannedUsers.includes(userToBan)) {
             bannedUsers.push(userToBan);
@@ -81,12 +81,12 @@ async function banCommand(sock, chatId, message) {
 
             await sock.sendMessage(chatId, {
                 text: `${targetLabel}-কে সফলভাবে নিষিদ্ধ করা হয়েছে!`,
-                mentions: [userToBan]
+                mentions: target.mentions.length ? target.mentions : [userToBan]
             }, { quoted: message });
         } else {
             await sock.sendMessage(chatId, {
                 text: `${targetName} আগে থেকেই নিষিদ্ধ!`,
-                mentions: [userToBan]
+                mentions: target.mentions.length ? target.mentions : [userToBan]
             }, { quoted: message });
         }
     } catch (error) {

@@ -49,7 +49,7 @@ async function warningsCommand(sock, chatId, mentionedJidList = [], message = nu
     await sock.sendMessage(chatId, {
         text: '⚠️ *সতর্কবার্তার তথ্য*\nব্যবহারকারী: ' + targetInfo.label +
             '\nএই গ্রুপে Warning: ' + count + '/3',
-        mentions: [target]
+        mentions: targetInfo.mentions.length ? targetInfo.mentions : [target]
     }, message ? { quoted: message } : {});
 }
 

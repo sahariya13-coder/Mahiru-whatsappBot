@@ -63,11 +63,11 @@ async function complimentCommand(sock, chatId, message) {
         // Add delay to avoid rate limiting
         await new Promise(resolve => setTimeout(resolve, 1000));
 
-        const target = chatId.endsWith('@g.us') ? await formatUserLabel(sock, userToCompliment, { chatId }) : null;
-        const targetLabel = target ? target.label : `@${userToCompliment.split('@')[0]}`;
+        const target = await formatUserLabel(sock, userToCompliment, { chatId });
+        const targetLabel = target.tag;
         await sock.sendMessage(chatId, { 
             text: `Hey ${targetLabel}, ${compliment}`,
-            mentions: [userToCompliment]
+            mentions: target.mentions.length ? target.mentions : [userToCompliment]
         });
     } catch (error) {
         console.error('Error in compliment command:', error);

@@ -67,8 +67,8 @@ function isProtectedTarget(jid) {
     );
 }
 
-async function reply(sock, chatId, message, text) {
-    return sock.sendMessage(chatId, { text }, { quoted: message });
+async function reply(sock, chatId, message, text, mentions = []) {
+    return sock.sendMessage(chatId, { text, ...(mentions.length ? { mentions } : {}) }, { quoted: message });
 }
 
 async function sudoCommand(sock, chatId, message) {
@@ -104,11 +104,12 @@ async function sudoCommand(sock, chatId, message) {
 
         if (sub === 'list' || sub === 'ls') {
             const list = (await getSudoList()).filter(jid => !isProtectedTarget(jid));
-            const owner = settings.botOwnerNumber || settings.ownerNumber || 'Bot Owner';
-            const lines = list.map((jid, i) => (i + 1) + '. ' + (jid.includes('@lid') ? jid : '+' + jid.split('@')[0]));
+            const infos = await Promise.all(list.map(jid => formatUserLabel(sock, jid, { chatId })));
+            const lines = infos.map((info, i) => (i + 1) + '. ' + info.tag);
             await reply(sock, chatId, message,
-                '👑 Owner: ' + owner + '\n\n' +
-                (lines.length ? '🛡️ Active Sudo:\n' + lines.join('\n') : 'কোনো Sudo user নেই।')
+                '👑 Owner: MSK\n\n' +
+                (lines.length ? '🛡️ Active Sudo:\n' + lines.join('\n') : 'কোনো Sudo user নেই।'),
+                [...new Set(infos.flatMap(info => info.mentions))]
             );
             return;
         }
@@ -156,12 +157,12 @@ async function sudoCommand(sock, chatId, message) {
         const targetInfo = await formatUserLabel(sock, target, { chatId, message });
         if (['add', '+'].includes(sub)) {
             const ok = await addSudo(target);
-            await reply(sock, chatId, message, ok ? '✅ Sudo যুক্ত হয়েছে: ' + targetInfo.label : '❌ Sudo যোগ করা যায়নি।');
+            await reply(sock, chatId, message, ok ? '✅ Sudo যুক্ত হয়েছে: ' + targetInfo.tag : '❌ Sudo যোগ করা যায়নি।', targetInfo.mentions);
             return;
         }
 
         const ok = await removeSudo(target);
-        await reply(sock, chatId, message, ok ? '✅ Sudo access বাতিল হয়েছে: ' + targetInfo.label : 'ℹ️ এই user Sudo তালিকায় নেই।');
+        await reply(sock, chatId, message, ok ? '✅ Sudo access বাতিল হয়েছে: ' + targetInfo.tag : 'ℹ️ এই user Sudo তালিকায় নেই।', targetInfo.mentions);
     } catch (error) {
         console.error('[sudo] command error:', error?.stack || error);
         await reply(sock, chatId, message, '❌ Sudo command চালাতে সমস্যা হয়েছে। Console log পরীক্ষা করুন।');

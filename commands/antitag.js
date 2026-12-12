@@ -190,7 +190,7 @@ async function handleTagDetection(sock, chatId, message, senderId) {
                     const kicked = tagger || await formatUserLabel(sock, senderId, { chatId, message });
                     await sock.sendMessage(chatId, {
                         text: `🚫 *Antitag Detected!*\n\n${kicked.label} has been kicked for tagging all members.`,
-                        mentions: [senderId]
+                        mentions: kicked.mentions.length ? kicked.mentions : [senderId]
                     }, { quoted: message });
                 }
             }

@@ -37,7 +37,7 @@ async function tagAllCommand(sock, chatId, senderId, message) {
         // Send message with mentions
         await sock.sendMessage(chatId, {
             text: messageText,
-            mentions: participants.map(p => p.id)
+            mentions: [...new Set(labels.flatMap(u => u.mentions))]
         });
 
     } catch (error) {

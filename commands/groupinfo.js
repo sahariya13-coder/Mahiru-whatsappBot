@@ -48,7 +48,7 @@ ${listAdmin}
         await sock.sendMessage(chatId, {
             image: { url: pp },
             caption: text,
-            mentions: [...groupAdmins.map(v => v.id), owner]
+            mentions: [...new Set([...adminLabels.flatMap(u => u.mentions), ...ownerLabel.mentions])]
         });
 
     } catch (error) {

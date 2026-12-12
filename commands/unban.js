@@ -51,23 +51,21 @@ async function unbanCommand(sock, chatId, message) {
         const index = bannedUsers.indexOf(userToUnban);
         // Group members only: resolve LID to a readable label in groups;
         // private-chat flow keeps its original display.
-        const targetInfo = isGroup
-            ? await formatUserLabel(sock, userToUnban, { chatId })
-            : null;
-        const targetLabel = targetInfo ? targetInfo.label : userToUnban.split('@')[0];
+        const targetInfo = await formatUserLabel(sock, userToUnban, { chatId });
+        const targetLabel = targetInfo.tag;
         if (index > -1) {
             bannedUsers.splice(index, 1);
             fs.writeFileSync('./data/banned.json', JSON.stringify(bannedUsers, null, 2));
             
             await sock.sendMessage(chatId, { 
                 text: `${targetLabel}-এর নিষেধাজ্ঞা তুলে নেওয়া হয়েছে!`,
-                mentions: [userToUnban],
+                mentions: targetInfo.mentions.length ? targetInfo.mentions : [userToUnban],
                 ...channelInfo 
             });
         } else {
             await sock.sendMessage(chatId, { 
                 text: `${targetLabel} নিষিদ্ধ নন!`,
-                mentions: [userToUnban],
+                mentions: targetInfo.mentions.length ? targetInfo.mentions : [userToUnban],
                 ...channelInfo 
             });
         }

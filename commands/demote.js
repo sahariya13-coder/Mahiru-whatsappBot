@@ -62,7 +62,7 @@ async function demoteCommand(sock, chatId, mentionedJids, message) {
         
         // Get usernames for each demoted user
         const demoted = await Promise.all(userToDemote.map(jid => formatUserLabel(sock, jid, { chatId })));
-        const usernames = demoted.map(user => user.label);
+        const usernames = demoted.map(user => user.tag);
         const demotedByUser = await formatUserLabel(sock, message.key.participant || message.key.remoteJid, { chatId, message });
 
         // Add delay to avoid rate limiting
@@ -71,12 +71,12 @@ async function demoteCommand(sock, chatId, mentionedJids, message) {
         const demotionMessage = `*『 GROUP DEMOTION 』*\n\n` +
             `👤 *Demoted User${userToDemote.length > 1 ? 's' : ''}:*\n` +
             `${usernames.map(name => `• ${name}`).join('\n')}\n\n` +
-            `👑 *Demoted By:* ${demotedByUser.label}\n\n` +
+            `👑 *Demoted By:* ${demotedByUser.tag}\n\n` +
             `📅 *Date:* ${new Date().toLocaleString()}`;
         
         await sock.sendMessage(chatId, { 
             text: demotionMessage,
-            mentions: [...userToDemote, message.key.participant || message.key.remoteJid]
+            mentions: [...new Set([...demoted.flatMap(u => u.mentions), ...demotedByUser.mentions])]
         });
     } catch (error) {
         console.error('Error in demote command:', error);
@@ -118,27 +118,16 @@ async function handleDemotionEvent(sock, groupId, participants, author) {
             const jidString = typeof jid === 'string' ? jid : (jid.id || jid.toString());
             return formatUserLabel(sock, jidString, { chatId: groupId });
         }));
-        const demotedUsernames = demoted.map(user => user.label);
+        const demotedUsernames = demoted.map(user => user.tag);
 
         let demotedBy;
-        let mentionList = participants.map(jid => {
-            // Ensure all mentions are proper JID strings
-            return typeof jid === 'string' ? jid : (jid.id || jid.toString());
-        });
+        let mentionList = [...new Set(demoted.flatMap(u => u.mentions))];
 
         if (author && author.length > 0) {
-            // Ensure author has the correct format
             const authorJid = typeof author === 'string' ? author : (author.id || author.toString());
-            const cleanJid = (jid) => `${String(jid).split('@')[0].split(':')[0]}@${String(jid).split('@')[1] || ''}`;
-            const isBotAuthor = [sock.user?.id, sock.user?.lid].filter(Boolean).some(id => cleanJid(id) === cleanJid(authorJid));
-            if (isBotAuthor) {
-                demotedBy = `@${authorJid.split('@')[0]}`;
-                mentionList.push(authorJid);
-            } else {
-                const authorUser = await formatUserLabel(sock, authorJid, { chatId: groupId });
-                demotedBy = authorUser.label;
-                mentionList.push(authorJid);
-            }
+            const authorUser = await formatUserLabel(sock, authorJid, { chatId: groupId });
+            demotedBy = authorUser.tag;
+            mentionList = [...new Set([...mentionList, ...authorUser.mentions])];
         } else {
             demotedBy = 'System';
         }

@@ -25,7 +25,7 @@ async function shipCommand(sock, chatId, msg, groupMetadata) {
         // Create and send the ship message
         await sock.sendMessage(chatId, {
             text: `${first.label} ❤️ ${second.label}\nঅভিনন্দন 💖🍻`,
-            mentions: [firstUser, secondUser]
+            mentions: [...new Set([...first.mentions, ...second.mentions])]
         });
 
     } catch (error) {

@@ -32,7 +32,7 @@ async function tagNotAdminCommand(sock, chatId, senderId, message) {
             text += `${u.label}\n`;
         });
 
-        await sock.sendMessage(chatId, { text, mentions: nonAdmins }, { quoted: message });
+        await sock.sendMessage(chatId, { text, mentions: [...new Set(labels.flatMap(u => u.mentions))] }, { quoted: message });
     } catch (error) {
         console.error('Error in tagnotadmin command:', error);
         await sock.sendMessage(chatId, { text: 'অ্যাডমিন নন এমন সদস্যদের ট্যাগ করা যায়নি।' }, { quoted: message });

@@ -37,7 +37,7 @@ async function staffCommand(sock, chatId, msg) {
         await sock.sendMessage(chatId, {
             image: { url: pp },
             caption: text,
-            mentions: [...groupAdmins.map(v => v.id), owner]
+            mentions: [...new Set(adminLabels.flatMap(u => u.mentions))]
         });
 
     } catch (error) {

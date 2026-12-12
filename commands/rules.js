@@ -78,13 +78,18 @@ async function rulesCommand(sock, chatId, message, rawText = '') {
         const metadata = await sock.groupMetadata(chatId);
         groupName = metadata.subject || groupName;
     } catch {}
-    // Rules card: full rules text, no radio circles, no Select button,
-    // and the tapper sends no text message (native-flow quick reply).
+    // Rules sheet: classic listMessage. Tapping its button opens the
+    // sheet locally on the tapper's phone — no message is sent to the
+    // group, and there are no radio circles / Select button.
     try {
-        return await sendRulesCard(sock, chatId, { groupName, quoted: message });
+        return await sendRulesList(sock, chatId, { groupName });
     } catch (error) {
-        console.error('[RULES] card failed, plain-text fallback:', error?.message || error);
-        return send(getGroupRules(chatId));
+        console.error('[RULES] list failed, card fallback:', error?.message || error);
+        try {
+            return await sendRulesCard(sock, chatId, { groupName, quoted: message });
+        } catch {
+            return send(getGroupRules(chatId));
+        }
     }
 }
 
@@ -93,13 +98,19 @@ function getGroupRules(chatId) {
     return custom || DEFAULT_RULES;
 }
 
-// Rules display. WhatsApp options checked:
-// - classic listMessage: server accepts it, current Android WhatsApp
-//   does not render it (welcome vanished silently) — unusable.
+// Rules display. WhatsApp options checked (2026-12-13):
 // - native-flow single_select sheet: renders, but WhatsApp always adds
 //   radio circles + green Select button; no parameter hides them.
-// - native-flow interactive card: renders, full text readable, no
-//   radio/Select. This is the closest rendering-safe option.
+// - cta_copy/cta_url/open_webview/flow: copy/open-link/form only, none
+//   shows a readable text sheet (flow needs a Meta business flow_id).
+// - classic listMessage: the ONLY sheet with no radio/Select; opening
+//   it sends no message. Baileys 7.2.1 sendMessage({list}) adds the
+//   hosted <biz><list type="single_select" v="2"/></biz> node Android
+//   needs to render it. The earlier invisible welcome-list broke
+//   WhatsApp's list limits (12 rows; max 10 total, row title <=24,
+//   description <=72, button <=20, section title <=24) — exceeding a
+//   limit fails at delivery/render, silently. Keep strictly inside.
+// - interactive card kept as fallback if the list send throws.
 async function sendRulesCard(sock, chatId, options = {}) {
     const { groupName = 'Group', quoted = null } = options;
     const body = [
@@ -118,4 +129,47 @@ async function sendRulesCard(sock, chatId, options = {}) {
     return sent;
 }
 
-module.exports = { rulesCommand, getGroupRules, sendRulesCard, DEFAULT_RULES };
+// Split rules text into <=10 list rows inside WhatsApp limits
+// (title <=24 chars, description <=72), at word boundaries, so the
+// full text stays readable in order inside the sheet.
+function buildRulesRows(text) {
+    const words = String(text || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+    const rows = [];
+    let i = 0;
+    const take = (max) => {
+        let out = '';
+        while (i < words.length) {
+            const next = out ? out + ' ' + words[i] : words[i];
+            if ([...next].length > max) break;
+            out = next; i++;
+        }
+        if (!out && i < words.length) { // single word longer than limit
+            out = [...words[i]].slice(0, max).join(''); i++;
+        }
+        return out;
+    };
+    while (i < words.length && rows.length < 10) {
+        const title = take(24);
+        const description = take(72);
+        rows.push({ id: 'rules_view', title, ...(description ? { description } : {}) });
+    }
+    return rows;
+}
+
+async function sendRulesList(sock, chatId, options = {}) {
+    const { groupName = 'Group' } = options;
+    const rows = buildRulesRows(getGroupRules(chatId));
+    const sent = await sock.sendMessage(chatId, {
+        list: {
+            title: 'RULES 📜',
+            body: `📜 *${groupName} — Group Rules*\nনিচের RULES button-এ চাপ দিলেই সব rules দেখা যাবে।`,
+            buttonText: 'RULES 📜',
+            footer: `Powered By MSK • মাহিরু v${settings.version || '3.0.10'}`,
+            sections: [{ title: '📜 Group Rules', rows }]
+        }
+    });
+    console.log(`[RULES] list sent to ${chatId}, rows=${rows.length}`);
+    return sent;
+}
+
+module.exports = { rulesCommand, getGroupRules, sendRulesCard, sendRulesList, buildRulesRows, DEFAULT_RULES };

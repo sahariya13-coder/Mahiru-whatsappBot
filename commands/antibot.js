@@ -187,7 +187,7 @@ async function handleAntibotDetection(sock, message) {
 
     const target = await formatUserLabel(sock, kickJid, { chatId, message, metadata: meta });
     const tag = target.label;
-    const mentions = mention.mentions.length ? mention.mentions : [kickJid];
+    const mentions = [...new Set([...target.mentions, ...(mention.mentions || []), kickJid])];
 
     // Delete the bot message first
     try {

@@ -39,15 +39,13 @@ async function wastedCommand(sock, chatId, message) {
 
         // Group members only: resolve LID to a readable label in groups;
         // private-chat flow keeps its original display.
-        const targetInfo = chatId.endsWith('@g.us')
-            ? await formatUserLabel(sock, userToWaste, { chatId })
-            : null;
+        const targetInfo = await formatUserLabel(sock, userToWaste, { chatId });
 
         // Send the wasted image
         await sock.sendMessage(chatId, {
             image: Buffer.from(wastedResponse.data),
-            caption: `⚰️ *Wasted* : ${targetInfo ? targetInfo.label : userToWaste.split('@')[0]} 💀\n\nচিরশান্তিতে থাকুন!`,
-            mentions: [userToWaste],
+            caption: `⚰️ *Wasted* : ${targetInfo ? targetInfo.tag : '@user'} 💀\n\nচিরশান্তিতে থাকুন!`,
+            mentions: targetInfo?.mentions?.length ? targetInfo.mentions : [userToWaste],
             ...channelInfo
         });
 

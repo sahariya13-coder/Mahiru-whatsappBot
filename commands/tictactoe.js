@@ -64,7 +64,7 @@ ${arr.slice(6).join('')}
             // Send message only once to the group
             await sock.sendMessage(chatId, { 
                 text: str,
-                mentions: [room.game.currentTurn, room.game.playerX, room.game.playerO]
+                mentions: [...new Set([...turnLabel.mentions, room.game.playerX, room.game.playerO])]
             });
 
         } else {
@@ -158,7 +158,7 @@ async function handleTicTacToeMove(sock, chatId, senderId, text) {
             // Send a surrender message
             await sock.sendMessage(chatId, { 
                 text: `🏳️ ${senderLabel.label} খেলা ছেড়ে দিয়েছে! ${winnerLabel.label} গেমে জয়ী হয়েছে!`,
-                mentions: [senderId, winner]
+                mentions: [...new Set([...senderLabel.mentions, ...winnerLabel.mentions])]
             });
             
             // Delete the game immediately after surrender
@@ -196,11 +196,11 @@ ${arr.slice(6).join('')}
 ${!winner && !isTie ? '• Type a number (1-9) to make your move\n• Type *surrender* to give up' : ''}
 `;
 
-        const mentions = [
-            room.game.playerX, 
-            room.game.playerO,
-            ...(winner ? [winner] : [room.game.currentTurn])
-        ];
+        const mentions = [...new Set([
+            ...xLabel.mentions,
+            ...oLabel.mentions,
+            ...statusLabel.mentions
+        ])];
 
         await sock.sendMessage(room.x, { 
             text: str,
