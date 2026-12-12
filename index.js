@@ -836,6 +836,12 @@ persistentDataReady.then(() => {
     ({ handleMessages, handleGroupParticipantUpdate, handleStatus } = require('./main'));
     // Clean only dedicated temp folders; session, database and backups are excluded.
     require('./lib/safeAutoCleanup').start();
+    try {
+        require('./lib/subBots').initSubBots({
+            handleMessages, handleGroupParticipantUpdate, handleStatus,
+            notify: (text) => require('./lib/telegramControl').sendTelegramNotice(text)
+        });
+    } catch (subBotError) { console.error('[SUBBOT] Startup failed:', subBotError?.message || subBotError); }
     store.readFromFile();
     owner = JSON.parse(fs.readFileSync('./data/owner.json'));
     setInterval(() => store.writeToFile(), settings.storeWriteInterval || 10000);

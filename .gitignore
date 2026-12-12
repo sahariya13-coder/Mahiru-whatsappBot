@@ -35,3 +35,5 @@ data/owner_tasks.json
 data/mahiru_live_models_cache.json
 data/mahiru_healer_state.json
 data/mahiru_outbox_queue.json
+session-sub1/
+session-sub2/
