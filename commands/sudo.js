@@ -2,6 +2,7 @@ const settings = require('../settings');
 const { addSudo, removeSudo, getSudoList } = require('../lib/index');
 const isOwnerOrSudo = require('../lib/isOwner');
 const buttonEngine = require('../lib/buttonEngine');
+const { formatUserLabel } = require('../lib/displayName');
 
 function unwrap(message) {
     let m = message?.message || {};
@@ -37,11 +38,16 @@ function normalizeTarget(raw = '') {
 
 function extractTarget(message, chatId, args) {
     const m = unwrap(message);
-    const ctx = m.extendedTextMessage?.contextInfo ||
-        m.imageMessage?.contextInfo || m.videoMessage?.contextInfo || {};
+    // Reply (quoted message) can carry contextInfo on any message type.
+    const ctx = Object.values(m)
+        .map(part => part && typeof part === 'object' ? part.contextInfo : null)
+        .find(Boolean) || {};
     const mentioned = ctx.mentionedJid?.[0];
     if (mentioned) return normalizeTarget(mentioned);
-    if (ctx.participant) return normalizeTarget(ctx.participant);
+    // Replying to someone's message: that person is the target,
+    // for both .sudo add and .sudo del.
+    const repliedTo = ctx.participant || ctx.participantAlt || ctx.remoteJidAlt;
+    if (repliedTo) return normalizeTarget(repliedTo);
 
     const arg = args.slice(1).join(' ').trim();
     const lid = arg.match(/[0-9]{5,30}@lid/i)?.[0];
@@ -147,14 +153,15 @@ async function sudoCommand(sock, chatId, message) {
             return;
         }
 
+        const targetInfo = await formatUserLabel(sock, target, { chatId, message });
         if (['add', '+'].includes(sub)) {
             const ok = await addSudo(target);
-            await reply(sock, chatId, message, ok ? '✅ Sudo যুক্ত হয়েছে: ' + target : '❌ Sudo যোগ করা যায়নি।');
+            await reply(sock, chatId, message, ok ? '✅ Sudo যুক্ত হয়েছে: ' + targetInfo.label : '❌ Sudo যোগ করা যায়নি।');
             return;
         }
 
         const ok = await removeSudo(target);
-        await reply(sock, chatId, message, ok ? '✅ Sudo access বাতিল হয়েছে: ' + target : 'ℹ️ এই user Sudo তালিকায় নেই।');
+        await reply(sock, chatId, message, ok ? '✅ Sudo access বাতিল হয়েছে: ' + targetInfo.label : 'ℹ️ এই user Sudo তালিকায় নেই।');
     } catch (error) {
         console.error('[sudo] command error:', error?.stack || error);
         await reply(sock, chatId, message, '❌ Sudo command চালাতে সমস্যা হয়েছে। Console log পরীক্ষা করুন।');
