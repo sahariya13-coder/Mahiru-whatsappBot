@@ -95,11 +95,11 @@ async function handleJoinEvent(sock, id, participants) {
                 const infoLines = [];
                 if (memberName) infoLines.push(`👤 Name: ${memberName}`);
                 if (memberNumber) infoLines.push(`📱 Number: ${memberNumber}`);
-                if (!memberName && !memberNumber) infoLines.push(`🆔 ID: ${memberId}`);
-                // Member info goes at the top, right under the welcome
-                // title line, so it reads as part of the greeting.
+                infoLines.push(`🆔 ID: ${memberId}`);
+                // Name/ID go right under the স্বাগতম line; rest unchanged.
                 const lines = finalMessage.split('\n');
-                const insertAt = lines.length > 1 ? 1 : 0;
+                let insertAt = lines.findIndex(line => line.includes('স্বাগতম') || line.includes(mentionToken));
+                insertAt = insertAt >= 0 ? insertAt + 1 : lines.length;
                 lines.splice(insertAt, 0, '', ...infoLines);
                 finalMessage = lines.join('\n');
             }
