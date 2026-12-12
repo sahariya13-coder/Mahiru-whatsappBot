@@ -2524,7 +2524,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                     const suggestion = suggestCommand(typedCmd);
                     if (suggestion) {
                         await sock.sendMessage(chatId, {
-                            text: `🤔 আপনি কি \`.${suggestion}\` command-টা use করতে চাইছিলেন?`
+                            text: `🤔 আপনি কি \`.${suggestion}\` command-টা টাইপ করতে চাচ্ছিলেন?`
                         }, { quoted: message });
                         commandExecuted = true;
                         break;
