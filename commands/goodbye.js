@@ -68,7 +68,11 @@ function resolveParticipantIds(participant) {
 
 async function handleLeaveEvent(sock, id, participants) {
     const isGoodbyeEnabled = await isGoodByeOn(id);
-    if (!isGoodbyeEnabled) return;
+    console.log(`[GOODBYE] leave event in ${id}, participants=${participants?.length || 0}, enabled=${isGoodbyeEnabled}`);
+    if (!isGoodbyeEnabled) {
+        console.log(`[GOODBYE] skipped for ${id}: goodbye is OFF for this group (.goodbye on to enable)`);
+        return;
+    }
 
     const customMessage = await getGoodbye(id);
     const groupMetadata = await sock.groupMetadata(id);

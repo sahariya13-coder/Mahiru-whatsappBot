@@ -31,7 +31,11 @@ async function handleJoinEvent(sock, id, participants) {
         if (!id.endsWith('@g.us')) return;
 
         const enabled = await isWelcomeOn(id);
-        if (!enabled) return;
+        console.log(`[WELCOME] join event in ${id}, participants=${participants?.length || 0}, enabled=${enabled}`);
+        if (!enabled) {
+            console.log(`[WELCOME] skipped for ${id}: welcome is OFF for this group (.welcome on to enable)`);
+            return;
+        }
 
         const customMessage = await getWelcome(id);
         const groupMetadata = await sock.groupMetadata(id);
@@ -44,14 +48,20 @@ async function handleJoinEvent(sock, id, participants) {
                 ? participant
                 : participant?.id || participant?.jid;
 
-            if (!jid) continue;
+            if (!jid) {
+                console.log('[WELCOME] skipped a participant with no JID:', participant);
+                continue;
+            }
 
             const mentionJid = normalizeJid(jid);
             // Never send a Welcome Message to the bot itself when Mahiru is added.
             const botJids = [sock?.user?.id, sock?.user?.lid]
                 .filter(Boolean)
                 .map(normalizeJid);
-            if (botJids.includes(mentionJid)) continue;
+            if (botJids.includes(mentionJid)) {
+                console.log(`[WELCOME] skipped self-join (${mentionJid} is the bot/owner account) in ${id}`);
+                continue;
+            }
             const mentionToken = `@${mentionJid.split('@')[0].split(':')[0]}`;
 
             // New member's own name / username / number / ID for the welcome.

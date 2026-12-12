@@ -682,7 +682,11 @@ async function handleMessages(sock, messageUpdate, printLog) {
             const isCommand = /^\./.test(userMessage);
             // Allow activation-management commands and global Owner controls through.
             // The normal Owner/Sudo permission gate below still protects .mode.
-            const isGroupActivationCommand = /^\.(?:gact|gdeact|gdelete|mode)(?:\s|$)/i.test(userMessage);
+            // Group-local feature switches (.welcome on, .goodbye on, ...)
+            // also pass: toggling them must work even before activation,
+            // and their handler still enforces admin/owner permission.
+            const isGroupActivationCommand = /^\.(?:gact|gdeact|gdelete|mode)(?:\s|$)/i.test(userMessage) ||
+                /^\.(?:chatbot|gai|iai|antilink|antitag|antibadword|welcome|goodbye)\s+(?:on|off)\s*$/i.test(rawText || '');
 
             if (!isGroupActivationCommand) {
                 if (isCommand || isBotMentioned) {
@@ -1241,6 +1245,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
                 try {
                     const result = setGroupFeature(chatId, featureName, action === 'on');
+                    console.log(`[GROUP FEATURE] ${featureName} ${action} in ${chatId}: ok=${result.ok}`);
                     if (!result.ok) throw new Error('এই Feature সমর্থিত নয়।');
                     const labels = {
                         chatbot: 'Chatbot',
