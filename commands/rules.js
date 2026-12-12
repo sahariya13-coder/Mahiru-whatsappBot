@@ -2,6 +2,8 @@
 // Admins set them with: .rules set <text>   (.rules reset to clear)
 const fs = require('fs');
 const path = require('path');
+const settings = require('../settings');
+const { sendInteractiveCard } = require('../lib/buttonEngine');
 
 const RULES_FILE = path.join(__dirname, '../data/groupRules.json');
 
@@ -80,7 +82,18 @@ async function rulesCommand(sock, chatId, message, rawText = '') {
     } catch {}
     const custom = String(all[chatId] || '').trim();
     const body = custom || DEFAULT_RULES;
-    return send(custom ? `📜 *${groupName} — Rules*\n\n${body}` : body);
+    // Menu-style card: header line on top, rules in the body.
+    try {
+        return await sendInteractiveCard(sock, chatId, {
+            body,
+            headerTitle: `${settings.botName || 'Mahiru Shiina'} • মাহিরু v${settings.version || '3.0.10'}`,
+            headerSubtitle: `📜 ${groupName} — Rules`,
+            buttons: [{ text: 'MENU 📚', id: '.menu', type: 'quick_reply' }],
+            quoted: message
+        });
+    } catch {
+        return send(body);
+    }
 }
 
 module.exports = { rulesCommand };
