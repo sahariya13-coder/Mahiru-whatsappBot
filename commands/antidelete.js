@@ -297,7 +297,7 @@ async function handleMessageRevocation(sock, revocationMessage) {
         });
 
         if (original.mediaType && original.mediaPath && fs.existsSync(original.mediaPath)) {
-            const caption = '*Deleted ' + original.mediaType + '*\\nFrom: @' + senderNumber;
+            const caption = '*Deleted ' + original.mediaType + '*\nFrom: @' + senderNumber;
             try {
                 if (original.mediaType === 'image') {
                     await sendToBotInboxAndOwner(sock, { image: { url: original.mediaPath }, caption, mentions: [sender] });

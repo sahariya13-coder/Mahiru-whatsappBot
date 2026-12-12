@@ -126,7 +126,7 @@ async function sendBackup(sock, destination = null, label = 'ম্যানু�
         document: buffer,
         mimetype: 'application/gzip',
         fileName,
-        caption: 'Mahiru ' + label + ' ব্যাকআপ\\nতৈরির সময়: ' +
+        caption: 'Mahiru ' + label + ' ব্যাকআপ\nতৈরির সময়: ' +
             new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' }) +
             '\nযা রয়েছে: ব্যবহারকারী, গ্রুপ, ইনবক্স ও বটের তথ্য'
     };
