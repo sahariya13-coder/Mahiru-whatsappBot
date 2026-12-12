@@ -1799,8 +1799,8 @@ async function handleMessages(sock, messageUpdate, printLog) {
             }
 
             // Group rules (welcome Rules button / .rules)
-            case userMessage === '.rules': {
-                await rulesCommand(sock, chatId, message);
+            case userMessage === '.rules' || userMessage.startsWith('.rules '): {
+                await rulesCommand(sock, chatId, message, userMessage);
                 break;
             }
 
