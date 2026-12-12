@@ -471,8 +471,9 @@ async function handleMessages(sock, messageUpdate, printLog) {
         // Menu number-reply: replying to a .menu all / category menu
         // message with just a number runs that numbered command.
         // Rewrite to the dotted command and let ALL normal gates
-        // (private mode, inactive group, ban, admin/owner, blocked)
-        // apply exactly as if it was typed. Non-menu replies and
+        // (inactive group, ban, admin/owner, blocked) apply exactly
+        // as if it was typed. Private mode is gated right here:
+        // normal users get nothing in private except rules. Non-menu replies and
         // out-of-range numbers resolve to '' and stay silent.
         if (/^\d{1,3}$/.test(String(rawText || '').trim())) {
             const menuCtx = unwrappedMessage?.extendedTextMessage?.contextInfo || {};
@@ -481,6 +482,31 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 chatId,
                 text: rawText
             });
+            if (menuSel) {
+                // Private mode: number-reply commands do NOT work for
+                // normal users (public mode only). ONLY rules is
+                // exempt — its submenu may open and `.rules` view may
+                // run in any mode; rules set/reset/delete stay gated.
+                // Owner/sudo keep existing private-mode behaviour.
+                // Blocked selections return silently (typed private
+                // commands are silent too) and must not fall through
+                // to tic-tac-toe number moves.
+                let menuAccess = {};
+                try {
+                    menuAccess = JSON.parse(fs.readFileSync('./data/messageCount.json')) || {};
+                } catch {}
+                const menuLegacyMode = menuAccess.isPublic === false ? 'private' : 'public';
+                const menuMode = (isGroup ? (menuAccess.groupMode || menuLegacyMode)
+                                          : (menuAccess.inboxMode || menuLegacyMode));
+                const menuAllowed = menuIndex.isMenuSelectionAllowed(menuSel, {
+                    isPublic: menuMode === 'public',
+                    isPrivileged: Boolean(message.key.fromMe || senderIsOwnerOrSudo)
+                });
+                if (!menuAllowed) {
+                    console.log('[MENU] Number reply blocked (private mode):', menuSel.title || menuSel.run, 'in', chatId);
+                    return;
+                }
+            }
             if (menuSel && menuSel.kind === 'submenu') {
                 // Entry has sub-options: send them as a NEW numbered
                 // message and register it — replying to THAT message

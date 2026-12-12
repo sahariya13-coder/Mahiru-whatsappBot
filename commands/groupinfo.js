@@ -21,18 +21,18 @@ async function groupInfoCommand(sock, chatId, msg) {
         const owner = groupMetadata.owner || groupAdmins.find(p => p.admin === 'superadmin')?.id || chatId.split('-')[0] + '@s.whatsapp.net';
 
         const [adminLabels, ownerLabel] = await Promise.all([
-            Promise.all(groupAdmins.map(v => formatUserLabel(sock, v.id, { chatId, metadata: groupMetadata }))),
-            formatUserLabel(sock, owner, { chatId, metadata: groupMetadata })
+            Promise.all(groupAdmins.map(v => formatUserLabel(sock, v.lid || v.id, { chatId, metadata: groupMetadata, participant: v }))),
+            formatUserLabel(sock, owner, { chatId, metadata: groupMetadata, participant: participants.find(v => v.id === owner || v.lid === owner) })
         ]);
         const listAdmin = adminLabels.map((user, i) => `${i + 1}. ${user.label}`).join('\n');
 
         // Create info text
         const text = `
 ┌──「 *INFO GROUP* 」
-▢ *♻️ID:*
-   • ${groupMetadata.id}
 ▢ *🔖NAME* : 
 • ${groupMetadata.subject}
+▢ *♻️ID:*
+   • ${groupMetadata.id}
 ▢ *👥Members* :
 • ${participants.length}
 ▢ *🤿Group Owner:*
