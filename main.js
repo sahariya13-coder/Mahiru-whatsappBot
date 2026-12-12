@@ -136,6 +136,7 @@ const pingCommand = require('./commands/ping');
 const aliveCommand = require('./commands/alive');
 const blurCommand = require('./commands/img-blur');
 const { welcomeCommand, handleJoinEvent } = require('./commands/welcome');
+const { rulesCommand } = require('./commands/rules');
 const { goodbyeCommand, handleLeaveEvent } = require('./commands/goodbye');
 const { handleAntiBadwordCommand, handleBadwordDetection } = require('./lib/antibadword');
 const antibadwordCommand = require('./commands/antibadword');
@@ -1794,6 +1795,12 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage.startsWith('.blur'): {
                 const quotedMessage = message.message?.extendedTextMessage?.contextInfo?.quotedMessage;
                 await blurCommand(sock, chatId, message, quotedMessage);
+                break;
+            }
+
+            // Group rules (welcome Rules button / .rules)
+            case userMessage === '.rules': {
+                await rulesCommand(sock, chatId, message);
                 break;
             }
 

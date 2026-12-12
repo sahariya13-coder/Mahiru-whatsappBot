@@ -1,4 +1,5 @@
 const { handleWelcome } = require('../lib/welcome');
+const { sendInteractiveCard } = require('../lib/buttonEngine');
 const { isWelcomeOn, getWelcome } = require('../lib/index');
 
 async function welcomeCommand(sock, chatId, message, match) {
@@ -104,10 +105,20 @@ async function handleJoinEvent(sock, id, participants) {
                 finalMessage = lines.join('\n');
             }
 
-            await sock.sendMessage(id, {
-                text: finalMessage,
-                mentions: [mentionJid]
-            });
+            // Menu-style button under the welcome text: Rules.
+            try {
+                await sendInteractiveCard(sock, id, {
+                    body: finalMessage,
+                    buttons: [{ text: 'RULES 📜', id: '.rules', type: 'quick_reply' }],
+                    mentions: [mentionJid]
+                });
+            } catch (buttonError) {
+                console.error('Welcome button error:', buttonError?.message || buttonError);
+                await sock.sendMessage(id, {
+                    text: finalMessage,
+                    mentions: [mentionJid]
+                });
+            }
         }
     } catch (error) {
         console.error('Welcome Join Event Error:', error);
