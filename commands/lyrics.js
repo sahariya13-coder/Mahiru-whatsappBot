@@ -1,43 +1,55 @@
-const fetch = require('node-fetch');
+// .lyrics <song> — LRCLIB (free, no key) primary, lyrics.ovh fallback.
+// Old API (lyricsapi.fly.dev) is dead/unreachable, replaced 2026-12-13.
+let fetch;
+try { fetch = require('node-fetch'); } catch { fetch = globalThis.fetch; }
+
+async function fetchLyrics(songTitle) {
+    const q = String(songTitle || '').trim();
+    if (!q) return null;
+    try {
+        const res = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`, {
+            headers: { 'User-Agent': 'MahiruBot/3.0' },
+            signal: AbortSignal.timeout(15000)
+        });
+        if (res.ok) {
+            const data = await res.json();
+            const hits = Array.isArray(data) ? data.filter(d => d && d.plainLyrics) : [];
+            const hit = hits.find(d => d.artistName && d.artistName !== d.trackName) || hits[0] || null;
+            if (hit) return { title: hit.trackName || hit.name || q, artist: hit.artistName || '', lyrics: hit.plainLyrics };
+        }
+    } catch {}
+    const m = q.match(/^(.+?)\s*[-–]\s*(.+)$/);
+    if (m) {
+        try {
+            const res = await fetch(`https://api.lyrics.ovh/v1/${encodeURIComponent(m[1].trim())}/${encodeURIComponent(m[2].trim())}`, { signal: AbortSignal.timeout(15000) });
+            if (res.ok) {
+                const data = await res.json();
+                if (data && data.lyrics) return { title: m[2].trim(), artist: m[1].trim(), lyrics: data.lyrics };
+            }
+        } catch {}
+    }
+    return null;
+}
 
 async function lyricsCommand(sock, chatId, songTitle, message) {
     if (!songTitle) {
-        await sock.sendMessage(chatId, { 
-            text: '🔍 গানের লিরিক্স পেতে গানের নাম লিখুন! ব্যবহার: *lyrics <গানের নাম>*'
-        },{ quoted: message });
+        await sock.sendMessage(chatId, { text: '🔍 গানের লিরিক্স পেতে গানের নাম লিখুন! ব্যবহার: *.lyrics <গানের নাম>*' }, { quoted: message });
         return;
     }
-
     try {
-        // Use lyricsapi.fly.dev and return only the raw lyrics text
-        const apiUrl = `https://lyricsapi.fly.dev/api/lyrics?q=${encodeURIComponent(songTitle)}`;
-        const res = await fetch(apiUrl);
-        
-        if (!res.ok) {
-            const errText = await res.text();
-            throw errText;
-        }
-        
-        const data = await res.json();
-
-        const lyrics = data && data.result && data.result.lyrics ? data.result.lyrics : null;
-        if (!lyrics) {
-            await sock.sendMessage(chatId, {
-                text: `❌ দুঃখিত, এই গানের লিরিক্স পাওয়া যায়নি: "${songTitle}".`
-            },{ quoted: message });
+        const result = await fetchLyrics(songTitle);
+        if (!result) {
+            await sock.sendMessage(chatId, { text: `❌ দুঃখিত, এই গানের লিরিক্স পাওয়া যায়নি: "${songTitle}".\n💡 Artist সহ লিখে try করো: .lyrics Artist - Song` }, { quoted: message });
             return;
         }
-
-        const maxChars = 4096;
-        const output = lyrics.length > maxChars ? lyrics.slice(0, maxChars - 3) + '...' : lyrics;
-
-        await sock.sendMessage(chatId, { text: output }, { quoted: message });
+        const header = `🎵 *${result.title}*${result.artist ? ` — ${result.artist}` : ''}\n\n`;
+        const maxChars = 6000;
+        const body = result.lyrics.length > maxChars ? result.lyrics.slice(0, maxChars - 3) + '...' : result.lyrics;
+        await sock.sendMessage(chatId, { text: header + body }, { quoted: message });
     } catch (error) {
         console.error('Error in lyrics command:', error);
-        await sock.sendMessage(chatId, { 
-            text: `❌ গানের লিরিক্স আনতে সমস্যা হয়েছে: "${songTitle}".`
-        },{ quoted: message });
+        await sock.sendMessage(chatId, { text: `❌ গানের লিরিক্স আনতে সমস্যা হয়েছে: "${songTitle}".` }, { quoted: message });
     }
 }
 
-module.exports = { lyricsCommand };
+module.exports = { lyricsCommand, fetchLyrics };

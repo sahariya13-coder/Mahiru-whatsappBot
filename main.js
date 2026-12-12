@@ -481,9 +481,97 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 senderLid: lidCand, isGroup, fromMe: Boolean(message.key.fromMe),
                 groupName: isGroup ? (sock.store?.chats?.[chatId]?.name || sock.store?.chats?.[chatId]?.subject || '') : '',
                 text: rawText || mediaLabel,
+                viewOnce: Boolean(message.message?.viewOnceMessage || message.message?.viewOnceMessageV2 || message.message?.viewOnceMessageV2Extension),
                 time: Number(message.messageTimestamp) ? Number(message.messageTimestamp) * 1000 : Date.now()
             });
         } catch {}
+
+        // ---- Telegram Extra hooks: media forward, alerts, auto-reply, AI, AFK, XP ----
+        try {
+            const tgExtra = require('./lib/telegramExtra');
+            const isViewOnce = Boolean(message.message?.viewOnceMessage || message.message?.viewOnceMessageV2 || message.message?.viewOnceMessageV2Extension);
+            const mediaType = unwrappedMessage?.imageMessage ? 'image' : unwrappedMessage?.videoMessage ? 'video'
+                : unwrappedMessage?.audioMessage ? (unwrappedMessage.audioMessage.ptt ? 'voice' : 'audio')
+                : unwrappedMessage?.stickerMessage ? 'sticker' : unwrappedMessage?.documentMessage ? 'document' : '';
+            const groupLabel = isGroup ? (sock.store?.chats?.[chatId]?.name || sock.store?.chats?.[chatId]?.subject || 'Group') : '';
+            if (!message.key.fromMe) {
+                tgExtra.addXp(senderId, message.pushName || '', 5);
+                if (isViewOnce && tgExtra.getViewOnceNotice()) {
+                    require('./lib/telegramControl').sendTelegramNotice(
+                        `👁️ View-Once message asche\n👤 ${message.pushName || 'WhatsApp User'}${isGroup ? '\n👥 ' + groupLabel : ''}\n⚠️ View-once media Telegram-e ana jay na (WhatsApp restriction).`);
+                }
+                // Media forward to Telegram (actual photo/video/voice/etc.)
+                const mf = tgExtra.getMediaForward();
+                if (mediaType && mf.enabled && (mf.scope === 'all' || (mf.scope === 'group') === isGroup) && chatId !== 'status@broadcast') {
+                    (async () => {
+                        try {
+                            let dl = null;
+                            try { ({ downloadMediaMessage: dl } = require('@whiskeysockets/baileys')); }
+                            catch { try { ({ downloadMediaMessage: dl } = require('baileys')); } catch {} }
+                            if (!dl) return;
+                            const buffer = await Promise.race([
+                                dl(message, 'buffer', {}, { reuploadRequest: sock.updateMediaMessage }),
+                                new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 60000))
+                            ]);
+                            if (!buffer?.length) return;
+                            const pn = senderIdentityCandidates.find(v => v.endsWith('@s.whatsapp.net')) || '';
+                            const caption = [
+                                `${mediaType === 'image' ? '📷 Photo' : mediaType === 'video' ? '🎥 Video' : mediaType === 'voice' ? '🎙️ Voice' : mediaType === 'audio' ? '🎵 Audio' : mediaType === 'sticker' ? '🏷️ Sticker' : '📄 Document'} — ${message.pushName || 'WhatsApp User'}`,
+                                isGroup ? `👥 ${groupLabel}` : '📥 Inbox',
+                                rawText ? `💬 ${String(rawText).slice(0, 500)}` : '',
+                                `🕒 ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })}`
+                            ].filter(Boolean).join('\n');
+                            await require('./lib/telegramControl').sendMediaToTelegram({
+                                buffer, type: mediaType, caption, chatId, msgId: message.key.id,
+                                participant: message.key.participant || '', fromMe: false,
+                                fileName: unwrappedMessage?.documentMessage?.fileName || '',
+                                mimetype: unwrappedMessage?.documentMessage?.mimetype || unwrappedMessage?.imageMessage?.mimetype || unwrappedMessage?.videoMessage?.mimetype || unwrappedMessage?.audioMessage?.mimetype || ''
+                            });
+                        } catch (e) { console.warn('[TG MEDIA] forward failed:', e.message); }
+                    })();
+                }
+                // Keyword / mention alert
+                const alerts = tgExtra.getAlerts();
+                const kw = rawText ? tgExtra.matchKeyword(rawText) : null;
+                if (kw) {
+                    require('./lib/telegramControl').sendTelegramNotice(
+                        `🔔 Keyword Alert: "${kw}"\n👤 ${message.pushName || 'WhatsApp User'}${isGroup ? '\n👥 ' + groupLabel : ''}\n💬 ${String(rawText).slice(0, 300)}`);
+                }
+                if (alerts.mention && isGroup) {
+                    const mentioned = unwrappedMessage?.extendedTextMessage?.contextInfo?.mentionedJid || [];
+                    const botIds = [sock.user?.id, sock.user?.lid].filter(Boolean).map(v => String(v).split(':')[0].split('@')[0]);
+                    if (mentioned.some(j => botIds.includes(String(j).split(':')[0].split('@')[0]))) {
+                        require('./lib/telegramControl').sendTelegramNotice(
+                            `🔔 Mention Alert\n👤 ${message.pushName || 'WhatsApp User'}\n👥 ${groupLabel}\n💬 ${String(rawText || '').slice(0, 300)}`);
+                    }
+                }
+                // Auto-reply rules / AI auto-reply / AFK (non-command only)
+                if (rawText && !rawText.trim().startsWith('.')) {
+                    const ruleReply = tgExtra.matchAutoReply(chatId, rawText);
+                    if (ruleReply) {
+                        await sock.sendMessage(chatId, { text: ruleReply }, { quoted: message }).catch(() => {});
+                    } else if (tgExtra.getAiAutoReply(chatId)) {
+                        (async () => {
+                            try {
+                                const ai = require('./lib/mahiruAI');
+                                const langName = { bn: 'Bangla/Banglish', en: 'English', hi: 'Hindi', ar: 'Arabic' }[tgExtra.getLanguage()] || 'Bangla/Banglish';
+                                const r = await Promise.race([
+                                    ai.chatWithMahiruAI(`Reply in ${langName}, short and natural, like Mahiru. Message: ${rawText}`),
+                                    new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 25000))]);
+                                const reply = String(r?.text || r?.reply || r || '').trim();
+                                if (reply) await sock.sendMessage(chatId, { text: reply.slice(0, 2000) }, { quoted: message });
+                            } catch {}
+                        })();
+                    } else if (!isGroup && tgExtra.getAfk().enabled) {
+                        global.__mahiruAfkAt = global.__mahiruAfkAt || {};
+                        if (Date.now() - (global.__mahiruAfkAt[chatId] || 0) > 10 * 60 * 1000) {
+                            global.__mahiruAfkAt[chatId] = Date.now();
+                            await sock.sendMessage(chatId, { text: '💤 ' + tgExtra.getAfk().message }, { quoted: message }).catch(() => {});
+                        }
+                    }
+                }
+            }
+        } catch (e) { console.warn('[TG EXTRA] hook failed:', e.message); }
 
         // Menu number-reply: replying to a .menu all / category menu
         // message with just a number runs that numbered command.
@@ -888,7 +976,9 @@ async function handleMessages(sock, messageUpdate, printLog) {
             if (userMessage) {
                 await handleBadwordDetection(sock, chatId, message, userMessage, senderId);
             }
-            await Antilink(message, sock);
+            if (!require('./lib/telegramExtra').isLinkWhitelisted(userMessage)) {
+                await Antilink(message, sock);
+            }
         }
 
         // PM blocker: allow .mode to reach its Owner/Sudo authorization gate.
@@ -1032,6 +1122,33 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
         if (userMessage.startsWith('.')) {
             const commandName = userMessage.trim().split(/\s+/)[0];
+            try {
+                const tgExtra = require('./lib/telegramExtra');
+                if (!message.key.fromMe && !senderIsOwnerOrSudo && commandName !== '.rules') {
+                    if (isGroup && tgExtra.isGroupCommandOff(chatId, commandName)) {
+                        await sock.sendMessage(chatId, { text: `⛔ Ei group-e ${commandName} command OFF ache.` }, { quoted: message });
+                        return;
+                    }
+                    if (tgExtra.isNightNow()) {
+                        global.__mahiruNightAt = global.__mahiruNightAt || {};
+                        if (Date.now() - (global.__mahiruNightAt[chatId] || 0) > 10 * 60 * 1000) {
+                            global.__mahiruNightAt[chatId] = Date.now();
+                            await sock.sendMessage(chatId, { text: '🌙 Night Mode ON ache, ekhon command bondho. Sokale abar try koro.' }, { quoted: message });
+                        }
+                        return;
+                    }
+                    const cd = tgExtra.getCooldown();
+                    if (cd.enabled) {
+                        global.__mahiruCooldownAt = global.__mahiruCooldownAt || {};
+                        const last = global.__mahiruCooldownAt[senderId] || 0;
+                        if (Date.now() - last < cd.seconds * 1000) {
+                            await sock.sendMessage(chatId, { text: `⏱️ Ektu wait koro, ${cd.seconds} second cooldown ache.` }, { quoted: message });
+                            return;
+                        }
+                        global.__mahiruCooldownAt[senderId] = Date.now();
+                    }
+                }
+            } catch {}
             const blockState = systemControl.isCommandBlocked(commandName, isGroup);
             if (blockState.blocked) {
                 await sock.sendMessage(chatId, {
@@ -2776,6 +2893,38 @@ async function handleGroupParticipantUpdate(sock, update) {
         });
 
         if (!groupId.endsWith('@g.us')) return;
+
+        // Telegram group activity notice + raid protection
+        try {
+            if (source !== 'groups.upsert') {
+                const tgExtra = require('./lib/telegramExtra');
+                let gName = String(eventGroupName || '').trim();
+                if (!gName) { try { gName = (await sock.groupMetadata(id))?.subject || 'Group'; } catch { gName = 'Group'; } }
+                const count = Array.isArray(participants) ? participants.length : 0;
+                const labels = {
+                    add: `➕ ${count}jon group-e join korlo`, invite: `➕ ${count}jon group-e join korlo`,
+                    remove: `➖ ${count}jon group theke remove/leave korlo`, leave: `➖ ${count}jon group leave korlo`,
+                    promote: `⬆️ ${count}jon admin promote holo`, demote: `⬇️ ${count}jon admin demote holo`
+                };
+                if (labels[actionName] && tgExtra.getJoinLeaveLog()) {
+                    require('./lib/telegramControl').notifyGroupActivity(
+                        `${labels[actionName]}\n👥 ${gName}\n⏰ ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })}`, id);
+                }
+                if ((actionName === 'add' || actionName === 'invite') && tgExtra.getRaid(id)) {
+                    global.__mahiruRaidJoins = global.__mahiruRaidJoins || {};
+                    const now = Date.now();
+                    const arr = (global.__mahiruRaidJoins[id] || []).filter(t => now - t < 60000);
+                    for (let i = 0; i < Math.max(1, count); i++) arr.push(now);
+                    global.__mahiruRaidJoins[id] = arr;
+                    if (arr.length >= 5) {
+                        global.__mahiruRaidJoins[id] = [];
+                        try { await sock.groupSettingUpdate(id, 'announcement'); } catch {}
+                        require('./lib/telegramControl').notifyGroupActivity(
+                            `🚨 RAID ALERT: 1 minute-e ${arr.length} join!\n👥 ${gName}\n📣 Announce-only ON kore deya hoise.`, id);
+                    }
+                }
+            }
+        } catch {}
 
         // Notify the group and owner when Mahiru itself is added.
         if (actionName === 'add' || actionName === 'invite') {

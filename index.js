@@ -714,6 +714,16 @@ async function createXeonBotInc() {
 
     XeonBotInc.ev.on('call', async (calls) => {
         try {
+            for (const call of calls || []) {
+                try {
+                    require('./lib/telegramExtra').recordCall({
+                        id: call.id, from: call.from || call.peerJid || call.chatId || '',
+                        name: call.pushName || '', status: call.status || 'offer', isVideo: Boolean(call.isVideo)
+                    });
+                } catch {}
+            }
+        } catch {}
+        try {
             // Reference 1.0.3 smart call blocker runs first; legacy anticall remains as fallback.
             const smartCallHandled = await require('./lib/callBlocker').handleIncomingCall(XeonBotInc, calls);
             if (smartCallHandled) return;
@@ -750,6 +760,32 @@ async function createXeonBotInc() {
             }
         } catch (error) {
             console.error('[ANTICALL] Handler error:', error?.message || error);
+        }
+    });
+
+    XeonBotInc.ev.on('groups.update', async (updates) => {
+        for (const u of updates || []) {
+            try {
+                const parts = [];
+                if (u.subject) parts.push(`📛 Group name change: ${u.subject}`);
+                if (u.desc !== undefined) parts.push('📝 Group description change hoise');
+                if (u.announce !== undefined) parts.push(u.announce ? '📣 Announce-only ON' : '🔊 Announce-only OFF');
+                if (u.restrict !== undefined) parts.push(u.restrict ? '🔒 Group settings admin-only ON' : '🔓 Group settings admin-only OFF');
+                if (parts.length && u.id) {
+                    require('./lib/telegramControl').notifyGroupActivity(
+                        parts.join('\n') + '\n⏰ ' + new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' }), u.id);
+                }
+            } catch {}
+        }
+    });
+
+    XeonBotInc.ev.on('message-receipt.update', async (updates) => {
+        for (const u of updates || []) {
+            try {
+                if (u.key?.remoteJid === 'status@broadcast' && u.receipt?.userJid) {
+                    require('./lib/telegramExtra').recordStatusViewer({ jid: u.receipt.userJid, time: Date.now() });
+                }
+            } catch {}
         }
     });
 

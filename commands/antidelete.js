@@ -299,6 +299,25 @@ async function handleMessageRevocation(sock, revocationMessage) {
             mentions: [...deleterInfo.mentions, ...senderInfo.mentions]
         });
 
+        // Forward anti-delete report (+media) to Telegram control.
+        try {
+            const tgExtra = require('../lib/telegramExtra');
+            if (tgExtra.getAlerts().antideleteForward) {
+                const tg = require('../lib/telegramControl');
+                const clean = report.replace(/@\d{8,}/g, '@user');
+                if (original.mediaType && original.mediaPath && fs.existsSync(original.mediaPath)) {
+                    await tg.sendMediaToTelegram({
+                        buffer: fs.readFileSync(original.mediaPath),
+                        type: original.mediaType === 'audio' ? 'audio' : original.mediaType,
+                        caption: clean, chatId: original.remoteJid, msgId: original.id,
+                        participant: original.sender || '', fromMe: false
+                    });
+                } else {
+                    await tg.sendTelegramNotice(clean);
+                }
+            }
+        } catch {}
+
         if (original.mediaType && original.mediaPath && fs.existsSync(original.mediaPath)) {
             const caption = '*Deleted ' + original.mediaType + '*\nFrom: ' + senderInfo.label;
             try {
