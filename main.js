@@ -43,7 +43,7 @@ const processedIncomingMessages = new Map();
 const MESSAGE_DEDUPE_TTL_MS = 3 * 60 * 1000;
 const MAX_PROCESSED_MESSAGE_IDS = 2000;
 
-function isDuplicateIncomingMessage(message) {
+function isDuplicateIncomingMessage(message, sock) {
     const key = message?.key || {};
     const messageId = String(key.id || '').trim();
     const chatId = String(key.remoteJid || '').trim();
@@ -58,7 +58,14 @@ function isDuplicateIncomingMessage(message) {
     if (!inner || Object.keys(inner).length === 0) return false;
 
     const senderId = String(key.participant || key.remoteJid || '').trim();
-    const dedupeKey = chatId + '|' + senderId + '|' + messageId;
+    // Scope dedupe to the receiving bot account: main bot and each sub-bot
+    // are separate WhatsApp accounts, so the same group message legitimately
+    // arrives once per bot. A global key let whichever bot processed first
+    // (usually main) silently drop the sub-bot's copy, so the sub-bot
+    // looked connected but never responded in shared groups.
+    const botId = String(sock?.user?.id || sock?.user?.lid || 'main')
+        .split(':')[0].split('@')[0].trim() || 'main';
+    const dedupeKey = botId + '|' + chatId + '|' + senderId + '|' + messageId;
     const now = Date.now();
     const previousAt = processedIncomingMessages.get(dedupeKey);
 
@@ -393,7 +400,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
         const message = messages[0];
         if (!message?.message) return;
         // Ignore duplicate delivery before any side effects or AI processing.
-        if (isDuplicateIncomingMessage(message)) return;
+        if (isDuplicateIncomingMessage(message, sock)) return;
         // Detect known bot-library message IDs before ordinary command processing.
         if (await antibotCommand.handleAntibotDetection(sock, message)) return;
 
