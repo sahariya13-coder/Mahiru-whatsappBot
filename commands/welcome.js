@@ -113,20 +113,7 @@ async function handleJoinEvent(sock, id, participants) {
             try {
                 await sendInteractiveCard(sock, id, {
                     body: finalMessage,
-                    buttons: [{
-                        text: 'RULES 📜',
-                        type: 'single_select',
-                        sections: [{
-                            title: '📜 Group Rules',
-                            rows: getGroupRules(id).split('\n').map(line => line.trim()).filter(Boolean).slice(0, 10).map(line => ({
-                                header: '',
-                                title: line.slice(0, 72),
-                                description: line.length > 72 ? line.slice(72, 144) : '',
-                                id: '.rules'
-                            }))
-                        }]
-                    }],
-                    mentions: [mentionJid]
+                    buttons: [{ text: 'RULES 📜', id: '.rules', type: 'quick_reply' }],
                 });
             } catch (buttonError) {
                 console.error('Welcome button error:', buttonError?.message || buttonError);

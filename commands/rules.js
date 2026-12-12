@@ -81,7 +81,8 @@ async function rulesCommand(sock, chatId, message, rawText = '') {
         description = String(metadata.desc || '').trim();
     } catch {}
     const custom = String(all[chatId] || '').trim();
-    const body = custom || DEFAULT_RULES;
+    const rawBody = custom || DEFAULT_RULES;
+    const body = '╭━━━ 📜 GROUP RULES 📜 ━━━╮\n\n' + rawBody + '\n\n╰━━━━━━━━━━━━━━━━━━╯';
     // Menu-style card: header line on top, rules in the body.
     try {
         return await sendInteractiveCard(sock, chatId, {
