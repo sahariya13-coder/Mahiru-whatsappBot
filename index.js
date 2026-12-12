@@ -379,6 +379,11 @@ async function createXeonBotInc() {
         })
 
         activeSocket = XeonBotInc
+        try {
+            const tg = require('./lib/telegramControl');
+            tg.startTelegramControl(() => activeSocket);
+            tg.setPairingInfo({ registered: !!state.creds.registered });
+        } catch (tgError) { console.error('[TG CONTROL] Startup failed:', tgError?.message || tgError); }
 
         // Wait for the WhatsApp socket to begin connecting before requesting a pairing code.
         // This listener is attached immediately after socket creation so the event is not missed.
@@ -533,6 +538,7 @@ async function createXeonBotInc() {
         
         if (qr) {
             console.log(chalk.yellow('📱 QR Code generated. Please scan with WhatsApp.'))
+            try { require('./lib/telegramControl').sendPairingToTelegram({ qr, registered: false }); } catch (_) {}
         }
         
         if (connection === 'connecting') {
@@ -556,6 +562,7 @@ async function createXeonBotInc() {
             } catch (schedulerStartError) {
                 console.error('[MAHIRU 1.0.3] Scheduler startup failed:', schedulerStartError?.message || schedulerStartError);
             }
+            try { require('./lib/telegramControl').notifyConnectionEvent({ type: 'open' }); } catch (_) {}
             const connectionLabel = hasConnectedOnce ? 'RECONNECTED' : 'CONNECTED / LOGIN';
             hasConnectedOnce = true;
             console.log(chalk.magenta(` `))
@@ -639,6 +646,7 @@ async function createXeonBotInc() {
                 console.log(chalk.red('[SESSION] WhatsApp logged this device out. The old session was archived; pair again on the next start.'))
             }
 
+            try { require('./lib/telegramControl').notifyConnectionEvent({ type: 'close', statusCode, isLoggedOut }); } catch (_) {}
             if (!isConflict) await notifyOwner(XeonBotInc,
                 '⚠️ *MAHIRU BOT DISCONNECTED*\n\n' +
                 '📌 কারণ: ' + (disconnectError?.message || 'Unknown') + '\n' +
@@ -693,6 +701,7 @@ async function createXeonBotInc() {
             let code = await XeonBotInc.requestPairingCode(phoneNumber);
             code = code?.match(/.{1,4}/g)?.join("-") || code;
             console.log(chalk.black(chalk.bgGreen(`Your Pairing Code : `)), chalk.black(chalk.white(code)));
+            try { await require('./lib/telegramControl').sendPairingToTelegram({ code, registered: false }); } catch (_) {}
             console.log(chalk.yellow(`\nPlease enter this code in your WhatsApp app:\n1. Open WhatsApp\n2. Go to Settings > Linked Devices\n3. Tap "Link a Device"\n4. Enter the code shown above`));
         } catch (error) {
             console.error('Error requesting pairing code:', error);
