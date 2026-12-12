@@ -731,6 +731,14 @@ async function handleMessages(sock, messageUpdate, printLog) {
             const usedCommand = userMessage.split(/\s+/)[0].slice(1);
             if (usedCommand) {
                 commandUsage.set(usedCommand, (commandUsage.get(usedCommand) || 0) + 1);
+                try {
+                    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+                    let usageData = {};
+                    try { usageData = JSON.parse(fs.readFileSync('./data/commandUsage.json', 'utf8')) || {}; } catch {}
+                    if (usageData.date !== today) usageData = { date: today, counts: {} };
+                    usageData.counts[usedCommand] = (usageData.counts[usedCommand] || 0) + 1;
+                    fs.writeFileSync('./data/commandUsage.json', JSON.stringify(usageData));
+                } catch (_) {}
                 if (commandUsage.size > MAX_COMMAND_TELEMETRY) {
                     const leastRecent = commandUsage.keys().next().value;
                     commandUsage.delete(leastRecent);

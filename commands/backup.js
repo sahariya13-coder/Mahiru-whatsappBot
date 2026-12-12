@@ -137,6 +137,7 @@ async function sendBackup(sock, destination = null, label = 'ম্যানু�
         delivery = await sendToBotInboxAndOwner(sock, backupDocument);
         if (!delivery.sent.length) throw new Error('Backup could not be delivered to either inbox.');
     }
+    markLastBackup(fileName);
     // Keep the archive in memory and deliver it directly. Retaining a second
     // compressed copy on the container disk can exhaust limited hosting storage.
     return { fileName, size: buffer.length, delivery };
@@ -332,4 +333,31 @@ function startDailyBackup(sock) {
     console.log('[BACKUP] Daily backup scheduled for 12:00 AM Asia/Dhaka.');
 }
 
-module.exports = { handleBackupMessage, startDailyBackup, sendBackup };
+function markLastBackup(fileName) {
+    try {
+        fs.mkdirSync(BACKUP_DIR, { recursive: true });
+        fs.writeFileSync(path.join(BACKUP_DIR, 'last-backup.json'),
+            JSON.stringify({ at: new Date().toISOString(), fileName }));
+    } catch (_) {}
+}
+
+// Restore from a raw .json.gz buffer (Telegram control bot). Same validation
+// and pre-restore safety backup as the WhatsApp restore flow.
+function restoreBackupBuffer(compressed) {
+    if (!Buffer.isBuffer(compressed) || !compressed.length) throw new Error('Empty backup file');
+    const payload = JSON.parse(zlib.gunzipSync(compressed).toString('utf8'));
+    writeRestoreFiles(payload);
+    return { createdAt: payload.createdAt || payload.meta?.createdAt || null };
+}
+
+// Build a backup archive for Telegram delivery (no WhatsApp send).
+async function createTelegramBackup() {
+    try { await require('../lib/persistent_data').syncActiveToRedis(); }
+    catch (error) { console.warn('[BACKUP] Redis sync warning:', error.message); }
+    const buffer = createBackupBuffer();
+    const fileName = 'Mahiru-Backup-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json.gz';
+    markLastBackup(fileName);
+    return { buffer, fileName, size: buffer.length };
+}
+
+module.exports = { handleBackupMessage, startDailyBackup, sendBackup, restoreBackupBuffer, createTelegramBackup };

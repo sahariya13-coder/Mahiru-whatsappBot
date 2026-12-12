@@ -542,6 +542,8 @@ async function createXeonBotInc() {
         if (connection == "open") {
             conflictRetryDelay = 30000
             startDailyBackup(XeonBotInc);
+            try { require('./lib/telegramControl').startTelegramControl(() => activeSocket); }
+            catch (tgError) { console.error('[TG CONTROL] Startup failed:', tgError?.message || tgError); }
             try {
                 require('./lib/selfHealer').initSelfHealer(() => activeSocket);
             } catch (selfHealerStartError) {
