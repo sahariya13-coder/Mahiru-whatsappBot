@@ -875,7 +875,8 @@ persistentDataReady.then(() => {
     try {
         require('./lib/subBots').initSubBots({
             handleMessages, handleGroupParticipantUpdate, handleStatus,
-            notify: (text) => require('./lib/telegramControl').sendTelegramNotice(text)
+            notify: (text) => require('./lib/telegramControl').sendTelegramNotice(text),
+            notifyEvent: (ev) => require('./lib/telegramControl').notifySubBotEvent(ev)
         });
     } catch (subBotError) { console.error('[SUBBOT] Startup failed:', subBotError?.message || subBotError); }
     store.readFromFile();
