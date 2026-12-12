@@ -26,6 +26,7 @@ const axios = require('axios');
 const ffmpeg = require('fluent-ffmpeg');
 const { isSudo } = require('./lib/index');
 const isOwnerOrSudo = require('./lib/isOwner');
+const { suggestCommand } = require('./lib/commandSuggest');
 const groupAccess = require('./lib/groupAccess');
 const OWNER_CONTACT_USERNAME = String(settings.ownerUsername || 'MSKBro0').replace(/^@+/, '');
 const OWNER_CONTACT_LINK = OWNER_CONTACT_USERNAME
@@ -2515,6 +2516,18 @@ async function handleMessages(sock, messageUpdate, printLog) {
                         }
                     } catch (ownerCommandError) {
                         console.error('[OWNER AGENT] Dot-command failed:', ownerCommandError?.message || ownerCommandError);
+                    }
+                }
+                // Mistyped command? Suggest the closest real one.
+                if (userMessage.startsWith('.')) {
+                    const typedCmd = userMessage.split(/\s+/)[0];
+                    const suggestion = suggestCommand(typedCmd);
+                    if (suggestion) {
+                        await sock.sendMessage(chatId, {
+                            text: `🤔 আপনি কি \`.${suggestion}\` command-টা use করতে চাইছিলেন?`
+                        }, { quoted: message });
+                        commandExecuted = true;
+                        break;
                     }
                 }
                 if (isGroup) {
