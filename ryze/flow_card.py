@@ -1,23 +1,58 @@
-"""Flow-card style mirror of lib/flowCard.js (Msk video 2026-12-13):
-Step X of N header, selected chips, option grid, result card.
-Edit-in-place stays in ui_edit(); this only formats."""
-import html
+"""Ryze two-style UI (Msk video + rich pic, 2026-12-13).
+(1) Ephemeral flow: Step X of N, selected chips, option grid, result card.
+(2) Rich card: big heading, bold, bullets, links, footer note.
+Edit-in-place + Back history live in ryze_bot render paths; this formats."""
+import html, re
 def esc(t): return html.escape(str(t if t is not None else ""))
 def chips_line(chips):
     items = chips.items() if isinstance(chips, dict) else (chips or [])
     return "  ".join(f"{esc(k)}: <code>{esc(v)}</code>" for k, v in items if v not in (None, ""))
 def step_header(step=None, total=None, title=None, chips=None):
-    lines = []
+    lines=[]
     if step and total: lines.append(f"Step {step} of {total}")
     if title: lines.append(f"<b>{esc(title)}</b>")
-    c = chips_line(chips)
+    c=chips_line(chips)
     if c: lines.append(c)
     return "\n".join(lines)
 def apply_flow(text, step=None, total=None, title=None, chips=None):
-    h = step_header(step, total, title, chips)
+    h=step_header(step,total,title,chips)
     return f"{h}\n\n{text}" if h else text
 def result_card(title, match=None, lines=(), ok=True):
-    out = [f"{'✅' if ok else '❌'} <b>{esc(title)}</b>"]
+    out=[f"{'✅' if ok else '❌'} <b>{esc(title)}</b>"]
     if match is not None: out.append(f"🎯 Match: <code>{esc(match)}%</code>")
-    out += [esc(l) for l in lines]
+    out += [f"• {esc(l)}" for l in lines]
+    out.append("<i>Back দিলে আগের screen-এ ফিরবে।</i>")
     return "\n".join(out)
+_MARK="<!--ryze-rich-->"
+def rich_card(text, step=None, total=None, chips=None):
+    """Wrap any existing screen text into video+rich style, idempotent.
+    First bold line = big heading; label lines become bullets; footer added."""
+    if not isinstance(text,str) or not text.strip() or _MARK in text: return text
+    lines=[l.rstrip() for l in text.strip().split("\n")]
+    # drop divider lines
+    lines=[l for l in lines if not re.fullmatch(r"[━─—\-=_]{6,}", l.strip())]
+    head=""
+    if lines and "<b>" in lines[0]:
+        head=lines.pop(0).strip()
+        head=re.sub(r"</?b>","",head)
+    body=[]
+    for l in lines:
+        s=l.strip()
+        if not s:
+            if body and body[-1]!="": body.append("")
+            continue
+        if s.startswith(("•","<blockquote","</blockquote","<i>","💡","✨","👉")):
+            body.append(l)
+        elif re.search(r"<b>[^<]{1,60}:?</b>\s*:?", s) and ":" in re.sub(r"<[^>]+>","",s)[:50]:
+            body.append("• "+s)
+        else:
+            body.append(l)
+    out=[_MARK]
+    if step and total: out.append(f"Step {step} of {total}")
+    if head: out.append(f"<b>{head}</b>")
+    c=chips_line(chips)
+    if c: out.append(c)
+    out.append("")
+    out += body
+    out += ["", "<i>⬅️ Back = আগের screen · 🏠 Main Menu</i>"]
+    return "\n".join(out).strip()

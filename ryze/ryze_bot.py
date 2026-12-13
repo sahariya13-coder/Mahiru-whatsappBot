@@ -42,7 +42,7 @@ import telebot
 from telebot.apihelper import ApiTelegramException
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton, BotCommand
 try:
-    from flow_card import apply_flow, result_card
+    from flow_card import apply_flow, result_card, rich_card
 except Exception:
     apply_flow = lambda text, *a, **k: text
     result_card = lambda title, **k: title
@@ -241,9 +241,13 @@ def safe_telegram_call(fn, *args, user_id=None, max_retries=2, raise_on_other=Tr
     """Calls a TeleBot API method handling 429 Retry-After and 403 bot-blocked gracefully."""
     if fn in (bot.send_message, bot.edit_message_text) and kwargs.get("parse_mode", "HTML") is not None:
         text_idx = 1 if fn == bot.send_message else 0
+        if kwargs.get("reply_markup") is not None:
+            try: kwargs["reply_markup"] = _nav_inject(_gridify(kwargs["reply_markup"]))
+            except Exception: pass
         if len(args) > text_idx and isinstance(args[text_idx], str):
             args_list = list(args)
-            args_list[text_idx] = apply_premium_emojis(args_list[text_idx])
+            _t = rich_card(args_list[text_idx]) if kwargs.get("reply_markup") is not None else args_list[text_idx]
+            args_list[text_idx] = apply_premium_emojis(_t)
             args = tuple(args_list)
         elif isinstance(kwargs.get("text"), str):
             kwargs = dict(kwargs)
@@ -1574,10 +1578,40 @@ def pbtn(text, **kwargs):
                 s = s.rstrip()[:t_matched.start()].rstrip() or t_matched.group(1)
     return InlineKeyboardButton(s, icon_custom_emoji_id=icon_id, **kwargs)
 
+def _gridify(markup):
+    """Video style: pair short single buttons into 2-col grid; primary/url/long stay full width."""
+    try:
+        kb=getattr(markup,"keyboard",None)
+        if not kb: return markup
+        rows=[]; pending=None
+        def flush():
+            nonlocal pending
+            if pending is not None: rows.append([pending]); pending=None
+        for row in kb:
+            row=list(row)
+            if len(row)==1:
+                b=row[0]; label=str(getattr(b,"text","") or "")
+                cb=str(getattr(b,"callback_data","") or "")
+                if getattr(b,"url",None) or len(label)>26 or cb in ("main_menu","close_message","nav_back") or cb.startswith(("exec_buy_","claim_")):
+                    flush(); rows.append(row)
+                elif pending is None: pending=b
+                else: rows.append([pending,b]); pending=None
+            else:
+                flush(); rows.append(row)
+        flush()
+        if rows==[list(r) for r in kb]: return markup
+        m=InlineKeyboardMarkup(); m.keyboard=rows
+        if getattr(markup,"_ryze_has_back",False): m._ryze_has_back=True
+        if getattr(markup,"_ryze_no_nav",False): m._ryze_no_nav=True
+        return m
+    except Exception:
+        return markup
+
 def ui_send(chat_id, text, **kwargs):
     """Sends a message with 429/403 safety, upgrading HTML emojis to Telegram Premium <tg-emoji>."""
     if kwargs.get("reply_markup") is not None:
-        kwargs["reply_markup"] = _nav_inject(kwargs["reply_markup"])
+        kwargs["reply_markup"] = _nav_inject(_gridify(kwargs["reply_markup"]))
+        text = rich_card(text)
     parse_mode = kwargs.get("parse_mode", "HTML")
     if parse_mode is not None and isinstance(text, str):
         text = apply_premium_emojis(text)
@@ -1586,7 +1620,8 @@ def ui_send(chat_id, text, **kwargs):
 def ui_edit(text, chat_id, message_id, **kwargs):
     """Edits a message with 429/403 safety, upgrading HTML emojis to Telegram Premium <tg-emoji>."""
     if kwargs.get("reply_markup") is not None:
-        kwargs["reply_markup"] = _nav_inject(kwargs["reply_markup"])
+        kwargs["reply_markup"] = _nav_inject(_gridify(kwargs["reply_markup"]))
+        text = rich_card(text)
     parse_mode = kwargs.get("parse_mode", "HTML")
     if parse_mode is not None and isinstance(text, str):
         text = apply_premium_emojis(text)
@@ -1713,7 +1748,8 @@ def build_header(title_en, title_bn, lang="en"):
 def render_view(chat_id, text, reply_markup=None, message_id=None, reply_to_message_id=None):
     """Edits the current message cleanly; sends a new message only when editing is unavailable."""
     if reply_markup is not None:
-        reply_markup = _nav_inject(reply_markup)
+        reply_markup = _nav_inject(_gridify(reply_markup))
+        text = rich_card(text)
     text = apply_premium_emojis(text)
     if message_id:
         try:
@@ -4354,7 +4390,7 @@ def show_referral_view(chat_id, user, message_id=None, gate_notice=False, expire
     if sub_active and not is_logged_in:
         markup.row(pbtn(L(lang, "🔑 Login Ryze Account", "🔑 Ryze অ্যাকাউন্ট লগইন"), callback_data="start_login", style="success"))
     add_footer_buttons(markup, lang=lang)
-    render_view(chat_id, text, reply_markup=markup, message_id=message_id, reply_to_message_id=reply_to_message_id)
+    render_view(chat_id, apply_flow(text,1,2,chips={'Refer':f"{cycle}/{get_required_referrals()}",'Plan':'Active' if sub_active else 'Locked'}), reply_markup=markup, message_id=message_id, reply_to_message_id=reply_to_message_id)
 
 def _render_single_login_blocked(chat_id, user, message_id=None, reply_to_message_id=None):
     lang = get_user_lang(user)
@@ -5229,8 +5265,8 @@ def cmd_start(message):
     safe_telegram_call(
         bot.send_message,
         message.chat.id,
-        text,
-        reply_markup=build_main_menu(user),
+        rich_card(text),
+        reply_markup=_nav_inject(_gridify(build_main_menu(user))),
         reply_to_message_id=message.message_id,
         user_id=user_id,
         raise_on_other=False,
