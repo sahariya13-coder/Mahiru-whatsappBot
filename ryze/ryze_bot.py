@@ -793,8 +793,8 @@ def enforce_force_sub_message(message):
         try:
             _links = "\n".join(s.get("url", "") for s in statuses if s.get("url"))
             bot.send_message(message.chat.id,
-                             "🔒 Please join all channels first, then send /start again:\n" + _links,
-                             parse_mode=None)
+                             rich_card("🔒 <b>Please join all channels first</b>\n• Then send /start again:\n" + _links),
+                             parse_mode="HTML")
         except Exception:
             logger.exception("Force-join plain fallback failed uid=%s", uid)
     return False
@@ -2815,7 +2815,7 @@ def send_admin_alert(text, reply_markup=None):
         ui_send(ADMIN_ID, text, reply_markup=reply_markup, parse_mode="HTML")
     except Exception as e:
         try:
-            bot.send_message(ADMIN_ID, text, reply_markup=reply_markup, parse_mode=None)
+            bot.send_message(ADMIN_ID, rich_card(re.sub(r"<[^>]+>", "", str(text))), reply_markup=reply_markup, parse_mode="HTML")
         except Exception:
             print(f"[!] Admin notification failed for ID {ADMIN_ID}:", e)
 
@@ -5321,8 +5321,8 @@ def cmd_start(message):
     try:
         bot.send_message(
             message.chat.id,
-            "🤖 RYZE bot cholche. Menu pete abar /start dao, na hole /login dao.",
-            parse_mode=None,
+            rich_card("🤖 <b>RYZE bot cholche</b>\n• Menu pete abar /start dao\n• Na hole /login dao"),
+            parse_mode="HTML",
         )
     except Exception:
         logger.exception("/start plain fallback also failed")
@@ -6674,7 +6674,7 @@ def cmd_broadcast(message):
                 if broadcast_msg:
                     copy_kwargs = {}
                     if broadcast_caption_override is not None:
-                        copy_kwargs["caption"] = apply_premium_emojis(broadcast_caption_override) if broadcast_caption_override else ""
+                        copy_kwargs["caption"] = apply_premium_emojis(rich_card(broadcast_caption_override))[:1024] if broadcast_caption_override else ""
                     try:
                         res = safe_telegram_call(
                             bot.copy_message, target_id, message.chat.id, broadcast_msg.message_id,

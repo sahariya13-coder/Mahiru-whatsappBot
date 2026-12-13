@@ -24,12 +24,25 @@ def result_card(title, match=None, lines=(), ok=True):
     out.append("<i>Back দিলে আগের screen-এ ফিরবে।</i>")
     return "\n".join(out)
 _MARK="\u2b05\ufe0f Back = \u0986\u0997\u09c7\u09b0 screen"
+_FOOTER="<i>\u2b05\ufe0f Back = \u0986\u0997\u09c7\u09b0 screen \u00b7 \U0001f3e0 Main Menu</i>"
+def _strip_footer_lines(text):
+    # Footer may already be present once or twice, plain or with the
+    # arrows/home replaced by <tg-emoji> premium tags (apply_premium_emojis
+    # runs between rich_card calls in render_view -> safe_telegram_call,
+    # which used to defeat the old exact-marker idempotence check and
+    # stack a duplicate footer -- Msk admin screenshot 2026-12-13).
+    out=[]
+    for l in text.split("\n"):
+        plain=re.sub(r"<[^>]+>","",l)
+        if "Back = \u0986\u0997\u09c7\u09b0 screen" in plain: continue
+        out.append(l)
+    return "\n".join(out).strip()
 def rich_card(text, step=None, total=None, chips=None):
     """Wrap any existing screen text into video+rich style, idempotent.
     First bold line = big heading; label lines become bullets; footer added."""
     if not isinstance(text,str) or not text.strip(): return text
     text=text.replace("<!--ryze-rich-->","").strip()  # legacy marker: Telegram HTML rejects comments
-    if _MARK in text: return text
+    text=_strip_footer_lines(text)
     lines=[l.rstrip() for l in text.strip().split("\n")]
     # drop divider lines
     lines=[l for l in lines if not re.fullmatch(r"[━─—\-=_]{6,}", l.strip())]
@@ -56,5 +69,5 @@ def rich_card(text, step=None, total=None, chips=None):
     if c: out.append(c)
     out.append("")
     out += body
-    out += ["", "<i>⬅️ Back = আগের screen · 🏠 Main Menu</i>"]
+    out += ["", _FOOTER]
     return "\n".join(out).strip()
