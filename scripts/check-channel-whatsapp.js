@@ -138,7 +138,9 @@ const cw = require('../lib/channelToWhatsApp');
     for (const needle of ["'chanwa'", 'channel_post', "kind: 'chanwa-channel'", 'chanwa:groups:', 'chanwa:toggle:', 'chanwa:delyes:'])
         assert(src.includes(needle), 'missing ' + needle);
     assert(!src.includes('chanwa:test:') && !src.includes('🧪 Test'), 'Test button must be deleted');
-    assert(src.includes('${i + 1}. 📺 ${cw.channelLabel(m)} → 👥 ${m.groupName}'), 'mapping button serial+name missing');
+    assert(src.includes("${i + 1}. ${m.enabled ? '🟢 ON' : '🔴 OFF'}"), 'mapping ON/OFF button serial missing');
+    assert(src.includes('`${i + 1}. 🗑️ Delete`'), 'mapping Delete button serial missing');
+    assert(src.includes("tgApi(fetchImpl, token, 'getChat'"), 'channel name resolve missing');
     assert(src.includes('${page * PAGE + i + j + 1}. 👥 ${g.subject}'), 'group button serial+name missing');
     assert(!src.includes("text: String(page * PAGE"), 'group button serial-only must not return');
     console.log('check-channel-whatsapp PASS');
