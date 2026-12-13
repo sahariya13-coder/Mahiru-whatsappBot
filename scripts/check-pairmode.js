@@ -166,16 +166,28 @@ const lastKb = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup ||
         return { ok: true, json: async () => ({ ok: true, result: { message_id: 1 } }) };
     };
     try {
-        tc.setPairingInfo({ qr: 'stale-qr', code: null, qrNoticeAt: 0 });
+        tc.setPairingInfo({ qr: 'stale-qr', code: null, qrNoticeAt: 0, codeMessageId: null, sentCode: null });
         await tc.sendPairingToTelegram({ code: 'ABCD-EFGH', registered: false });
         assert.ok(tgSent.some(s => s.method === 'sendMessage' && String(s.body.text || '').includes('ABCD-EFGH')),
             'text pairing code sent despite stale QR');
         assert.ok(!tgSent.some(s => s.method === 'sendPhoto'), 'no QR photo when code exists');
+        // Same code again: deduped, no new message. New code: edit in place.
         tgSent.length = 0;
-        tc.setPairingInfo({ qr: 'fresh-qr', code: null, qrNoticeAt: 0 });
+        await tc.sendPairingToTelegram({ code: 'ABCD-EFGH', registered: false });
+        assert.strictEqual(tgSent.length, 0, 'same code not re-sent');
+        await tc.sendPairingToTelegram({ code: 'WXYZ-1234', registered: false, force: true });
+        assert.ok(tgSent.some(s => s.method === 'editMessageText' && String(s.body.text || '').includes('WXYZ-1234')),
+            'resend edits the one code message');
+        assert.ok(!tgSent.some(s => s.method === 'sendMessage'), 'resend sends no new message');
+        tgSent.length = 0;
+        tc.setPairingInfo({ qr: 'fresh-qr', code: null, qrNoticeAt: 0, codeMessageId: null, sentCode: null });
         await tc.sendPairingToTelegram({ qr: 'fresh-qr', registered: false });
-        assert.ok(!tgSent.some(s => s.method === 'sendPhoto'), 'QR-only suppressed, saved number exists');
+        assert.ok(!tgSent.some(s => s.method === 'sendPhoto'), 'QR photo never sent');
         assert.ok(tgSent.some(s => String(s.body.text || '').includes('text pairing code')), 'progress notice instead of QR');
+        // QR spam debounce: repeated qr events inside 5 min send nothing.
+        tgSent.length = 0;
+        for (let i = 0; i < 5; i++) await tc.sendPairingToTelegram({ qr: 'qr-' + i, registered: false });
+        assert.strictEqual(tgSent.length, 0, 'repeated QR events debounced, no spam');
         tgSent.length = 0;
         await tc.sendPairingToTelegram({ error: 'boom' });
         assert.ok(tgSent.some(s => String(s.body.text || '').includes('Pairing code generate hoy nai')), 'error notice sent');

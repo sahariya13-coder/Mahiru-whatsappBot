@@ -577,14 +577,11 @@ async function createXeonBotInc() {
         const { connection, lastDisconnect, qr } = s
         
         if (qr) {
-            // Text pairing code only when a saved number exists (Msk
-            // 2026-12-13): forwarding the QR used to shadow the code.
-            if (shouldRequestPairingCode) {
-                console.log(chalk.yellow('📱 QR generated but suppressed — text pairing code flow is active.'))
-            } else {
-                console.log(chalk.yellow('📱 QR Code generated. Please scan with WhatsApp.'))
-                try { require('./lib/telegramControl').sendPairingToTelegram({ qr, registered: false }); } catch (_) {}
-            }
+            // QR is NEVER forwarded (Msk 2026-12-13: text pairing code
+            // only; qr events every ~20s caused 2-3 QR/minute Telegram
+            // spam). sendPairingToTelegram turns this into at most one
+            // throttled notice / number prompt per 5 minutes.
+            try { require('./lib/telegramControl').sendPairingToTelegram({ qr, registered: false }); } catch (_) {}
         }
         
         if (connection === 'connecting') {
@@ -946,7 +943,7 @@ global.__mahiruRepairMainBot = async (targetMode) => {
         await delay(1500);
         pm.setPairingMode(target);
         const archived = pm.archiveSessionDir(path.resolve('./session'), path.resolve('.'), 'session');
-        try { require('./lib/telegramControl').setPairingInfo({ code: null, qr: null, registered: false, qrNoticeAt: 0 }); } catch {}
+        try { require('./lib/telegramControl').setPairingInfo({ code: null, qr: null, registered: false, qrNoticeAt: 0, codeMessageId: null, sentCode: null }); } catch {}
         lastPairingBootNoticeAt = 0; // boot notice must fire for the fresh socket
         await startXeonBotInc();
         return { archived: archived ? path.basename(archived) : null, mode: target };
