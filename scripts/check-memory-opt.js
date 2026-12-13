@@ -29,7 +29,11 @@ mustNot(opt, 'limitUnknown: true', 'watchdog no longer skips when limit unknown'
 
 const side = read('lib/ryzeSidecar.js');
 must(side, 'memory.current', 'guard reads cgroup container total');
-must(side, '* 0.82', 'guard at 82% of limit (~210MB/256)');
+must(side, '* 0.90', 'guard at 90% of limit (~230MB/256)');
+must(side, 'GUARD_GRACE_MS = 120000', 'guard boot grace 2min');
+must(side, 'GUARD_SUSTAINED_CHECKS = 6', 'guard sustained 60s only');
+must(side, 'guardStopped', 'guard stop auto-respawn, no cooldown cap');
+mustNot(side, 'cooldown via cap', 'old cooldown cap gone');
 mustNot(side, "'1500'", 'old 1500MB guard gone');
 must(side, 'setInterval(resourceGuard, 10000)', 'guard interval 10s');
 must(side, "RYZE_BOT_THREADS || '2'", 'Ryze threads default 2');
@@ -44,9 +48,21 @@ mustNot(store, '...contact\n', 'no full contact object spread');
 
 // Runtime: guard limit sane, store caps enforced, optimizer stats no crash.
 delete process.env.RYZE_RAM_GUARD_MB;
-const { guardLimitMb, buildChildEnv } = require(path.join(root, 'lib/ryzeSidecar'));
+const { guardLimitMb, buildChildEnv, evaluateGuard, shouldRespawn } = require(path.join(root, 'lib/ryzeSidecar'));
 const gl = guardLimitMb();
-if (!(gl >= 128 && gl <= 210)) throw new Error('guardLimitMb out of range: ' + gl);
+if (!(gl >= 128 && gl <= 230)) throw new Error('guardLimitMb out of range: ' + gl);
+// Startup spike inside grace never stops Ryze, however high.
+let v = evaluateGuard({ now: 60000, startedAt: 0, memMb: 250, limitMb: 230, streak: 5 });
+if (v.action !== 'grace' || v.streak !== 0) throw new Error('grace failed');
+// Sustained: 5 over-limit checks wait, 6th stops; a dip resets streak.
+let streak = 0;
+for (let i = 0; i < 5; i++) { v = evaluateGuard({ now: 200000 + i * 10000, startedAt: 0, memMb: 240, limitMb: 230, streak }); streak = v.streak; if (v.action !== 'wait') throw new Error('sustained wait failed at ' + i); }
+v = evaluateGuard({ now: 300000, startedAt: 0, memMb: 240, limitMb: 230, streak });
+if (v.action !== 'stop') throw new Error('sustained stop failed');
+v = evaluateGuard({ now: 300000, startedAt: 0, memMb: 220, limitMb: 230, streak: 5 });
+if (v.action !== 'ok' || v.streak !== 0) throw new Error('dip reset failed');
+// Auto-respawn only below hysteresis line (230-15=215).
+if (shouldRespawn(220, 230) || !shouldRespawn(214, 230)) throw new Error('respawn hysteresis failed');
 if (buildChildEnv({}).BOT_THREADS !== '2') throw new Error('BOT_THREADS default not 2');
 
 const st = require(path.join(root, 'lib/lightweight_store'));
