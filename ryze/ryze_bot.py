@@ -50,6 +50,7 @@ try:
 except Exception:
     apply_flow = lambda text, *a, **k: text
     result_card = lambda title, **k: title
+    rich_card = lambda text, *a, **k: text
 
 logging.basicConfig(
     level=logging.INFO,
@@ -241,7 +242,7 @@ def clear_bot_blocked(user_id):
     except Exception as e:
         logger.warning("Failed clearing blocked flag for user %s: %s", uid, e)
 
-def safe_telegram_call(fn, *args, user_id=None, max_retries=2, raise_on_other=True, **kwargs):
+def safe_telegram_call(fn, *args, user_id=None, max_retries=2, raise_on_other=True, _plain_retry=False, **kwargs):
     """Calls a TeleBot API method handling 429 Retry-After and 403 bot-blocked gracefully."""
     if fn in (bot.send_message, bot.edit_message_text) and kwargs.get("parse_mode", "HTML") is not None:
         text_idx = 1 if fn == bot.send_message else 0
@@ -273,6 +274,29 @@ def safe_telegram_call(fn, *args, user_id=None, max_retries=2, raise_on_other=Tr
                     logger.info("User %s blocked bot or deactivated (%s); pausing auto-claim.", user_id, e)
                     mark_user_bot_blocked(user_id)
                 return None
+            # Rich/premium/button payload rejected (e.g. HTML parse error):
+            # never stay silent - retry once as plain text, then without markup.
+            if not _plain_retry and fn in (bot.send_message, bot.edit_message_text):
+                logger.warning("Telegram send failed (uid=%s), plain fallback: %s", user_id, e)
+                plain_args = list(args)
+                _idx = 1 if fn == bot.send_message else 0
+                if len(plain_args) > _idx and isinstance(plain_args[_idx], str):
+                    plain_args[_idx] = html.unescape(re.sub(r"<[^>]+>", "", plain_args[_idx]))
+                plain_kwargs = dict(kwargs); plain_kwargs["parse_mode"] = None
+                if isinstance(plain_kwargs.get("text"), str):
+                    plain_kwargs["text"] = html.unescape(re.sub(r"<[^>]+>", "", plain_kwargs["text"]))
+                try:
+                    return safe_telegram_call(fn, *plain_args, user_id=user_id,
+                                              raise_on_other=True, _plain_retry=True, **plain_kwargs)
+                except Exception as plain_err:
+                    logger.warning("Plain fallback failed (uid=%s): %s", user_id, plain_err)
+                    if plain_kwargs.get("reply_markup") is not None:
+                        plain_kwargs.pop("reply_markup", None)
+                        try:
+                            return safe_telegram_call(fn, *plain_args, user_id=user_id,
+                                                      raise_on_other=True, _plain_retry=True, **plain_kwargs)
+                        except Exception as bare_err:
+                            logger.exception("Bare plain fallback failed (uid=%s): %s", user_id, bare_err)
             if raise_on_other:
                 raise
             logger.warning("Telegram API error (uid=%s): %s", user_id, e)
@@ -751,7 +775,7 @@ def enforce_force_sub_message(message):
     user = get_user(uid)
     lang = get_user_lang(user)
     text, markup = build_force_sub_prompt(uid, lang=lang, statuses=statuses, api_error=api_err)
-    safe_telegram_call(
+    _sent = safe_telegram_call(
         bot.send_message,
         message.chat.id,
         text,
@@ -760,6 +784,14 @@ def enforce_force_sub_message(message):
         user_id=uid,
         raise_on_other=False,
     )
+    if _sent is None:
+        try:
+            _links = "\n".join(s.get("url", "") for s in statuses if s.get("url"))
+            bot.send_message(message.chat.id,
+                             "🔒 Please join all channels first, then send /start again:\n" + _links,
+                             parse_mode=None)
+        except Exception:
+            logger.exception("Force-join plain fallback failed uid=%s", uid)
     return False
 
 def enforce_force_sub_callback(call):
@@ -848,9 +880,11 @@ def ensure_private_message(message):
             pass
         return False
     if getattr(message, "from_user", None):
-        allowed, _ = check_user_anti_spam(message.from_user.id, kind="msg")
-        if not allowed:
-            return False
+        _txt = (getattr(message, "text", "") or "").strip().lower()
+        if not _txt.startswith(("/start", "/menu")):
+            allowed, _ = check_user_anti_spam(message.from_user.id, kind="msg")
+            if not allowed:
+                return False
         clear_bot_blocked(message.from_user.id)
         return enforce_force_sub_message(message)
     return True
@@ -5251,31 +5285,45 @@ def build_main_menu_text(user):
 
 @bot.message_handler(commands=["start", "menu"])
 def cmd_start(message):
-    if getattr(message.chat, "type", None) == "private" and getattr(message, "from_user", None):
-        _capture_pending_referral(message.from_user.id, getattr(message, "text", ""), message.from_user)
-    if not ensure_private_message(message):
-        return
-    user_id = message.from_user.id
-
-    save_user(
-        user_id,
-        _sync_sim=False,
-        state=None,
-        otp_token=None,
-        first_name=message.from_user.first_name,
-        username=message.from_user.username
-    )
-    user = get_user(user_id)
-    text = build_main_menu_text(user)
-    safe_telegram_call(
-        bot.send_message,
-        message.chat.id,
-        rich_card(text),
-        reply_markup=_nav_inject(_gridify(build_main_menu(user))),
-        reply_to_message_id=message.message_id,
-        user_id=user_id,
-        raise_on_other=False,
-    )
+    try:
+        if getattr(message.chat, "type", None) == "private" and getattr(message, "from_user", None):
+            _capture_pending_referral(message.from_user.id, getattr(message, "text", ""), message.from_user)
+        if not ensure_private_message(message):
+            return
+        user_id = message.from_user.id
+        save_user(
+            user_id,
+            _sync_sim=False,
+            state=None,
+            otp_token=None,
+            first_name=message.from_user.first_name,
+            username=message.from_user.username
+        )
+        user = get_user(user_id)
+        text = build_main_menu_text(user)
+        sent = safe_telegram_call(
+            bot.send_message,
+            message.chat.id,
+            rich_card(text),
+            reply_markup=_nav_inject(_gridify(build_main_menu(user))),
+            reply_to_message_id=message.message_id,
+            user_id=user_id,
+            raise_on_other=False,
+        )
+        if sent is not None:
+            return
+        logger.error("/start rich send returned None uid=%s; plain fallback", user_id)
+    except Exception:
+        logger.exception("/start handler failed; plain fallback")
+    # Last resort: /start must never be silent.
+    try:
+        bot.send_message(
+            message.chat.id,
+            "🤖 RYZE bot cholche. Menu pete abar /start dao, na hole /login dao.",
+            parse_mode=None,
+        )
+    except Exception:
+        logger.exception("/start plain fallback also failed")
 
 @bot.callback_query_handler(func=lambda call: True)
 def handle_callbacks(call):

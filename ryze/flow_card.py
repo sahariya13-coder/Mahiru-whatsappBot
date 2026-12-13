@@ -23,11 +23,13 @@ def result_card(title, match=None, lines=(), ok=True):
     out += [f"• {esc(l)}" for l in lines]
     out.append("<i>Back দিলে আগের screen-এ ফিরবে।</i>")
     return "\n".join(out)
-_MARK="<!--ryze-rich-->"
+_MARK="\u2b05\ufe0f Back = \u0986\u0997\u09c7\u09b0 screen"
 def rich_card(text, step=None, total=None, chips=None):
     """Wrap any existing screen text into video+rich style, idempotent.
     First bold line = big heading; label lines become bullets; footer added."""
-    if not isinstance(text,str) or not text.strip() or _MARK in text: return text
+    if not isinstance(text,str) or not text.strip(): return text
+    text=text.replace("<!--ryze-rich-->","").strip()  # legacy marker: Telegram HTML rejects comments
+    if _MARK in text: return text
     lines=[l.rstrip() for l in text.strip().split("\n")]
     # drop divider lines
     lines=[l for l in lines if not re.fullmatch(r"[━─—\-=_]{6,}", l.strip())]
@@ -47,7 +49,7 @@ def rich_card(text, step=None, total=None, chips=None):
             body.append("• "+s)
         else:
             body.append(l)
-    out=[_MARK]
+    out=[]
     if step and total: out.append(f"Step {step} of {total}")
     if head: out.append(f"<b>{head}</b>")
     c=chips_line(chips)
