@@ -28,6 +28,7 @@ const { isSudo } = require('./lib/index');
 const isOwnerOrSudo = require('./lib/isOwner');
 const { suggestCommand } = require('./lib/commandSuggest');
 const groupAccess = require('./lib/groupAccess');
+const sessionGate = require('./lib/sessionGate'); // session-na-thakle WA command gate
 const { formatUserLabel, ownerMentionTag } = require('./lib/displayName');
 const OWNER_CONTACT_USERNAME = String(settings.ownerUsername || 'MSKBro0').replace(/^@+/, '');
 const OWNER_CONTACT_TAG = OWNER_CONTACT_USERNAME ? '@' + OWNER_CONTACT_USERNAME : '';
@@ -411,6 +412,11 @@ async function handleMessages(sock, messageUpdate, printLog) {
             return;
         }
         if (type !== 'notify') return;
+        // Session gate (Msk 2026-12-13 15:30): paired session na thakle
+        // WhatsApp command cholbe na. Unauthenticated socket theke asha
+        // message command-process hobe na (pairing Telegram thekei hobe).
+        if (sock?.authState?.creds && sock.authState.creds.registered === false) return;
+        if (!sock?.user?.id && sock?.authState?.creds) return;
 
         const message = messages[0];
         if (!message?.message) return;
