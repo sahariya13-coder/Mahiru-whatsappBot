@@ -1149,7 +1149,14 @@ persistentDataReady.then(async () => {
         console.error('[TRANSFER] Startup import error:', transferError?.message || transferError);
         transferStatus = { status: 'failed' };
     }
-    const transferBlocked = transferStatus.status === 'failed' || transferStatus.status === 'source-stopped';
+    // Export mode (source host): bundle uploaded + result file written.
+    // Exit cleanly before any socket/lock — panel reads transfer-result.json
+    // then stops the deployment. Restart is idempotent (no re-upload).
+    if (['exported', 'export-already-done', 'export-failed'].includes(transferStatus.status)) {
+        console.log('[TRANSFER] Export mode sesh (' + transferStatus.status + ') — process exit, WhatsApp connect hobe na.');
+        process.exit(transferStatus.status === 'export-failed' ? 1 : 0);
+    }
+    const transferBlocked = ['failed', 'source-stopped', 'pairing-hold'].includes(transferStatus.status);
     if (transferStatus.status === 'imported') bootLog('transfer session imported');
     // Acquire before loading handlers or opening the WhatsApp socket.
     acquireMahiruInstanceLock();
@@ -1166,6 +1173,8 @@ persistentDataReady.then(async () => {
         try { require('./lib/telegramControl').sendTelegramNotice(
             transferStatus.status === 'source-stopped'
                 ? '⏸️ Ei host session transfer export koreche, tai ekhan theke WhatsApp connect bondho. Notun host start koro, ba rollback-e marker delete kore restart dao.'
+                : transferStatus.status === 'pairing-hold'
+                ? '⏸️ Mahiru pairing hold-e ache — data import sesh, kintu WhatsApp pairing ekhono bondho (account restriction). Restriction uthle MAHIRU_PAIRING_HOLD remove kore restart dilei Android pairing code asbe.'
                 : '❌ Session transfer import fail hoise — fresh pairing-e jawa hoy nai. Env/key check kore restart dao.'
         ).catch(() => {}); } catch {}
         return null;

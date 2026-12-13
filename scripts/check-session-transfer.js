@@ -67,5 +67,86 @@ function fakeHost() {
     const none = await transfer.maybeImportOnStartup({ root: dst, env: {}, log: () => {} });
     assert.strictEqual(none.status, 'none');
 
+
+    // --- Data-only cutover (dead session, all persistent data) ---
+    const src2 = fakeHost();
+    fs.writeFileSync(path.join(src2, 'session', 'creds.json'), JSON.stringify({ registered: false }));
+    fs.mkdirSync(path.join(src2, '.mahiru-session-backups', 'session-dead1'), { recursive: true });
+    fs.writeFileSync(path.join(src2, '.mahiru-session-backups', 'session-dead1', 'creds.json'),
+        JSON.stringify({ registered: true, me: { id: 'fake@s.whatsapp.net' }, platform: 'android', noiseKey: 'DEADKEY' }));
+    fs.mkdirSync(path.join(src2, '.mahiru-backup'), { recursive: true });
+    fs.writeFileSync(path.join(src2, '.mahiru-backup', 'old.tar.gz'), Buffer.from([1,2,3]));
+    fs.writeFileSync(path.join(src2, 'baileys_store.json'), '{"chats":[]}');
+    fs.writeFileSync(path.join(src2, 'data', 'media-note.bin'), Buffer.from([9,9,9])); // allData keeps it
+    fs.mkdirSync(path.join(src2, 'data', 'cache'), { recursive: true });
+    fs.writeFileSync(path.join(src2, 'data', 'cache', 'junk.json'), '{}');
+    fs.mkdirSync(path.join(src2, 'session-sub1'), { recursive: true });
+    fs.writeFileSync(path.join(src2, 'session-sub1', 'creds.json'), JSON.stringify({ registered: true, me: { id: 'sub' } }));
+
+    let uploads = 0;
+    const mockUpload = async () => { uploads++; return { fileId: 'FILEID' + uploads, messageId: 42 + uploads }; };
+    const exp = await transfer.runExportOnStartup({
+        root: src2, env: { MAHIRU_TRANSFER_EXPORT: '1' }, log: () => {}, upload: mockUpload,
+    });
+    assert.strictEqual(exp.status, 'exported');
+    assert.strictEqual(uploads, 1);
+    const resultFile = JSON.parse(fs.readFileSync(path.join(src2, 'transfer-result.json'), 'utf8'));
+    assert(resultFile.key && resultFile.file_id === 'FILEID1' && resultFile.sha256 && resultFile.size > 0);
+    assert.strictEqual(transfer.sourceStopActive(src2), true);
+    // Idempotent: no re-upload.
+    const exp2 = await transfer.runExportOnStartup({
+        root: src2, env: { MAHIRU_TRANSFER_EXPORT: '1' }, log: () => {}, upload: mockUpload,
+    });
+    assert.strictEqual(exp2.status, 'export-already-done');
+    assert.strictEqual(uploads, 1);
+    // Force re-uploads.
+    const exp3 = await transfer.runExportOnStartup({
+        root: src2, env: { MAHIRU_TRANSFER_EXPORT: '1', MAHIRU_TRANSFER_EXPORT_FORCE: '1' }, log: () => {}, upload: mockUpload,
+    });
+    assert.strictEqual(exp3.status, 'exported');
+    assert.strictEqual(uploads, 2);
+
+    // Import the data-only bundle on a fresh host via hold mode.
+    const bundle2 = transfer.createBundle({ root: src2, includeSession: false, allData: true });
+    const dst2 = fs.mkdtempSync(path.join(os.tmpdir(), 'mahiru-transfer-dst2-'));
+    const holdRes = await transfer.maybeImportOnStartup({
+        root: dst2,
+        env: { MAHIRU_PAIRING_HOLD: '1', MAHIRU_TRANSFER_TG_FILE_ID: 'X', MAHIRU_TRANSFER_KEY: bundle2.key.toString('base64') },
+        log: () => {},
+        download: async () => ({ bundle: bundle2.bundle, source: 'telegram' }),
+    });
+    assert.strictEqual(holdRes.status, 'pairing-hold');
+    assert.strictEqual(holdRes.importStatus, 'imported');
+    assert(!fs.existsSync(path.join(dst2, 'session', 'creds.json')), 'dead session must not import');
+    assert(fs.existsSync(path.join(dst2, 'data', 'media-note.bin')), 'allData file missing');
+    assert(!fs.existsSync(path.join(dst2, 'data', 'cache', 'junk.json')), 'cache must be excluded');
+    assert(fs.existsSync(path.join(dst2, '.mahiru-backup', 'old.tar.gz')));
+    assert(fs.existsSync(path.join(dst2, 'baileys_store.json')));
+    assert(fs.existsSync(path.join(dst2, 'session-sub1', 'creds.json')));
+    assert(!fs.existsSync(path.join(dst2, '.env')));
+    // Dead archive creds marked exhausted -> sessionGuard will not restore.
+    const guard = require('../lib/sessionGuard');
+    const deadCreds = JSON.parse(fs.readFileSync(path.join(dst2, '.mahiru-session-backups', 'session-dead1', 'creds.json'), 'utf8'));
+    assert.strictEqual(guard.isCredsExhausted(deadCreds, guard.readGuardState(dst2)), true, 'dead archive not exhausted');
+    const plan = guard.planArchiveRestore({
+        sessionClass: 'empty', candidates: guard.listArchiveCandidates(dst2),
+        mode: 'android', restoreMarker: null, guardState: guard.readGuardState(dst2),
+    });
+    assert.notStrictEqual(plan.action, 'restore', 'dead archive would auto-restore');
+
+    // Hold with nothing to import still holds.
+    const holdOnly = await transfer.maybeImportOnStartup({
+        root: dst2, env: { MAHIRU_PAIRING_HOLD: '1' }, log: () => {},
+    });
+    assert.strictEqual(holdOnly.status, 'pairing-hold');
+
+    // Path traversal / secret guards.
+    assert.strictEqual(transfer.safeRelPath('../etc/passwd'), null);
+    assert.strictEqual(transfer.safeRelPath('data/../../.env'), null);
+    assert.strictEqual(transfer.safeRelPath('data/.env'), null);
+    assert.strictEqual(transfer.safeRelPath('node_modules/x.js'), null);
+    assert.strictEqual(transfer.safeRelPath('transfer-result.json'), null);
+    assert.strictEqual(transfer.safeRelPath('.mahiru-backup/a.tar.gz'), '.mahiru-backup/a.tar.gz');
+
     console.log('check-session-transfer: PASS');
 })().catch((error) => { console.error(error); process.exit(1); });
