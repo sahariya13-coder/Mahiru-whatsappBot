@@ -97,6 +97,42 @@ const cw = require('../lib/channelToWhatsApp');
     assert.strictEqual(cw.matchMappings({ id: -1001, username: 'msknet0' }, file).length, 1);
     assert(cw.deleteMapping(r2.mapping.id, file));
     assert(cw.deleteMapping(r.mapping.id, file));
+    // Username tag: post-e jekhane, WhatsApp-eo oi jaygay; AI drop korle original
+    const uAi = await cw.aiArrange('Config ready ache sobai nao\nAdmin : @MSKBro0\nValidity 2 days high speed',
+        { generateReply: async (o) => ({ ok: true, text: o.userText }) });
+    assert.strictEqual(uAi, 'Config ready ache sobai nao\nAdmin : @MSKBro0\nValidity 2 days high speed');
+    const uDrop = await cw.aiArrange('Config ready ache sobai nao\nAdmin : @MSKBro0\nValidity 2 days high speed',
+        { generateReply: async () => ({ ok: true, text: '*Config*\nValidity 2 days' }) });
+    assert(uDrop.includes('Admin : @MSKBro0'), uDrop);
+    // Onno username plain tag, jayga moto; email username na
+    assert.deepStrictEqual(cw.usernamesOf('Admin @SomeOne mail a@b.com end'), ['@SomeOne']);
+    const uOther = await cw.aiArrange('Hello sobai notun file asche\nCredit : @SomeOne\nDownload kore nao ekhoni',
+        { generateReply: async (o) => ({ ok: true, text: o.userText }) });
+    assert(uOther.includes('Credit : @SomeOne'), uOther);
+    // Username na thakle nije theke jog hobe na
+    const uNone = await cw.aiArrange('Hello sobai notun file asche download kore nao ekhoni please sobai',
+        { generateReply: async (o) => ({ ok: true, text: o.userText }) });
+    assert(!uNone.includes('@'), uNone);
+    assert.deepStrictEqual(cw.mentionsForCaption('Hello sobai', { ownerJid: '999@s.whatsapp.net' }), []);
+    assert.deepStrictEqual(cw.mentionsForCaption('Admin @SomeOne', { ownerJid: '999@s.whatsapp.net' }), []);
+    // @MSKBro0 = real clickable mention (mentionedJid vitore, text @MSKBro0)
+    assert.deepStrictEqual(cw.mentionsForCaption('Admin : @MSKBro0', { ownerJid: '999@s.whatsapp.net' }),
+        ['999@s.whatsapp.net']);
+    const sentU = [];
+    const sockU = { sendMessage: async (jid, payload) => { sentU.push([jid, payload]); } };
+    await cw.sendPostToGroup(sockU, '111@g.us', { media: null }, 'Admin : @MSKBro0', { ownerJid: '999@s.whatsapp.net' });
+    assert.strictEqual(sentU[0][1].text, 'Admin : @MSKBro0');
+    assert.deepStrictEqual(sentU[0][1].mentions, ['999@s.whatsapp.net']);
+    await cw.sendPostToGroup(sockU, '111@g.us',
+        { media: { type: 'document', buffer: Buffer.from([1]), mimetype: 'application/octet-stream', fileName: 'a.dark' } },
+        'Config : 1023\nAdmin : @MSKBro0', { ownerJid: '999@s.whatsapp.net' });
+    assert.deepStrictEqual(sentU[1][1].mentions, ['999@s.whatsapp.net']);
+    assert(sentU[1][1].caption.includes('@MSKBro0'));
+    // Album: number split + username jayga moto prottek file-e
+    const albU = await cw.arrangeAlbumCaptions('Config : 1023-1024\nAdmin : @MSKBro0\nValidity 2 days high speed',
+        2, { generateReply: async (o) => ({ ok: true, text: o.userText }) });
+    assert.deepStrictEqual(albU, ['Config : 1023\nAdmin : @MSKBro0\nValidity 2 days high speed',
+        'Config : 1024\nAdmin : @MSKBro0\nValidity 2 days high speed']);
     // telegramControl wiring
     const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
     for (const needle of ["'chanwa'", 'channel_post', "kind: 'chanwa-channel'", 'chanwa:groups:', 'chanwa:toggle:', 'chanwa:delyes:'])
@@ -104,5 +140,6 @@ const cw = require('../lib/channelToWhatsApp');
     assert(!src.includes('chanwa:test:') && !src.includes('🧪 Test'), 'Test button must be deleted');
     assert(src.includes('${i + 1}. 📺 ${cw.channelLabel(m)} → 👥 ${m.groupName}'), 'mapping button serial+name missing');
     assert(src.includes('${page * PAGE + i + j + 1}. 👥 ${g.subject}'), 'group button serial+name missing');
+    assert(!src.includes("text: String(page * PAGE"), 'group button serial-only must not return');
     console.log('check-channel-whatsapp PASS');
 })().catch(e => { console.error(e); process.exit(1); });
