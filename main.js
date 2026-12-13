@@ -2962,13 +2962,39 @@ async function handleGroupParticipantUpdate(sock, update) {
 
             if (botWasAdded) {
                 let groupName = String(eventGroupName || '').trim();
-                try {
-                    const metadata = await sock.groupMetadata(id);
-                    groupName = String(metadata?.subject || groupName || '').trim();
-                } catch (metadataError) {
-                    console.error('[GROUP ACCESS] Could not read new group name:', metadataError?.message || metadataError);
+                let memberCount = source === 'groups.upsert' && Array.isArray(participants) ? participants.length : 0;
+                // groupMetadata can throw 'forbidden' right after joining
+                // (join propagation lag, Msk 2026-12-13 06:48). Retry with
+                // backoff, then fall back gracefully: the Telegram notice
+                // must still send. Warn only — no MAHIRU ERROR REPORT.
+                for (let attempt = 1; attempt <= 3; attempt++) {
+                    try {
+                        const metadata = await sock.groupMetadata(id);
+                        groupName = String(metadata?.subject || groupName || '').trim();
+                        if (Array.isArray(metadata?.participants)) memberCount = metadata.participants.length;
+                        break;
+                    } catch (metadataError) {
+                        console.warn('[GROUP ACCESS] Could not read new group metadata (attempt ' + attempt + '):', metadataError?.message || metadataError);
+                        if (attempt < 3) await waitForGroupUpdate(attempt * 1500);
+                    }
                 }
-                if (!groupName) groupName = 'নাম পাওয়া যায়নি';
+                if (!groupName) groupName = 'নতুন Group';
+
+                // Telegram approval notice — independent of metadata success
+                // and of the WhatsApp notice markers below.
+                try {
+                    let addedBy = '';
+                    if (author) {
+                        const label = await formatUserLabel(sock, author, { chatId: id }).catch(() => null);
+                        addedBy = label?.tag || '';
+                    }
+                    await require('./lib/telegramControl').notifyNewGroupJoined({
+                        jid: id, name: groupName, memberCount, addedBy,
+                        active: groupAccess.isActive(id), source: source || 'group-participants.update'
+                    });
+                } catch (tgError) {
+                    console.warn('[GROUP ACCESS] Telegram new-group notice failed:', tgError?.message || tgError);
+                }
 
                 // The group notice and owner notice are independent: one failure must not block the other.
                 if (!groupAccess.hasGroupNoticeSent(id) && !groupPublicNoticeInFlight.has(id)) {
@@ -3083,7 +3109,7 @@ async function handleGroupParticipantUpdate(sock, update) {
                     const metadata = await sock.groupMetadata(id);
                     groupName = String(metadata?.subject || groupName || '').trim();
                 } catch (metadataError) {
-                    console.error('[GROUP ACCESS] Could not read removed group name:', metadataError?.message || metadataError);
+                    console.warn('[GROUP ACCESS] Could not read removed group name:', metadataError?.message || metadataError);
                 }
                 if (!groupName) groupName = 'নাম পাওয়া যায়নি';
                 const remover = author ? await formatUserLabel(sock, author, { chatId: id }).catch(() => null) : null;
