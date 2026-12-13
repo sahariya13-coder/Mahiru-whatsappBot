@@ -42,6 +42,10 @@ import telebot
 from telebot.apihelper import ApiTelegramException
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton, BotCommand
 try:
+    from backup_restore import inspect as _restore_inspect, safety_backup as _restore_safety
+except Exception:
+    _restore_inspect = _restore_safety = None
+try:
     from flow_card import apply_flow, result_card, rich_card
 except Exception:
     apply_flow = lambda text, *a, **k: text
@@ -1810,7 +1814,7 @@ _NAV_SCREENS = frozenset({
     "prompt_custom_time_1", "prompt_custom_time_2", "logout_prompt",
     "logout_confirm", "admin_refresh_report", "admin_ref_show",
     "admin_ref_stats", "admin_ref_reset", "admin_ref_set_target",
-    "admin_ref_set_reward", "admin_fj_list", "admin_fj_add",
+    "admin_ref_set_reward", "admin_fj_list", "admin_fj_add", "admin_restore_show",
 })
 _NAV_SCREEN_PREFIXES = ("admin_page_", "buy_coin_", "ep_slots_", "ep_packs_", "ep_grid_")
 # Actions whose result is a new screen: Back from the result returns to the
@@ -2962,6 +2966,7 @@ def build_admin_report_markup(page=0, total_pages=1):
         pbtn("📦 Export", callback_data="admin_export_db", style="primary")
     )
     _rs = get_referral_settings()
+    markup.row(pbtn("📥 Restore Backup", callback_data="admin_restore_show", style="primary"), pbtn("📦 Backup Now", callback_data="admin_export_db", style="primary"))
     markup.row(pbtn(f"👥 Refer Control · 🎯 {_rs['target']} · {'🟢 ON' if _rs['enabled'] else '🔴 OFF'}", callback_data="admin_ref_show", style="primary"))
     markup.row(
         pbtn("🏠 Home", callback_data="main_menu", style="primary"),
@@ -5846,6 +5851,41 @@ def handle_callbacks(call):
             _t, _m = build_force_join_admin()
             render_view(call.message.chat.id, _t, reply_markup=_m, message_id=call.message.message_id)
 
+    elif data in ("admin_restore_show", "admin_restore_yes", "admin_restore_cancel"):
+        if user_id != ADMIN_ID:
+            _safe_answer("⛔ Admin only", show_alert=True)
+        elif data == "admin_restore_show":
+            _RESTORE_AWAIT.add(user_id); _safe_answer()
+            _t, _m = build_restore_admin(1)
+            render_view(call.message.chat.id, _t, reply_markup=_m, message_id=call.message.message_id)
+        elif data == "admin_restore_cancel":
+            _RESTORE_AWAIT.discard(user_id)
+            _p = _RESTORE_PENDING.pop(user_id, None)
+            if _p and os.path.exists(_p["path"]): os.remove(_p["path"])
+            _safe_answer("❌ Restore cancel")
+            _t, _m = build_restore_admin(1)
+            render_view(call.message.chat.id, _t, reply_markup=_m, message_id=call.message.message_id)
+        else:
+            _p = _RESTORE_PENDING.pop(user_id, None); _RESTORE_AWAIT.discard(user_id)
+            if not _p:
+                _safe_answer("⚠️ আগে backup file পাঠাও", show_alert=True)
+            else:
+                _safe_answer("⏳ Safety backup + restore চলতেছে…")
+                try:
+                    _dest, _made = _apply_restore(_p)
+                    _txt = result_card("Restore হইয়া গেছে", lines=[f"Users: {_p['users']}", f"SIMs: {_p['sims']}", f"Safety backup: {os.path.basename(_dest)}"])
+                    _m = InlineKeyboardMarkup(row_width=2)
+                    _m.row(pbtn("⬅️ Admin Panel", callback_data="admin_page_0", style="primary"), pbtn("🏠 Main Menu", callback_data="main_menu", style="primary"))
+                    render_view(call.message.chat.id, _txt, reply_markup=_m, message_id=call.message.message_id)
+                    for _f in _made:
+                        with open(_f, "rb") as _fh:
+                            safe_telegram_call(bot.send_document, call.message.chat.id, _fh, caption="🛟 Safety backup (restore-এর আগের data)", user_id=call.message.chat.id)
+                except Exception as _e:
+                    logger.warning("restore failed: %s", _e)
+                    ui_send(call.message.chat.id, f"❌ <b>Restore fail:</b> {esc(_e)}\nCurrent data অক্ষত আছে (safety backup নেওয়া হইছে)।")
+                finally:
+                    if os.path.exists(_p["path"]): os.remove(_p["path"])
+
     elif data == "admin_claim_all_users":
         if call.from_user.id != ADMIN_ID:
             ui_answer(call.id, "Unauthorized", show_alert=True)
@@ -6149,6 +6189,76 @@ def show_admin_user_view(chat_id, query_str, message_id=None):
     )
     render_view(chat_id, text, reply_markup=markup, message_id=message_id)
 
+
+# ================= ADMIN BACKUP RESTORE (bot থেকেই) =================
+_RESTORE_AWAIT = set(); _RESTORE_PENDING = {}  # admin_id -> {path,kind,users,sims,name}
+def build_restore_admin(step=1, info=None):
+    chips = {"Users": info["users"], "SIMs": info["sims"], "File": info["name"]} if info else {"Format": "json / db"}
+    lines = [apply_flow("", step=step, total=2, title="Restore User Data", chips=chips) + "\n"]
+    markup = InlineKeyboardMarkup(row_width=2)
+    if step == 1:
+        lines += ["📥 <b>Backup file পাঠাও</b> — bot-এর নিজের export:",
+                  "• <code>users_backup.json</code>", "• <code>ryze_users.db</code>",
+                  "", "⚠️ Restore-এ current user data replace হবে। Confirm-এর আগে safety backup auto নেওয়া হবে।"]
+        markup.row(pbtn("❌ Cancel", callback_data="admin_page_0", style="danger"))
+    else:
+        lines += [f"📄 <b>File:</b> <code>{esc(info['name'])}</code>",
+                  f"👥 <b>Users:</b> <code>{info['users']}</code>  ·  📱 <b>SIMs:</b> <code>{info['sims']}</code>",
+                  "", "✅ Confirm করলে safety backup নিয়ে restore হবে।"]
+        markup.row(pbtn("✅ হ্যাঁ, Restore", callback_data="admin_restore_yes", style="success"),
+                   pbtn("❌ Cancel", callback_data="admin_restore_cancel", style="danger"))
+    markup.row(pbtn("⬅️ Admin Panel", callback_data="admin_page_0", style="primary"))
+    return "\n".join(lines), markup
+
+def _apply_restore(info):
+    """Transactional replace of users+sim_accounts; restart-safe, no restart needed."""
+    global _BACKUP_CACHE, _BACKUP_DIRTY
+    flush_backup_to_disk_now()
+    dest, made = _restore_safety(DATA_DIR, DB_FILE, BACKUP_FILE, snapshot_fn=create_sqlite_backup_snapshot)
+    ucols = [c.strip() for c in _USER_COLUMNS.split(",")]
+    scols = [c.strip() for c in _SIM_COLUMNS.split(",")]
+    with closing(get_db_connection()) as conn:
+        c = conn.cursor()
+        try:
+            c.execute("BEGIN IMMEDIATE")
+            c.execute("DELETE FROM sim_accounts"); c.execute("DELETE FROM users")
+            if info["kind"] == "json":
+                for uid, rec in info["data"].items():
+                    enc = _encrypt_user_record({**rec, "user_id": int(uid)})
+                    c.execute(f"INSERT OR REPLACE INTO users ({_USER_COLUMNS}) VALUES ({','.join('?'*len(ucols))})",
+                              tuple(enc.get(k) for k in ucols))
+                    for sim in enc.get("sims") or []:
+                        if isinstance(sim, dict) and sim.get("msisdn"):
+                            row = {"user_id": int(uid), **sim}
+                            c.execute(f"INSERT OR REPLACE INTO sim_accounts ({_SIM_COLUMNS}) VALUES ({','.join('?'*len(scols))})",
+                                      tuple(row.get(k) for k in scols))
+            else:
+                src = sqlite3.connect(f"file:{info['path']}?mode=ro", uri=True); src.row_factory = sqlite3.Row
+                try:
+                    for r in src.execute("SELECT * FROM users"):
+                        d = dict(r); c.execute(f"INSERT OR REPLACE INTO users ({_USER_COLUMNS}) VALUES ({','.join('?'*len(ucols))})", tuple(d.get(k) for k in ucols))
+                    tables = {x[0] for x in src.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                    if "sim_accounts" in tables:
+                        for r in src.execute("SELECT * FROM sim_accounts"):
+                            d = dict(r); c.execute(f"INSERT OR REPLACE INTO sim_accounts ({_SIM_COLUMNS}) VALUES ({','.join('?'*len(scols))})", tuple(d.get(k) for k in scols))
+                finally: src.close()
+            conn.commit()
+        except Exception:
+            conn.rollback(); raise
+    # Rebuild JSON backup cache from restored DB so both stay in sync
+    with _BACKUP_LOCK:
+        _BACKUP_CACHE = None; _BACKUP_DIRTY = False
+    if os.path.exists(BACKUP_FILE): os.remove(BACKUP_FILE)
+    with closing(get_db_connection()) as conn:
+        rows = conn.execute(f"SELECT {_USER_COLUMNS} FROM users").fetchall()
+    cache = {}
+    for row in rows:
+        u = _row_to_user_dict(row); cache[str(u["user_id"])] = _encrypt_user_record(u)
+    with _BACKUP_LOCK:
+        _BACKUP_CACHE = cache; _BACKUP_DIRTY = True
+    flush_backup_to_disk_now()
+    return dest, made
+
 def send_db_backups_to_chat(chat_id):
     """Flushes encrypted JSON backup and sends a WAL-consistent SQLite snapshot."""
     flush_backup_to_disk_now()
@@ -6212,6 +6322,35 @@ def cmd_force_join(message):
         ui_send(message.chat.id, "🗑 Channel deleted")
     text, markup = build_force_join_admin()
     ui_send(message.chat.id, text, reply_markup=markup)
+
+
+@bot.message_handler(commands=["restore"])
+def cmd_admin_restore(message):
+    if not ensure_private_message(message) or message.from_user.id != ADMIN_ID:
+        return
+    _RESTORE_AWAIT.add(message.from_user.id)
+    _t, _m = build_restore_admin(1)
+    ui_send(message.chat.id, _t, reply_markup=_m)
+
+@bot.message_handler(content_types=["document"], func=lambda m: m.from_user and m.from_user.id == ADMIN_ID and m.from_user.id in _RESTORE_AWAIT)
+def handle_restore_document(message):
+    if not ensure_private_message(message):
+        return
+    doc = message.document
+    if (doc.file_size or 0) > 20 * 1024 * 1024:
+        ui_send(message.chat.id, "❌ File 20 MB-এর বেশি — Telegram bot limit।"); return
+    try:
+        fi = bot.get_file(doc.file_id)
+        raw = bot.download_file(fi.file_path)
+        fd, path = tempfile.mkstemp(prefix="ryze_restore_", suffix=os.path.splitext(doc.file_name or "")[1] or ".bin")
+        with os.fdopen(fd, "wb") as f: f.write(raw)
+        info = _restore_inspect(path, doc.file_name or "")
+        info.update(path=path, name=doc.file_name or "backup")
+        _RESTORE_PENDING[message.from_user.id] = info
+        _t, _m = build_restore_admin(2, info)
+        ui_send(message.chat.id, _t, reply_markup=_m)
+    except Exception as e:
+        ui_send(message.chat.id, f"❌ <b>Backup file ঠিক নাই:</b> {esc(e)}")
 
 @bot.message_handler(commands=["export", "backup"])
 def cmd_admin_export(message):
