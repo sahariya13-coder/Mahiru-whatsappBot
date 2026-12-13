@@ -13,7 +13,20 @@ fs.writeFileSync(path.join(dir, 'creds.json'), JSON.stringify({ registered: true
 assert.strictEqual(g.isAuthenticated({ user: { id: 'x' } }, dir), true);
 // Safe screens stay open, WA actions gated
 for (const a of ['menu','status','logs20','backup','pair','pair_resend','subbots','substatus:1','x:backupmenu','nav:back']) assert.ok(g.isSafeAction(a), a);
-for (const a of ['wa','inbox','groups:0','wagroups:0','broadcast','fwd:reply:1','x:animu:pat','x:pick:send:0','ngleave:1','subctx:1:groups','subctx:1:wa']) assert.ok(g.isWhatsAppDependent(a), a);
+// Owner control that must work WITHOUT a WhatsApp session (Msk 2026-12-13
+// 18:40: Update dile session-gate notice asto — confirm callback update_yes
+// safe list-e chilo na). Update/Restart/Status/Logs/Backup-Restore/Pair/
+// Pairing Mode/Sub-Bots/toggles/settings sob session charai cholbe.
+for (const a of ['update','update_yes','restart','restart_yes','status','details','logs','errorlogs',
+    'backup','restore','restore_yes','restore_cancel','x:restorefile:0:yes','backuplist',
+    'pair','pair_edit','pair_resend','pair_cancel','pairmode','subbots','subadd','subpower:1:off',
+    'subremove:1','subpairmode:1','toggles','togcat:main','tg:chatbot:main','mode','mode_group',
+    'reconnect','reconnect_yes','maintenance','maintenance_yes','health','storage','sessioninfo',
+    'envcheck','localdata','cmdstats','versioncheck','cleantmp_yes','lockdown_yes','clearsession_yes',
+    'ownerlist','sudolist','tgadmins','banlist','topcmd']) assert.ok(g.isSafeAction(a), a);
+// WhatsApp-dependent stays gated
+for (const a of ['wa','inbox','groups:0','wagroups:0','broadcast','broadcast_yes','fwd:reply:1',
+    'x:animu:pat','x:pick:send:0','ngleave:1','subctx:1:groups','subctx:1:wa','anticall','gtoggles']) assert.ok(g.isWhatsAppDependent(a), a);
 assert.ok(g.isSafeAction('subctx:1:menu'));
 // Hold prompt: restriction, no code promise
 process.env.MAHIRU_PAIRING_HOLD = '1';
