@@ -72,25 +72,6 @@ function collectFiles(dir, relative = 'data') {
     return output;
 }
 
-function pruneBackupArchives(maxFiles = 3) {
-    try {
-        if (!fs.existsSync(BACKUP_DIR)) return;
-        const archives = fs.readdirSync(BACKUP_DIR, { withFileTypes: true })
-            .filter(entry => entry.isFile() && /^Mahiru-Backup-.*\\.json\\.gz$/i.test(entry.name))
-            .map(entry => {
-                const fullPath = path.join(BACKUP_DIR, entry.name);
-                return { fullPath, mtime: fs.statSync(fullPath).mtimeMs };
-            })
-            .sort((a, b) => b.mtime - a.mtime);
-
-        for (const archive of archives.slice(Math.max(0, maxFiles - 1))) {
-            try { fs.unlinkSync(archive.fullPath); } catch (_) {}
-        }
-    } catch (error) {
-        console.warn('[BACKUP] Archive rotation warning:', error.message);
-    }
-}
-
 function createBackupBuffer() {
     try { require('../lib/lightweight_store').writeToFile(); }
     catch (error) { console.warn('[BACKUP] Store flush warning:', error.message); }
@@ -113,15 +94,9 @@ function createBackupBuffer() {
 }
 
 async function sendBackup(sock, destination = null, label = 'ম্যানুয়াল') {
-    // Refresh the local data snapshot before producing the WhatsApp archive.
-    try { require('../lib/persistent_data').backup(); }
-    catch (error) { console.warn('[BACKUP] Local snapshot warning:', error.message); }
-    fs.mkdirSync(BACKUP_DIR, { recursive: true });
     const buffer = createBackupBuffer();
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const fileName = 'Mahiru-Backup-' + stamp + '.json.gz';
-    // Keep room for the new archive; retain at most two older daily/manual archives.
-    pruneBackupArchives(3);
     const backupDocument = {
         document: buffer,
         mimetype: 'application/gzip',
@@ -138,8 +113,12 @@ async function sendBackup(sock, destination = null, label = 'ম্যানু�
         if (!delivery.sent.length) throw new Error('Backup could not be delivered to either inbox.');
     }
     markLastBackup(fileName);
-    // Keep the archive in memory and deliver it directly. Retaining a second
-    // compressed copy on the container disk can exhaust limited hosting storage.
+    // Owner rule: backup Telegram-eo jabe, local copy hosting-e thakbe na.
+    try {
+        await require('../lib/backupCleanup').sendBackupToTelegram(buffer, fileName,
+            '💾 Mahiru ' + label + ' Backup\n📁 ' + fileName);
+    } catch (error) { console.warn('[BACKUP] Telegram copy warning:', error.message); }
+    try { require('../lib/backupCleanup').cleanupLocalBackups(ROOT); } catch (_) {}
     return { fileName, size: buffer.length, delivery };
 }
 
@@ -202,7 +181,10 @@ function writeRestoreFiles(payload) {
 
     fs.mkdirSync(BACKUP_DIR, { recursive: true });
     const safetyName = 'pre-restore-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json.gz';
-    fs.writeFileSync(path.join(BACKUP_DIR, safetyName), createBackupBuffer());
+    // Safety backup local-e na rekhe Telegram-e pathao.
+    require('../lib/backupCleanup').sendBackupToTelegram(createBackupBuffer(), safetyName,
+        '🛡️ Pre-restore safety backup\n📁 ' + safetyName)
+        .catch(error => console.warn('[BACKUP] Safety Telegram warning:', error.message));
 
     const stageRoot = path.join(BACKUP_DIR, 'restore-stage-' + process.pid);
     const stageData = path.join(stageRoot, 'data');
@@ -232,14 +214,8 @@ function writeRestoreFiles(payload) {
         fs.renameSync(temp, target);
     }
     fs.rmSync(stageRoot, { recursive: true, force: true });
-
-    try {
-        fs.rmSync(path.join(BACKUP_DIR, 'data'), { recursive: true, force: true });
-        fs.rmSync(path.join(BACKUP_DIR, 'baileys_store.json'), { force: true });
-        require('../lib/persistent_data').backup();
-    } catch (error) {
-        console.warn('[BACKUP] Runtime snapshot refresh warning:', error.message);
-    }
+    fs.rmSync(oldData, { recursive: true, force: true });
+    try { require('../lib/backupCleanup').cleanupLocalBackups(ROOT); } catch (_) {}
 }
 
 
@@ -352,8 +328,7 @@ function restoreBackupBuffer(compressed) {
 
 // Build a backup archive for Telegram delivery (no WhatsApp send).
 async function createTelegramBackup() {
-    try { require('../lib/persistent_data').backup(); }
-    catch (error) { console.warn('[BACKUP] Local snapshot warning:', error.message); }
+    try { require('../lib/backupCleanup').cleanupLocalBackups(ROOT); } catch (_) {}
     const buffer = createBackupBuffer();
     const fileName = 'Mahiru-Backup-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json.gz';
     markLastBackup(fileName);
