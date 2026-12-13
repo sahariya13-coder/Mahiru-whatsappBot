@@ -2800,7 +2800,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 break;
             }
 
-            case userMessage.startsWith('.animu'): {
+            case userMessage === '.animu' || userMessage.startsWith('.animu '): {
                 const parts = userMessage.trim().split(/\s+/);
                 const args = parts.slice(1);
                 await animeCommand(sock, chatId, message, args);

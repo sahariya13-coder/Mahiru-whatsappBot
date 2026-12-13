@@ -212,7 +212,8 @@ const MENU_CATEGORIES = Object.freeze({
             { cmd: 'trivia / answer <উত্তর>', desc: 'কুইজ চ্যালেঞ্জ' },
             { cmd: 'truth / dare / 8ball', desc: 'ট্রুথ অ্যান্ড ডেয়ার ও ম্যাজিক বল' },
             { cmd: 'meme / joke / quote / fact', desc: 'মজার মিম, জোকস ও ফ্যাক্ট' },
-            { cmd: 'ship / flirt / shayari / compliment', desc: 'আড্ডা ও ফান কমান্ড' }
+            { cmd: 'ship / flirt / shayari / compliment', desc: 'আড্ডা ও ফান কমান্ড' },
+            { cmd: 'animu <ধরন>', desc: 'Anime reaction GIF: nom/poke/cry/kiss/pat/hug/wink/face-palm/quote' }
         ]
     },
     all: {
