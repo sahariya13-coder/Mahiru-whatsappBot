@@ -7,11 +7,84 @@ const isOwnerOrSudo = require('../lib/isOwner');
 
 function run(cmd) {
     return new Promise((resolve, reject) => {
-        exec(cmd, { windowsHide: true }, (err, stdout, stderr) => {
+        exec(cmd, { windowsHide: true, maxBuffer: 20 * 1024 * 1024 }, (err, stdout, stderr) => {
             if (err) return reject(new Error((stderr || stdout || err.message || '').toString()));
             resolve((stdout || '').toString());
         });
     });
+}
+
+// Expected, user-facing guard failures (local changes, non-fast-forward,
+// backup gate, missing config). These are explained to the owner in chat;
+// they must NOT go through console.error, which index.js turns into a
+// MAHIRU ERROR REPORT.
+function expectedError(message) {
+    const err = new Error(message);
+    err.expected = true;
+    return err;
+}
+
+function parsePorcelain(text) {
+    return String(text || '').split('\n').map(line => line.trimEnd()).filter(Boolean).map(line => {
+        const status = line.slice(0, 2);
+        let file = line.slice(3).trim();
+        if (file.includes(' -> ')) file = file.split(' -> ').pop().trim();
+        if (file.startsWith('"') && file.endsWith('"')) {
+            try { file = JSON.parse(file); } catch { file = file.slice(1, -1); }
+        }
+        return { status, file };
+    }).filter(entry => entry.file);
+}
+
+// Manual panel deploys (uploading changed code files) leave tracked files
+// modified vs the container's git HEAD. Instead of hard-failing, copy every
+// locally-changed tracked file into a timestamped backup under the
+// gitignored .mahiru-backup/ folder (plus a patch), so nothing is ever
+// silently deleted, then let the update proceed.
+async function backupLocalChanges(changes) {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const backupDir = path.join(process.cwd(), '.mahiru-backup', `update-local-${stamp}`);
+    fs.mkdirSync(backupDir, { recursive: true });
+    const saved = [];
+    for (const { status, file } of changes) {
+        const src = path.join(process.cwd(), file);
+        if (fs.existsSync(src) && fs.lstatSync(src).isFile()) {
+            const dest = path.join(backupDir, file);
+            fs.mkdirSync(path.dirname(dest), { recursive: true });
+            fs.copyFileSync(src, dest);
+            saved.push(file);
+        } else {
+            saved.push(`${file} (locally deleted, status ${status.trim() || status})`);
+        }
+    }
+    const patch = await run('git diff HEAD --binary').catch(() => '');
+    fs.writeFileSync(path.join(backupDir, 'local-changes.patch'), patch || '');
+    fs.writeFileSync(path.join(backupDir, 'CHANGED-FILES.txt'),
+        changes.map(c => `${c.status} ${c.file}`).join('\n') + '\n');
+    return { dir: path.relative(process.cwd(), backupDir).replace(/\\/g, '/'), files: saved };
+}
+
+function readSettingsIdentity() {
+    try {
+        const text = fs.readFileSync(path.join(process.cwd(), 'settings.js'), 'utf8');
+        const pick = key => {
+            const m = text.match(new RegExp(key + ":\\s*'([^']*)'"));
+            return m && m[1] ? m[1] : null;
+        };
+        return { ownerNumber: pick('ownerNumber'), botOwner: pick('botOwner') };
+    } catch { return { ownerNumber: null, botOwner: null }; }
+}
+
+function reapplySettingsIdentity(identity) {
+    if (!identity || (!identity.ownerNumber && !identity.botOwner)) return;
+    try {
+        const settingsPath = path.join(process.cwd(), 'settings.js');
+        let text = fs.readFileSync(settingsPath, 'utf8');
+        const before = text;
+        if (identity.ownerNumber) text = text.replace(/ownerNumber:\s*'[^']*'/, `ownerNumber: '${identity.ownerNumber}'`);
+        if (identity.botOwner) text = text.replace(/botOwner:\s*'[^']*'/, `botOwner: '${identity.botOwner}'`);
+        if (text !== before) fs.writeFileSync(settingsPath, text);
+    } catch {}
 }
 
 async function hasGitRepo() {
@@ -30,34 +103,52 @@ async function updateViaGit() {
     const branch = (await run('git branch --show-current')).trim();
 
     if (!branch) {
-        throw new Error('বর্তমান Git branch শনাক্ত হয়নি। Hosting Panel থেকে সঠিক branch deploy করুন; updater কোনো branch অনুমান করে নেবে না।');
+        throw expectedError('বর্তমান Git branch শনাক্ত হয়নি। Hosting Panel থেকে সঠিক branch deploy করুন; updater কোনো branch অনুমান করে নেবে না।');
     }
     if (!/^[A-Za-z0-9._/-]+$/.test(branch) || branch.startsWith('-') || branch.includes('..')) {
-        throw new Error('নিরাপত্তার জন্য Git branch name যাচাই করা যায়নি।');
+        throw expectedError('নিরাপত্তার জন্য Git branch name যাচাই করা যায়নি।');
     }
 
-    // Never discard local edits or untracked runtime data during an update.
-    const localChanges = (await run('git status --porcelain --untracked-files=no')).trim();
-    if (localChanges) {
-        throw new Error('Local tracked file পরিবর্তিত আছে। আগে পরিবর্তন commit/backup করুন; updater কোনো local change মুছবে না।');
+    // Local tracked changes usually come from manual panel deploys.
+    // Back them up first (never silently delete), then reset tracked files
+    // so the fast-forward can proceed. Untracked runtime state — session/,
+    // data/, .env — is never touched by this.
+    const changes = parsePorcelain(await run('git status --porcelain --untracked-files=no'));
+    let localBackup = null;
+    let identity = null;
+    if (changes.length) {
+        identity = readSettingsIdentity();
+        try {
+            localBackup = await backupLocalChanges(changes);
+        } catch (e) {
+            throw expectedError(
+                'Local tracked file পরিবর্তিত আছে, কিন্তু auto-backup করা যায়নি (' + e.message + ')। ' +
+                'Update বন্ধ রাখা হলো, কোনো file মোছা হয়নি। পরিবর্তিত file:\n' +
+                changes.map(c => '• ' + c.file).join('\n'));
+        }
+        await run('git reset --hard HEAD');
     }
 
     await run(`git fetch origin +refs/heads/${branch}:refs/remotes/origin/${branch}`);
     const newRev = (await run(`git rev-parse refs/remotes/origin/${branch}`)).trim();
     const alreadyUpToDate = oldRev === newRev;
     if (alreadyUpToDate) {
-        return { oldRev, newRev, alreadyUpToDate: true, commits: '', files: '', branch };
+        reapplySettingsIdentity(identity);
+        return { oldRev, newRev, alreadyUpToDate: true, commits: '', files: '', branch, localBackup };
     }
 
     const mergeBase = (await run(`git merge-base ${oldRev} ${newRev}`)).trim();
     if (mergeBase !== oldRev) {
-        throw new Error('Local branch ও remote branch সরাসরি fast-forward করা যাচ্ছে না। নিরাপদে আপডেট করতে Hosting Panel থেকে branch sync করুন।');
+        reapplySettingsIdentity(identity);
+        throw expectedError('Local branch ও remote branch সরাসরি fast-forward করা যাচ্ছে না। নিরাপদে আপডেট করতে Hosting Panel থেকে branch sync করুন।' +
+            (localBackup ? `\nLocal পরিবর্তনের backup রাখা আছে: ${localBackup.dir}` : ''));
     }
 
     const commits = await run(`git log --pretty=format:"%h %s (%an)" ${oldRev}..${newRev}`).catch(() => '');
     const files = await run(`git diff --name-status ${oldRev} ${newRev}`).catch(() => '');
     await run(`git merge --ff-only ${newRev}`);
-    return { oldRev, newRev, alreadyUpToDate: false, commits, files, branch };
+    reapplySettingsIdentity(identity);
+    return { oldRev, newRev, alreadyUpToDate: false, commits, files, branch, localBackup };
 }
 
 function downloadFile(url, dest, visited = new Set()) {
@@ -130,7 +221,7 @@ async function extractZip(zipPath, outDir) {
         await run(`busybox unzip -o '${zipPath}' -d '${outDir}'`);
         return;
     } catch {}
-    throw new Error("No system unzip tool found (unzip/7z/busybox). Git mode is recommended on this panel.");
+    throw expectedError("No system unzip tool found (unzip/7z/busybox). Git mode is recommended on this panel.");
 }
 
 function copyRecursive(src, dest, ignore = [], relative = '', outList = []) {
@@ -152,7 +243,7 @@ function copyRecursive(src, dest, ignore = [], relative = '', outList = []) {
 async function updateViaZip(sock, chatId, message, zipOverride) {
     const zipUrl = (zipOverride || settings.updateZipUrl || process.env.UPDATE_ZIP_URL || '').trim();
     if (!zipUrl) {
-        throw new Error('No ZIP URL configured. Set settings.updateZipUrl or UPDATE_ZIP_URL env.');
+        throw expectedError('No ZIP URL configured. Set settings.updateZipUrl or UPDATE_ZIP_URL env.');
     }
     const tmpDir = path.join(process.cwd(), 'tmp');
     if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
@@ -222,16 +313,16 @@ async function backupBeforeUpdate(fetchImpl = fetch) {
     const token = String(process.env.BACKUP_TG_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '').trim();
     const tgChatId = String(process.env.BACKUP_TG_CHAT_ID || process.env.TELEGRAM_CHAT_ID || '').trim();
     if (!token || !tgChatId) {
-        throw new Error('Update-er age backup pathano jayni: BACKUP_TG_BOT_TOKEN / BACKUP_TG_CHAT_ID set nai. Update abort kora holo.');
+        throw expectedError('Update-er age backup pathano jayni: BACKUP_TG_BOT_TOKEN / BACKUP_TG_CHAT_ID set nai. Update abort kora holo.');
     }
     let buffer, fileName;
     try {
         ({ buffer, fileName } = await require('./backup').createTelegramBackup());
     } catch (e) {
-        throw new Error('Update-er age backup toiri failed: ' + e.message + ' — Update abort kora holo.');
+        throw expectedError('Update-er age backup toiri failed: ' + e.message + ' — Update abort kora holo.');
     }
     if (!buffer || !buffer.length) {
-        throw new Error('Update-er age backup empty asche. Update abort kora holo.');
+        throw expectedError('Update-er age backup empty asche. Update abort kora holo.');
     }
     const form = new FormData();
     form.append('chat_id', tgChatId);
@@ -245,12 +336,12 @@ async function backupBeforeUpdate(fetchImpl = fetch) {
             method: 'POST', body: form, signal: AbortSignal.timeout(120000)
         });
     } catch (e) {
-        throw new Error('Pre-update backup Telegram-e pathano failed: ' + e.message + ' — Update abort kora holo.');
+        throw expectedError('Pre-update backup Telegram-e pathano failed: ' + e.message + ' — Update abort kora holo.');
     }
     let payload = null;
     try { payload = await res.json(); } catch {}
     if (!res.ok || payload?.ok !== true) {
-        throw new Error('Pre-update backup Telegram-e pathano failed: ' +
+        throw expectedError('Pre-update backup Telegram-e pathano failed: ' +
             (payload?.description || ('Telegram HTTP ' + res.status)) + ' — Update abort kora holo.');
     }
     return { fileName, size: buffer.length };
@@ -271,7 +362,14 @@ async function updateCommand(sock, chatId, message, zipOverride) {
         await sock.sendMessage(chatId, { text: `✅ Pre-update backup Telegram-e pathano hoise (${preBackup.fileName})। 🔄 বট আপডেট হচ্ছে, অপেক্ষা করুন…` }, { quoted: message });
         if (await hasGitRepo()) {
             // silent
-            const { oldRev, newRev, alreadyUpToDate, commits, files } = await updateViaGit();
+            const { oldRev, newRev, alreadyUpToDate, commits, files, localBackup } = await updateViaGit();
+            if (localBackup) {
+                await sock.sendMessage(chatId, { text:
+                    '🛡️ Local পরিবর্তিত file auto-backup করা হয়েছে, তারপর update চলছে।\n' +
+                    '📁 Backup: ' + localBackup.dir + '\n' +
+                    localBackup.files.map(f => '• ' + f).join('\n') +
+                    '\nSession/data/.env-এ হাত দেওয়া হয়নি।' }, { quoted: message }).catch(() => {});
+            }
             // Short message only: version info
             const summary = alreadyUpToDate ? `✅ Already up to date: ${newRev}` : `✅ Updated to ${newRev}`;
             console.log('[update] summary generated');
@@ -289,12 +387,18 @@ async function updateCommand(sock, chatId, message, zipOverride) {
         }
         await restartProcess(sock, chatId, message);
     } catch (err) {
-        console.error('Update failed:', err);
+        // Expected guards are explained in chat only — console.error would
+        // turn them into a scary MAHIRU ERROR REPORT.
+        if (err && err.expected) console.warn('[update]', err.message);
+        else console.error('Update failed:', err);
         await sock.sendMessage(chatId, { text: `❌ আপডেট ব্যর্থ হয়েছে:\n${String(err.message || err)}` }, { quoted: message });
     }
 }
 
 module.exports = updateCommand;
 module.exports.backupBeforeUpdate = backupBeforeUpdate;
+module.exports.updateViaGit = updateViaGit;
+module.exports.parsePorcelain = parsePorcelain;
+module.exports.expectedError = expectedError;
 
 
