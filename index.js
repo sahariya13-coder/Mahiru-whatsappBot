@@ -1135,8 +1135,22 @@ global.__mahiruEnsurePairingSocket = async (timeoutMs = 25000) => {
 };
 
 // Start the bot with error handling
-persistentDataReady.then(() => {
+persistentDataReady.then(async () => {
     bootLog('persistent data ready');
+    // Encrypted session transfer import (Altare migration): must run before
+    // handlers/sub-bots/socket read session/ or data/. If a transfer is
+    // configured but fails, or this host exported its session, WhatsApp
+    // must NOT connect here (no fresh pairing, no dual-host conflict);
+    // Telegram control still starts so the owner can fix/rollback.
+    let transferStatus = { status: 'none' };
+    try {
+        transferStatus = await require('./lib/sessionTransfer').maybeImportOnStartup();
+    } catch (transferError) {
+        console.error('[TRANSFER] Startup import error:', transferError?.message || transferError);
+        transferStatus = { status: 'failed' };
+    }
+    const transferBlocked = transferStatus.status === 'failed' || transferStatus.status === 'source-stopped';
+    if (transferStatus.status === 'imported') bootLog('transfer session imported');
     // Acquire before loading handlers or opening the WhatsApp socket.
     acquireMahiruInstanceLock();
     // Telegram control FIRST so buttons respond during WhatsApp connect
@@ -1147,6 +1161,15 @@ persistentDataReady.then(() => {
     ({ handleMessages, handleGroupParticipantUpdate, handleStatus } = require('./main'));
     // Clean only dedicated temp folders; session, database and backups are excluded.
     require('./lib/safeAutoCleanup').start();
+    if (transferBlocked) {
+        console.log('[TRANSFER] WhatsApp connect blocked on this host (' + transferStatus.status + '). Telegram control only.');
+        try { require('./lib/telegramControl').sendTelegramNotice(
+            transferStatus.status === 'source-stopped'
+                ? '⏸️ Ei host session transfer export koreche, tai ekhan theke WhatsApp connect bondho. Notun host start koro, ba rollback-e marker delete kore restart dao.'
+                : '❌ Session transfer import fail hoise — fresh pairing-e jawa hoy nai. Env/key check kore restart dao.'
+        ).catch(() => {}); } catch {}
+        return null;
+    }
     try {
         require('./lib/subBots').initSubBots({
             handleMessages, handleGroupParticipantUpdate, handleStatus,

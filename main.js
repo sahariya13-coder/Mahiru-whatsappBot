@@ -220,6 +220,7 @@ const { pmblockerCommand, readState: readPmBlockerState } = require('./commands/
 const settingsCommand = require('./commands/settings');
 const soraCommand = require('./commands/sora');
 const { handleBackupMessage } = require('./commands/backup');
+const { handleTransferMessage } = require('./commands/transfer');
 const githubCommand = require('./commands/github');
 const { handleOwnerCommand, handleOwnerDotCommand } = require('./lib/ownerAgent');
 const scheduler = require('./lib/scheduler');
@@ -918,6 +919,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
         // Owner-only backup and restore flow (also intercepts the requested backup document).
         if (await handleBackupMessage(sock, message, chatId, senderId, rawText)) return;
+        if (await handleTransferMessage(sock, message, chatId, senderId, rawText)) return;
 
         // Convert incoming WhatsApp voice notes to text before AI processing.
         const incomingAudio = unwrappedMessage?.audioMessage || unwrappedMessage?.pttMessage;
