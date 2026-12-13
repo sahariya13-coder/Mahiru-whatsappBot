@@ -6,6 +6,9 @@ const settings = require('./settings');
 const { notifyOwner, sendToBotInboxAndOwner } = require('./lib/ownerNotify');
 
 let activeSocket = null;
+let invalidateActiveAuth = null; // set per-socket; stops creds writes pre-archive
+let repairMainInProgress = false;
+let lastPairingBootNoticeAt = 0;
 const ownerErrorNoticeTimes = new Map();
 const originalConsoleError = console.error.bind(console);
 
@@ -386,10 +389,28 @@ async function createXeonBotInc() {
         })
 
         activeSocket = XeonBotInc
+        invalidateActiveAuth = () => { authSessionInvalidated = true; };
         try {
             const tg = require('./lib/telegramControl');
             tg.startTelegramControl(() => activeSocket);
             tg.setPairingInfo({ registered: !!state.creds.registered });
+            // Boot with no linked session must NEVER be silent in Telegram:
+            // tell the owner a text pairing code is coming (saved number,
+            // no typing) or ask for the number via buttons. Throttled so
+            // reconnect loops cannot spam.
+            if (!state.creds.registered && Date.now() - lastPairingBootNoticeAt > 120000) {
+                lastPairingBootNoticeAt = Date.now();
+                const mode = require('./lib/pairingMode').modeLabel(require('./lib/pairingMode').getPairingMode());
+                tg.sendTelegramNotice(
+                    `🔑 Mahiru pairing lagbe (${mode} mode) — session nai, tai text pairing code generate hocche, QR na. ` +
+                    (settings.ownerNumber
+                        ? 'Number chaoya lagbe na, saved number diye code ekhanei asbe. Phone theke WhatsApp > Linked Devices > Link with phone number diye code-ta dao.'
+                        : 'Saved number nai — niche button theke number dao, text code ekhanei asbe.'),
+                    { inline_keyboard: [[
+                        { text: '🔁 Resend / New Code', callback_data: 'pair_resend', style: 'success' },
+                        { text: '✏️ Edit Number', callback_data: 'pair_edit', style: 'primary' }]] }
+                ).catch(() => {});
+            }
         } catch (tgError) { console.error('[TG CONTROL] Startup failed:', tgError?.message || tgError); }
 
         // Wait for the WhatsApp socket to begin connecting before requesting a pairing code.
@@ -556,8 +577,14 @@ async function createXeonBotInc() {
         const { connection, lastDisconnect, qr } = s
         
         if (qr) {
-            console.log(chalk.yellow('📱 QR Code generated. Please scan with WhatsApp.'))
-            try { require('./lib/telegramControl').sendPairingToTelegram({ qr, registered: false }); } catch (_) {}
+            // Text pairing code only when a saved number exists (Msk
+            // 2026-12-13): forwarding the QR used to shadow the code.
+            if (shouldRequestPairingCode) {
+                console.log(chalk.yellow('📱 QR generated but suppressed — text pairing code flow is active.'))
+            } else {
+                console.log(chalk.yellow('📱 QR Code generated. Please scan with WhatsApp.'))
+                try { require('./lib/telegramControl').sendPairingToTelegram({ qr, registered: false }); } catch (_) {}
+            }
         }
         
         if (connection === 'connecting') {
@@ -703,28 +730,44 @@ async function createXeonBotInc() {
         // Clean the phone number - remove any non-digit characters
         phoneNumber = require('./lib/phoneNumber').normalizeWhatsAppNumber(phoneNumber) || String(phoneNumber).replace(/[^0-9]/g, '')
 
-        // Validate the phone number using awesome-phonenumber
+        // Validate the phone number using awesome-phonenumber.
+        // NEVER process.exit here: on hosting that just stops the
+        // deployment and the owner gets silence. Telegram stays alive so
+        // the owner can fix the number with Edit Number.
         const pn = require('awesome-phonenumber');
         if (!pn('+' + phoneNumber).isValid()) {
             console.log(chalk.red('Invalid phone number. Please enter your full international number (e.g., 15551234567 for US, 447911123456 for UK, etc.) without + or spaces.'));
-            process.exit(1);
+            try { await require('./lib/telegramControl').sendPairingToTelegram({ error: 'Saved number-ta valid na. ✏️ Edit Number diye thik number dao, text code ekhanei asbe.' }); } catch (_) {}
+            return null;
         }
 
-        try {
-            await pairingReady;
-            // Do not request a code from a socket that has already logged out or closed.
-            if (authSessionInvalidated || activeSocket !== XeonBotInc) return null;
-            // Allow the WhatsApp WebSocket handshake to settle before requesting the code.
-            await delay(3000);
-            if (authSessionInvalidated || activeSocket !== XeonBotInc) return null;
-            let code = await XeonBotInc.requestPairingCode(phoneNumber);
-            code = code?.match(/.{1,4}/g)?.join("-") || code;
-            console.log(chalk.black(chalk.bgGreen(`Your Pairing Code : `)), chalk.black(chalk.white(code)));
-            try { await require('./lib/telegramControl').sendPairingToTelegram({ code, registered: false }); } catch (_) {}
-            console.log(chalk.yellow(`\nPlease enter this code in your WhatsApp app:\n1. Open WhatsApp\n2. Go to Settings > Linked Devices\n3. Tap "Link a Device"\n4. Enter the code shown above`));
-        } catch (error) {
-            console.error('Error requesting pairing code:', error);
+        // Retry: requestPairingCode can fail while the socket settles.
+        // Final failure MUST reach Telegram with a Resend button — the old
+        // console-only catch left the owner waiting in silence.
+        let lastPairingError = null;
+        for (let attempt = 1; attempt <= 3; attempt++) {
+            try {
+                if (attempt === 1) await pairingReady;
+                // Do not request a code from a socket that has already logged out or closed.
+                if (authSessionInvalidated || activeSocket !== XeonBotInc) return null;
+                // Allow the WhatsApp WebSocket handshake to settle before requesting the code.
+                await delay(attempt === 1 ? 3000 : 5000 * attempt);
+                if (authSessionInvalidated || activeSocket !== XeonBotInc) return null;
+                let code = await XeonBotInc.requestPairingCode(phoneNumber);
+                code = code?.match(/.{1,4}/g)?.join("-") || code;
+                console.log(chalk.black(chalk.bgGreen(`Your Pairing Code : `)), chalk.black(chalk.white(code)));
+                try { await require('./lib/telegramControl').sendPairingToTelegram({ code, registered: false }); } catch (_) {}
+                console.log(chalk.yellow(`\nPlease enter this code in your WhatsApp app:\n1. Open WhatsApp\n2. Go to Settings > Linked Devices\n3. Tap "Link a Device"\n4. Enter the code shown above`));
+                lastPairingError = null;
+                break;
+            } catch (error) {
+                lastPairingError = error;
+                console.error(`Error requesting pairing code (attempt ${attempt}/3):`, error);
+            }
+        }
+        if (lastPairingError) {
             console.log(chalk.red('Failed to get pairing code. Check the connection log above; do not delete the session unless WhatsApp reports that it is logged out.'));
+            try { await require('./lib/telegramControl').sendPairingToTelegram({ error: lastPairingError.message || 'WhatsApp pairing code dilo na.' }); } catch (_) {}
         }
     }
 
@@ -879,6 +922,38 @@ function startXeonBotInc() {
     })
     return startPromise
 }
+
+// In-process main-bot re-pair for Telegram Pairing Mode (Msk 2026-12-13).
+// The old flow archived the session then process.exit(0) hoping hosting
+// would restart it — bot-hosting/Wispbyte do NOT auto-restart a clean exit,
+// so the deployment stopped and no pairing code ever came. Now: teardown
+// the socket, archive the session, save the mode, fresh socket in the same
+// process; boot pairing sends the TEXT code to Telegram automatically.
+global.__mahiruRepairMainBot = async (targetMode) => {
+    if (repairMainInProgress) throw new Error('Re-pair already cholche, ektu wait koro.');
+    repairMainInProgress = true;
+    try {
+        const pm = require('./lib/pairingMode');
+        const target = pm.normalizeMode(targetMode) || pm.getPairingMode();
+        if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+        // Stop creds writes first so the archived session cannot be
+        // recreated/half-written by the dying socket.
+        try { invalidateActiveAuth?.(); } catch {}
+        const old = activeSocket;
+        activeSocket = null; // old socket's close handler now ignores itself
+        try { old?.end?.(new Error('pairing-mode-repair')); } catch {}
+        try { old?.ws?.close?.(); } catch {}
+        await delay(1500);
+        pm.setPairingMode(target);
+        const archived = pm.archiveSessionDir(path.resolve('./session'), path.resolve('.'), 'session');
+        try { require('./lib/telegramControl').setPairingInfo({ code: null, qr: null, registered: false, qrNoticeAt: 0 }); } catch {}
+        lastPairingBootNoticeAt = 0; // boot notice must fire for the fresh socket
+        await startXeonBotInc();
+        return { archived: archived ? path.basename(archived) : null, mode: target };
+    } finally {
+        repairMainInProgress = false;
+    }
+};
 
 // Start the bot with error handling
 persistentDataReady.then(() => {

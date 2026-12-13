@@ -135,6 +135,53 @@ const lastKb = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup ||
     assert.strictEqual(tc.isSubAdminActionAllowed('subpairmode:2:android', [1]), false);
     assert.strictEqual(tc.isSubAdminActionAllowed('pairmode:confirm:android', [1]), false, 'main pairmode denied for sub admin');
 
+    // 6. In-process repair hook (2026-12-13 dead-end fix): confirm must use
+    //    the hook, never process.exit (hosting does not auto-restart it).
+    let hookCalls = []; let hookFails = false;
+    const depsHook = { ...deps, repairMainBot: async (target) => {
+        hookCalls.push(target);
+        if (hookFails) throw new Error('hook boom');
+        return { archived: 'session-archive-test', mode: target };
+    } };
+    const exitsBefore = exits;
+    r = await tc.handleTelegramUpdate(cb('pairmode:confirm:web'), depsHook);
+    assert.strictEqual(r.action, 'pairmode-repairing');
+    assert.deepStrictEqual(hookCalls, ['web'], 'repair hook called with target mode');
+    assert.strictEqual(exits, exitsBefore, 'no process.exit when hook exists');
+    assert.ok(sent.some(s => String(s.body.text || '').includes('text pairing code')), 'owner told text code is coming');
+    assert.ok(lastKb().includes('pair_resend'), 'final message has Resend button, never silent');
+    hookFails = true;
+    r = await tc.handleTelegramUpdate(cb('pairmode:confirm:web'), depsHook);
+    assert.strictEqual(r.action, 'pairmode-failed');
+    assert.ok(lastText().includes('Re-pair start hoy nai'), 'hook failure reported in Bangla');
+    assert.ok(lastKb().includes('pairmode:confirm:web'), 'retry button present on failure');
+
+    // 7. Text code beats stale QR; QR-only never sent when saved number set.
+    process.env.TELEGRAM_BOT_TOKEN = 'test-token';
+    process.env.BACKUP_TG_CHAT_ID = '111';
+    const tgSent = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (url, opts) => {
+        tgSent.push({ method: String(url).split('/').pop(), body: JSON.parse(opts.body || '{}') });
+        return { ok: true, json: async () => ({ ok: true, result: { message_id: 1 } }) };
+    };
+    try {
+        tc.setPairingInfo({ qr: 'stale-qr', code: null, qrNoticeAt: 0 });
+        await tc.sendPairingToTelegram({ code: 'ABCD-EFGH', registered: false });
+        assert.ok(tgSent.some(s => s.method === 'sendMessage' && String(s.body.text || '').includes('ABCD-EFGH')),
+            'text pairing code sent despite stale QR');
+        assert.ok(!tgSent.some(s => s.method === 'sendPhoto'), 'no QR photo when code exists');
+        tgSent.length = 0;
+        tc.setPairingInfo({ qr: 'fresh-qr', code: null, qrNoticeAt: 0 });
+        await tc.sendPairingToTelegram({ qr: 'fresh-qr', registered: false });
+        assert.ok(!tgSent.some(s => s.method === 'sendPhoto'), 'QR-only suppressed, saved number exists');
+        assert.ok(tgSent.some(s => String(s.body.text || '').includes('text pairing code')), 'progress notice instead of QR');
+        tgSent.length = 0;
+        await tc.sendPairingToTelegram({ error: 'boom' });
+        assert.ok(tgSent.some(s => String(s.body.text || '').includes('Pairing code generate hoy nai')), 'error notice sent');
+        assert.ok(JSON.stringify(tgSent[0].body.reply_markup || {}).includes('pair_resend'), 'error has Resend button');
+    } finally { globalThis.fetch = realFetch; }
+
     fs.rmSync(tmp, { recursive: true, force: true });
     console.log('check-pairmode: OK');
 })().catch((e) => { console.error(e); process.exit(1); });
