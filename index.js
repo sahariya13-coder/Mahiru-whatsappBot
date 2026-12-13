@@ -359,8 +359,14 @@ async function createXeonBotInc() {
             version,
             logger: pino({ level: 'silent' }),
             printQRInTerminal: !pairingCode,
-            // Use the supported WEB_BROWSER descriptor; the old Ubuntu tuple can be rejected by WhatsApp.
-            browser: Browsers.macOS("Chrome"),
+            // Pairing device type (lib/pairingMode.js): default 'web'
+            // (macOS Chrome, unchanged). Owner can switch to 'android'
+            // from Telegram > Pairing Mode; Android companion pairing
+            // receives view-once media that WhatsApp withholds from web
+            // linked devices. Mode applies at pairing time only — an
+            // already-linked session is unaffected until re-pair.
+            browser: require('./lib/pairingMode').browserForMode(
+                Browsers, require('./lib/pairingMode').getPairingMode()),
             auth: {
                 creds: state.creds,
                 keys: makeCacheableSignalKeyStore(state.keys, pino({ level: "fatal" }).child({ level: "fatal" })),

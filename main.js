@@ -179,6 +179,7 @@ const { handleDemotionEvent } = require('./commands/demote');
 const viewOnceCommand = require('./commands/viewonce');
 const vv2Command = require('./commands/vv2');
 const clearSessionCommand = require('./commands/clearsession');
+const pairmodeCommand = require('./commands/pairmode');
 const { autoStatusCommand, handleStatusUpdate } = require('./commands/autostatus');
 const { simpCommand } = require('./commands/simp');
 const { stupidCommand } = require('./commands/stupid');
@@ -1199,7 +1200,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
         const adminCommands = ['.mute', '.unmute', '.ban', '.unban', '.promote', '.demote', '.kick', '.tagall', '.tagnotadmin', '.hidetag', '.antilink', '.antitag', '.setgdesc', '.setgname', '.setgpp'];
         const isAdminCommand = adminCommands.some(cmd => userMessage.startsWith(cmd));
 
-        const ownerCommands = ['.voicestudio', '.watch', '.cmd', '.cmdstats', '.topcmd', '.botstats', '.takeover', '.tk', '.fx', '.fix', '.recover', '.maint', '.reload', '.clean', '.deepclean', '.block', '.unblock', '.addowner', '.grant', '.giveaccess', '.delowner', '.rmowner', '.revokeaccess', '.takeaccess', '.ownerlist', '.owners', '.lockdown', '.unlockdown', '.owneralert', '.setpin', '.pin', '.lockpin', '.brand', '.dcmd', '.trigger', '.firewall', '.fw', '.styleinfo', '.stylereset', '.orule', '.guard', '.resetapi', '.research', '.ownerpref', '.ownerrule', '.syshealth', '.callblock', '.sch', '.schedule', '.remind', '.tasks', '.mode', '.autostatus', '.antidelete', '.cleartmp', '.setpp', '.clearsession', '.areact', '.autoreact', '.autotyping', '.autoread', '.pmblocker', '.gact', '.gdeact', '.gdelete', '.subbot'];
+        const ownerCommands = ['.voicestudio', '.watch', '.cmd', '.cmdstats', '.topcmd', '.botstats', '.takeover', '.tk', '.fx', '.fix', '.recover', '.maint', '.reload', '.clean', '.deepclean', '.block', '.unblock', '.addowner', '.grant', '.giveaccess', '.delowner', '.rmowner', '.revokeaccess', '.takeaccess', '.ownerlist', '.owners', '.lockdown', '.unlockdown', '.owneralert', '.setpin', '.pin', '.lockpin', '.brand', '.dcmd', '.trigger', '.firewall', '.fw', '.styleinfo', '.stylereset', '.orule', '.guard', '.resetapi', '.research', '.ownerpref', '.ownerrule', '.syshealth', '.callblock', '.sch', '.schedule', '.remind', '.tasks', '.mode', '.autostatus', '.antidelete', '.cleartmp', '.setpp', '.clearsession', '.pairmode', '.areact', '.autoreact', '.autotyping', '.autoread', '.pmblocker', '.gact', '.gdeact', '.gdelete', '.subbot'];
         const isOwnerCommand = ownerCommands.some(cmd => userMessage.startsWith(cmd));
 
         let isSenderAdmin = false;
@@ -2518,6 +2519,12 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage === '.clearsession' || userMessage === '.clearsesi':
                 await clearSessionCommand(sock, chatId, message);
                 break;
+
+            case userMessage === '.pairmode' || userMessage.startsWith('.pairmode '): {
+                const pairmodeArgs = userMessage.split(' ').slice(1).join(' ');
+                await pairmodeCommand(sock, chatId, message, pairmodeArgs);
+                break;
+            }
 
             case userMessage.startsWith('.autostatus'): {                const autoStatusArgs = userMessage.split(' ').slice(1);
                 await autoStatusCommand(sock, chatId, message, autoStatusArgs);
