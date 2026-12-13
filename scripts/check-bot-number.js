@@ -1,0 +1,30 @@
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const { connectedBotNumber, botNumberLine } = require('../lib/waAuth');
+const mk = (num, over = {}) => ({ user: { id: num + ':3@s.whatsapp.net' },
+  authState: { creds: { registered: true, me: { id: num + ':3@s.whatsapp.net' } } },
+  ws: { readyState: 1 }, ...over });
+// connected main/sub each show own number, labeled
+assert.strictEqual(botNumberLine('Main Bot', mk('8801700000001')), '📱 Main Bot: Connected ✅ — +8801700000001');
+assert.strictEqual(botNumberLine('Sub-Bot 1', mk('8801800000002')), '📱 Sub-Bot 1: Connected ✅ — +8801800000002');
+// disconnected / stale / unregistered / LID: no number
+assert.strictEqual(connectedBotNumber(mk('8801700000001', { ws: { readyState: 3 } })), null);
+assert.strictEqual(connectedBotNumber({ user: { id: '8801700000001@s.whatsapp.net' }, authState: { creds: { registered: false, me: { id: '8801700000001@s.whatsapp.net' } } }, ws: { readyState: 1 } }), null);
+assert.strictEqual(botNumberLine('Main Bot', null), '📱 Main Bot: Not connected ❌');
+assert.strictEqual(connectedBotNumber(mk('123456789012345').user ? { user: { id: '123456789012345@lid' }, authState: { creds: { registered: true, me: { id: '123456789012345@lid' } } }, ws: { readyState: 1 } } : null), null);
+const tc = fs.readFileSync('lib/telegramControl.js', 'utf8');
+// status/details lists main + every sub; notices + screens wired
+assert.ok(tc.includes('allBotNumberLines(sock,'), 'status lines');
+assert.ok(tc.includes('Main Bot Number:'), 'main connect notice');
+assert.ok(tc.includes('Sub-Bot ${slot} Number:'), 'sub connect notice');
+assert.ok((tc.match(/subBotNumberLine\(b\)/g) || []).length >= 4, 'sub list/detail/menu lines');
+assert.ok(tc.includes("botNumberLine('Main Bot', sock)"), 'pair/status main line');
+// disconnect notices carry no bot number; log sanitizer unchanged
+assert.ok(!/disconnected[^\n]*Number:/.test(tc), 'no number on disconnect');
+assert.ok(tc.includes("replace(/\\b\\d{10,}\\b/g, '[number]')"), 'log redaction stays');
+const idx = fs.readFileSync('index.js', 'utf8');
+assert.ok(idx.includes("type: 'open', number: require('./lib/waAuth').connectedBotNumber"), 'index passes authenticated number');
+const sb = fs.readFileSync('lib/subBots.js', 'utf8');
+assert.ok(sb.includes('connectedNumber:'), 'sub list connectedNumber');
+console.log('check-bot-number OK');
