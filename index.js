@@ -14,6 +14,7 @@ let invalidateActiveAuth = null; // set per-socket; stops creds writes pre-archi
 let repairMainInProgress = false;
 let lastPairingBootNoticeAt = 0;
 const ownerErrorNoticeTimes = new Map();
+const { isTransientError, errorFingerprint } = require('./lib/transientError');
 const originalConsoleError = console.error.bind(console);
 
 function getErrorInfo(args) {
@@ -58,9 +59,8 @@ async function notifyOwnerError(args, source = 'Console Error') {
     const info = getErrorInfo(Array.isArray(args) ? args : [args]);
     // Transient WhatsApp disconnects self-reconnect; don't alarm the Owner.
     // (Logged-out / 401 still gets reported.)
-    const transient = /connection closed|connection terminated|stream errored|timed out|restart required|\b428\b|\b408\b|\b515\b/i;
-    if (transient.test(info.message) && !/logged.?out|\b401\b/i.test(info.message)) return false;
-    const fingerprint = (info.name + '|' + info.message + '|' + info.location).slice(0, 500);
+    if (isTransientError(info.message) || isTransientError(info.detail)) return false;
+    const fingerprint = errorFingerprint(info.name, info.message);
     const now = Date.now();
     // একই error সর্বোচ্চ প্রতি ৪ ঘণ্টায় একবার Owner-কে পাঠানো হবে।
     if (now - (ownerErrorNoticeTimes.get(fingerprint) || 0) < 4 * 60 * 60 * 1000) return false;
