@@ -17,7 +17,7 @@ assert.ok(long.startsWith('↩️ Reply\n↩️ Reply — A'));
 const rich = tc.richFromText(long);
 assert.ok(rich.includes('<details'), 'long quote partial-first details');
 
-const sent = [], waSent = [];
+const sent = [], waSent = [], recorded = [];
 const fetchImpl = async (url, opts) => {
     const body = JSON.parse(opts.body || '{}');
     sent.push({ method: String(url).split('/').pop(), body });
@@ -29,7 +29,7 @@ const sock = { user: { id: '8801000000000@s.whatsapp.net', name: 'Mahiru' }, aut
 const item = { msgId: 'm1', text: 'original question?', senderName: 'Murad', time: 1, chatId: '123@g.us', isGroup: true };
 const chat = { chatId: '123@g.us', isGroup: true, groupName: 'Bot test', name: '', phone: '', lid: '', lastTime: 1, messages: [item] };
 const inbox = { listChats: () => [chat], getChat: id => id === chat.chatId ? chat : null,
-    get: () => item, list: () => [item], record: () => {}, markRead: () => {}, getIgnoreOwn: () => false };
+    get: () => item, list: () => [item], record: (e) => recorded.push(e), markRead: () => {}, getIgnoreOwn: () => false };
 const deps = { config: { token: 't', chatId: '111', adminIds: ['111'] }, fetchImpl, getSock: () => sock, telegramInbox: inbox };
 const cb = data => ({ callback_query: { id: 'c', from: { id: 111 }, data, message: { message_id: 5, chat: { id: 111, type: 'private' } } } });
 const msg = text => ({ message: { message_id: 6, from: { id: 111 }, chat: { id: 111, type: 'private' }, text } });
@@ -54,5 +54,11 @@ const lastBody = () => JSON.stringify(sent[sent.length - 1]?.body || {});
     for (const frag of ["withReplyQuote('↩️ Reply', rec", "withReplyQuote('✅ WhatsApp confirm দিছে — reply পাঠানো হইছে।', rec)",
         'item || pend.quote', 'quote: replyQuoteOf(item)', 'quote: replyQuoteOf(rec)'])
         assert.ok(src.includes(frag), 'missing ' + frag);
+    // Quote persisted permanently in confirmation record, no auto-delete.
+    assert.ok(recorded.some(e => e.quote && e.quote.text === 'original question?' && e.quote.senderName === 'Murad'),
+        'confirmation record persists quote');
+    assert.ok(!/deleteMessage/.test(src), 'no auto-delete of quote/confirm');
+    const inboxSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'telegramInbox.js'), 'utf8');
+    assert.ok(inboxSrc.includes('quote: entry.quote'), 'inbox norm persists quote');
     console.log('check-reply-quote: all assertions passed');
 })().catch(e => { console.error(e); process.exit(1); });
