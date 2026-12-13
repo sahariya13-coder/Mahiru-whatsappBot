@@ -279,22 +279,35 @@ process.once('SIGINT', () => { releaseMahiruInstanceLock(); process.exit(0); });
 process.once('SIGTERM', () => { releaseMahiruInstanceLock(); process.exit(0); });
 let conflictRetryDelay = 30000
 let hasConnectedOnce = false
+let reconnectAttempts = 0
+let pendingSessionRestoreNotice = null
 function scheduleReconnect(reason = 'connection closed', delayMs = 5000) {
     if (reconnectTimer) {
         console.log(chalk.yellow('[CONNECTION] Reconnect already scheduled; ignoring duplicate request.'))
         return
     }
-
-    console.log(chalk.yellow('[CONNECTION] ' + reason + '; reconnecting in ' + Math.ceil(delayMs / 1000) + ' seconds.'))
+    // Bounded backoff: delay grows per consecutive failed attempt and is
+    // capped at 60s; the counter resets on connection open. The timer is
+    // deliberately REF'd — the old unref() let a post-pairing 515
+    // reconnect silently never fire when nothing else held the loop.
+    reconnectAttempts += 1
+    const attempt = reconnectAttempts
+    const effectiveDelay = Math.min(Math.max(delayMs, 1000) * (attempt > 3 ? 2 : 1), 60000)
+    console.log(chalk.yellow(`[CONNECTION] ${reason}; reconnect attempt ${attempt} in ${Math.ceil(effectiveDelay / 1000)} seconds.`))
+    if (attempt === 10) {
+        try {
+            require('./lib/telegramControl').sendTelegramNotice(
+                '🔴 Mahiru WhatsApp reconnect bar bar fail hocche (10 bar try hoise). Bot ekhono try kore jacche — hosting/console check koro. Session archive kora hoy nai.'
+            ).catch(() => {})
+        } catch (_) {}
+    }
     reconnectTimer = setTimeout(() => {
         reconnectTimer = null
         startXeonBotInc().catch(error => {
             console.error('[CONNECTION] Reconnect attempt failed:', error?.message || error)
             scheduleReconnect('reconnect attempt failed')
         })
-    }, delayMs)
-
-    if (typeof reconnectTimer.unref === 'function') reconnectTimer.unref()
+    }, effectiveDelay)
 }
 
 function backupLoggedOutSession() {
@@ -382,6 +395,22 @@ async function createXeonBotInc() {
         } catch {}
         bootLog('WhatsApp version ready (' + versionSource + ')');
         console.log('[WHATSAPP VERSION] Using ' + versionSource + ': ' + version.join('.') + ' (isLatest=' + isLatest + ')');
+        // Session guard: if session/ is empty/unregistered but an
+        // archived REGISTERED session exists (e.g. the Android session
+        // paired 2026-12-13 that got archived on restart), restore it
+        // so it resumes without a new pairing code. A live registered
+        // session — including registered-but-prekeys-not-uploaded right
+        // after pairing — is never touched.
+        try {
+            const guard = require('./lib/sessionGuard');
+            const restore = guard.maybeRestoreArchivedSession({
+                mode: require('./lib/pairingMode').getPairingMode()
+            });
+            if (restore.restored) pendingSessionRestoreNotice = restore.archive;
+            else console.log('[SESSION GUARD] No archive restore: ' + restore.reason);
+        } catch (guardError) {
+            console.error('[SESSION GUARD] Restore check failed:', guardError?.message || guardError);
+        }
         const { state, saveCreds } = await useMultiFileAuthState(`./session`)
         // Never request a second pairing code from an already-linked device session.
         const shouldRequestPairingCode = !state.creds.registered && (pairingCode || !!settings.ownerNumber)
@@ -425,6 +454,13 @@ async function createXeonBotInc() {
             const tg = require('./lib/telegramControl');
             tg.startTelegramControl(() => activeSocket);
             tg.setPairingInfo({ registered: !!state.creds.registered });
+            if (pendingSessionRestoreNotice) {
+                const archiveName = pendingSessionRestoreNotice;
+                pendingSessionRestoreNotice = null;
+                tg.sendTelegramNotice(
+                    `♻️ Archived registered WhatsApp session restore hoise (${archiveName}) — notun pairing code lagbe na, ager paired session diyei connect hocche.`
+                ).catch(() => {});
+            }
             // Boot with no linked session must NEVER be silent in Telegram:
             // tell the owner a text pairing code is coming (saved number,
             // no typing) or ask for the number via buttons. Throttled so
@@ -621,6 +657,8 @@ async function createXeonBotInc() {
         
         if (connection == "open") {
             conflictRetryDelay = 30000
+            reconnectAttempts = 0
+            try { require('./lib/sessionGuard').clear401(); } catch (_) {}
             startDailyBackup(XeonBotInc);
             try { require('./lib/telegramControl').startTelegramControl(() => activeSocket); }
             catch (tgError) { console.error('[TG CONTROL] Startup failed:', tgError?.message || tgError); }
@@ -694,18 +732,30 @@ async function createXeonBotInc() {
             const disconnectError = lastDisconnect?.error
             const statusCode = disconnectError?.output?.statusCode ?? disconnectError?.data?.statusCode
             const isConflict = Number(statusCode) === 440
-            const isLoggedOut = statusCode === DisconnectReason.loggedOut
-            const shouldReconnect = !isLoggedOut
+            const isLoggedOut = Number(statusCode) === Number(DisconnectReason.loggedOut)
+
+            // Session guard decides reconnect vs archive. A registered
+            // session (incl. registered-but-prekeys-not-uploaded right
+            // after pairing) is never archived on the first 401 — it
+            // gets bounded retries first; 515 reconnects in 1s.
+            const guard = require('./lib/sessionGuard')
+            const sessionDir = path.resolve('./session')
+            const sessionClass = guard.classifySession(sessionDir)
+            let consecutive401 = 0
+            if (isLoggedOut) consecutive401 = guard.record401(guard.readCreds(sessionDir)) - 1
+            const plan = guard.planCloseAction({ statusCode, sessionClass, consecutive401 })
+            const shouldReconnect = plan.action === 'reconnect'
 
             console.log(chalk.red(
-                `Connection closed | statusCode=${statusCode ?? 'unknown'} | message=${disconnectError?.message || 'unknown'} | details=${JSON.stringify(disconnectError?.data || disconnectError?.output?.payload || {})} | reconnecting=${shouldReconnect}`
+                `Connection closed | statusCode=${statusCode ?? 'unknown'} | message=${disconnectError?.message || 'unknown'} | session=${sessionClass} | plan=${plan.action} (${plan.reason})`
             ))
 
-            // Only archive credentials when WhatsApp explicitly reports logout.
-            // A device_removed session is no longer valid, but keeping an archive
-            // helps diagnose the issue without leaving invalid credentials active.
-            if (isLoggedOut) {
-                // Stop any pending credential writes before moving the invalid auth folder.
+            // CRITICAL ORDER (2026-12-13 bug): schedule the reconnect /
+            // archive FIRST, notify after. The old code awaited
+            // notifyOwner() — a send on the just-closed socket — before
+            // scheduleReconnect(), so a hanging send meant the 515
+            // post-pairing reconnect never happened.
+            if (plan.action === 'archive') {
                 authSessionInvalidated = true;
                 try {
                     const archivedSession = backupLoggedOutSession()
@@ -715,29 +765,33 @@ async function createXeonBotInc() {
                 } catch (error) {
                     console.error('[SESSION] Could not archive logged-out session:', error?.message || error)
                     console.error('[SESSION] The existing session folder was left untouched for manual recovery.')
-                    return
                 }
                 console.log(chalk.red('[SESSION] WhatsApp logged this device out. The old session was archived; pair again on the next start.'))
+                // Fresh pairing flow on a new socket (code to Telegram).
+                scheduleReconnect('logged out — fresh pairing', 3000)
+            } else if (isConflict) {
+                const waitMs = conflictRetryDelay
+                conflictRetryDelay = Math.min(conflictRetryDelay * 2, 5 * 60 * 1000)
+                scheduleReconnect('WhatsApp 440 conflict (another connection may be active)', waitMs)
+            } else {
+                scheduleReconnect(plan.reason, plan.delayMs ?? 5000)
             }
 
-            try { require('./lib/telegramControl').notifyConnectionEvent({ type: 'close', statusCode, isLoggedOut }); } catch (_) {}
-            if (!isConflict) await notifyOwner(XeonBotInc,
-                '⚠️ *MAHIRU BOT DISCONNECTED*\n\n' +
-                '📌 কারণ: ' + (disconnectError?.message || 'Unknown') + '\n' +
-                '🔢 Status Code: ' + (statusCode ?? 'unknown') + '\n' +
-                '🔐 Session: ' + (isLoggedOut ? 'EXPIRED / Logged out — আবার Pair করতে হবে' : 'Session may still be valid') + '\n' +
-                '🔄 Reconnect: ' + (shouldReconnect ? 'স্বয়ংক্রিয়ভাবে চেষ্টা করা হবে' : 'স্বয়ংক্রিয় Reconnect হবে না') + '\n' +
-                '⏰ সময়: ' + new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })
-            ).catch(error => console.error('[OWNER NOTICE] Disconnect notice failed:', error?.message || error));
-
-            if (shouldReconnect) {
-                if (isConflict) {
-                    const waitMs = conflictRetryDelay
-                    conflictRetryDelay = Math.min(conflictRetryDelay * 2, 5 * 60 * 1000)
-                    scheduleReconnect('WhatsApp 440 conflict (another connection may be active)', waitMs)
-                } else {
-                    scheduleReconnect('WhatsApp connection closed', 5000)
-                }
+            try { require('./lib/telegramControl').notifyConnectionEvent({ type: 'close', statusCode, isLoggedOut: plan.action === 'archive' }); } catch (_) {}
+            if (!isConflict && Number(statusCode) !== 515) {
+                // Fire-and-forget with a hard timeout: a dead-socket send
+                // must never block connection handling again.
+                Promise.race([
+                    notifyOwner(XeonBotInc,
+                        '⚠️ *MAHIRU BOT DISCONNECTED*\n\n' +
+                        '📌 কারণ: ' + (disconnectError?.message || 'Unknown') + '\n' +
+                        '🔢 Status Code: ' + (statusCode ?? 'unknown') + '\n' +
+                        '🔐 Session: ' + (plan.action === 'archive' ? 'EXPIRED / Logged out — আবার Pair করতে হবে' : 'Session may still be valid') + '\n' +
+                        '🔄 Reconnect: ' + (shouldReconnect ? 'স্বয়ংক্রিয়ভাবে চেষ্টা করা হবে' : 'স্বয়ংক্রিয় Reconnect হবে না') + '\n' +
+                        '⏰ সময়: ' + new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })
+                    ),
+                    new Promise(resolve => setTimeout(resolve, 10000))
+                ]).catch(error => console.error('[OWNER NOTICE] Disconnect notice failed:', error?.message || error));
             }
         }
     })
