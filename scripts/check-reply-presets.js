@@ -95,21 +95,39 @@ const lastKeyboardText = () => JSON.stringify(sent[sent.length - 1]?.body?.reply
         r = await tc.handleTelegramUpdate(cb('inboxchatreply:0'), deps);
         assert.strictEqual(r.action, 'inbox-chat-reply-prompt');
         const before = waSent.length;
-        const docMsg = (id, name, caption) => ({ message: { message_id: id, from: { id: 111 }, chat: { id: 111, type: 'private' },
-            media_group_id: 'album1', ...(caption ? { caption } : {}),
+        const docMsg = (id, name, caption, groupId) => ({ message: { message_id: id, from: { id: 111 }, chat: { id: 111, type: 'private' },
+            ...(groupId ? { media_group_id: groupId } : {}), ...(caption ? { caption } : {}),
             document: { file_id: 'f' + id, file_name: name, mime_type: 'application/pdf', file_size: 100 } } });
-        // 5 files together (Msk: 4-5 file dile sobgula jabe), caption on
-        // the 3rd item only -> ALL 5 arrive, caption on first, 5/5 confirm.
-        for (let i = 0; i < 5; i++) {
-            r = await tc.handleTelegramUpdate(docMsg(10 + i, 'f' + (i + 1) + '.pdf', i === 2 ? 'Album caption' : ''), deps);
+        // 12 files together (Msk: 10-12 file dileo sobgula jabe): Telegram
+        // album max 10, so they arrive as TWO media groups (10 + 2),
+        // caption on item 11 -> merged batch, ALL 12 arrive, caption on
+        // first file, confirmation 12/12.
+        for (let i = 0; i < 12; i++) {
+            r = await tc.handleTelegramUpdate(docMsg(10 + i, 'f' + (i + 1) + '.pdf', i === 10 ? 'Album caption' : '', i < 10 ? 'albumA' : 'albumB'), deps);
+            assert.strictEqual(r.action, 'media-group-collecting');
+        }
+        await new Promise(res => setTimeout(res, 800));
+        const albumSent = waSent.slice(before);
+        assert.strictEqual(albumSent.length, 12, 'all 12 files sent');
+        assert.deepStrictEqual(albumSent.map(x => x.content.fileName),
+            Array.from({ length: 12 }, (_, i) => 'f' + (i + 1) + '.pdf'));
+        assert.strictEqual(albumSent[0].content.caption, 'Album caption', 'caption on first file');
+        assert.ok(JSON.stringify(sent[sent.length - 1].body).includes('12/12'), 'confirmation shows 12/12');
+
+        // Rapid sequential single files (no media_group_id) also merge.
+        await tc.handleTelegramUpdate(cb('inbox'), deps);
+        r = await tc.handleTelegramUpdate(cb('inboxchatreply:0'), deps);
+        assert.strictEqual(r.action, 'inbox-chat-reply-prompt');
+        const before2 = waSent.length;
+        for (let i = 0; i < 3; i++) {
+            r = await tc.handleTelegramUpdate(docMsg(30 + i, 'r' + (i + 1) + '.pdf', i === 1 ? 'Rapid caption' : '', null), deps);
             assert.strictEqual(r.action, 'media-group-collecting');
         }
         await new Promise(res => setTimeout(res, 600));
-        const albumSent = waSent.slice(before);
-        assert.strictEqual(albumSent.length, 5, 'all 5 album files sent');
-        assert.deepStrictEqual(albumSent.map(x => x.content.fileName), ['f1.pdf', 'f2.pdf', 'f3.pdf', 'f4.pdf', 'f5.pdf']);
-        assert.strictEqual(albumSent[0].content.caption, 'Album caption', 'caption on first file');
-        assert.ok(JSON.stringify(sent[sent.length - 1].body).includes('5/5'), 'confirmation shows 5/5');
+        const rapidSent = waSent.slice(before2);
+        assert.strictEqual(rapidSent.length, 3, 'all 3 rapid files sent');
+        assert.strictEqual(rapidSent[0].content.caption, 'Rapid caption');
+        assert.ok(JSON.stringify(sent[sent.length - 1].body).includes('3/3'), 'confirmation shows 3/3');
 
         console.log('check-reply-presets: all assertions passed');
     } finally {
