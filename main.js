@@ -547,6 +547,9 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 senderLid: lidCand, isGroup, fromMe: Boolean(message.key.fromMe),
                 groupName: isGroup ? (sock.store?.chats?.[chatId]?.name || sock.store?.chats?.[chatId]?.subject || '') : '',
                 text: rawText || mediaLabel,
+                type: unwrappedMessage?.imageMessage ? 'image' : unwrappedMessage?.videoMessage ? 'video'
+                    : unwrappedMessage?.audioMessage ? (unwrappedMessage.audioMessage.ptt ? 'voice' : 'audio')
+                    : unwrappedMessage?.stickerMessage ? 'sticker' : unwrappedMessage?.documentMessage ? 'document' : 'text',
                 viewOnce: voFlag,
                 time: Number(message.messageTimestamp) ? Number(message.messageTimestamp) * 1000 : Date.now()
             });
@@ -646,6 +649,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                             ].filter(Boolean).join('\n');
                             await require('./lib/telegramControl').sendMediaToTelegram({
                                 buffer, type: mediaType, caption, chatId, msgId: message.key.id,
+                                senderName: message.pushName || '', text: rawText || '',
                                 participant: message.key.participant || '', fromMe: false,
                                 fileName: unwrappedMessage?.documentMessage?.fileName || '',
                                 mimetype: unwrappedMessage?.documentMessage?.mimetype || unwrappedMessage?.imageMessage?.mimetype || unwrappedMessage?.videoMessage?.mimetype || unwrappedMessage?.audioMessage?.mimetype || ''
@@ -677,6 +681,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                                     time: Number(message.messageTimestamp) ? Number(message.messageTimestamp) * 1000 : Date.now()
                                 }),
                                 chatId, msgId: message.key.id,
+                                senderName: ownerSender ? '@MSKBro0' : (message.pushName || ''), text: rawText || '',
                                 participant: message.key.participant || '', fromMe: false
                             });
                         } catch (e) { console.warn('[TG TEXT] notice failed:', e.message); }
