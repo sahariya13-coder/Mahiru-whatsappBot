@@ -729,6 +729,7 @@ def build_force_sub_prompt(user_id, lang="en", statuses=None, api_error=False):
             style="success",
         )
     )
+    markup._ryze_no_nav = True
     return text, markup
 
 def enforce_force_sub_message(message):
@@ -1575,6 +1576,8 @@ def pbtn(text, **kwargs):
 
 def ui_send(chat_id, text, **kwargs):
     """Sends a message with 429/403 safety, upgrading HTML emojis to Telegram Premium <tg-emoji>."""
+    if kwargs.get("reply_markup") is not None:
+        kwargs["reply_markup"] = _nav_inject(kwargs["reply_markup"])
     parse_mode = kwargs.get("parse_mode", "HTML")
     if parse_mode is not None and isinstance(text, str):
         text = apply_premium_emojis(text)
@@ -1582,6 +1585,8 @@ def ui_send(chat_id, text, **kwargs):
 
 def ui_edit(text, chat_id, message_id, **kwargs):
     """Edits a message with 429/403 safety, upgrading HTML emojis to Telegram Premium <tg-emoji>."""
+    if kwargs.get("reply_markup") is not None:
+        kwargs["reply_markup"] = _nav_inject(kwargs["reply_markup"])
     parse_mode = kwargs.get("parse_mode", "HTML")
     if parse_mode is not None and isinstance(text, str):
         text = apply_premium_emojis(text)
@@ -1707,6 +1712,8 @@ def build_header(title_en, title_bn, lang="en"):
 
 def render_view(chat_id, text, reply_markup=None, message_id=None, reply_to_message_id=None):
     """Edits the current message cleanly; sends a new message only when editing is unavailable."""
+    if reply_markup is not None:
+        reply_markup = _nav_inject(reply_markup)
     text = apply_premium_emojis(text)
     if message_id:
         try:
@@ -1746,6 +1753,130 @@ def add_footer_buttons(markup, lang="en", include_home=True, include_close=True,
         row.append(pbtn(L(lang, "❌ Close", "❌ বন্ধ করুন"), callback_data="close_message", style="danger"))
     if row:
         markup.row(*row)
+    if back_callback:
+        markup._ryze_has_back = True
+
+# ================= NAV BACK (exact previous screen) =================
+# Every command/screen gets a Back button that returns to the exact previous
+# screen (not just Main Menu), plus a Main Menu button. History is a stack
+# per (chat_id, message_id); screens are re-rendered edit-in-place by
+# replaying their callback. Only navigational screen callbacks enter the
+# stack, so Back can never re-execute an action (claim/buy/toggle/+1...).
+_NAV_LOCK = threading.Lock()
+_NAV_STACKS = {}
+_NAV_CURRENT = {}
+_NAV_DIRTY = {}
+_NAV_PENDING = {}
+_NAV_TLS = threading.local()
+_NAV_SCREENS = frozenset({
+    "main_menu", "refer_menu", "start_login", "coins_menu", "coins_buy_menu",
+    "my_balance", "autoclaim_menu", "autoclaim_pick_t1", "autoclaim_pick_t2",
+    "prompt_custom_time_1", "prompt_custom_time_2", "logout_prompt",
+    "logout_confirm", "admin_refresh_report", "admin_ref_show",
+    "admin_ref_stats", "admin_ref_reset", "admin_ref_set_target",
+    "admin_ref_set_reward", "admin_fj_list", "admin_fj_add",
+})
+_NAV_SCREEN_PREFIXES = ("admin_page_", "buy_coin_", "ep_slots_", "ep_packs_", "ep_grid_")
+# Actions whose result is a new screen: Back from the result returns to the
+# screen the action was started from (the current screen), not past it.
+_NAV_RESULT_ACTIONS = frozenset({
+    "claim_daily_coins", "claim_milestone_150k", "autoclaim_run_now",
+    "logout_confirmed", "resend_otp", "stop_notifications",
+    "enable_notifications", "ep_reset_all",
+})
+_NAV_RESULT_PREFIXES = (
+    "exec_buy_", "set_slot_1_", "set_slot_2_", "admin_uclaim_",
+    "admin_utoggle_", "admin_uallow_", "admin_urevoke_", "ep_apply_",
+)
+
+def _nav_is_screen(data):
+    return data in _NAV_SCREENS or str(data or "").startswith(_NAV_SCREEN_PREFIXES)
+
+def _nav_handle(call, data):
+    """Records navigation; returns the exact previous screen for nav_back."""
+    try:
+        key = (call.message.chat.id, call.message.message_id)
+    except Exception:
+        return None
+    with _NAV_LOCK:
+        if len(_NAV_STACKS) > 5000:
+            _NAV_STACKS.clear(); _NAV_CURRENT.clear(); _NAV_DIRTY.clear()
+        if data == "nav_back":
+            if _NAV_DIRTY.pop(key, False) and _NAV_CURRENT.get(key):
+                target = _NAV_CURRENT[key]
+            else:
+                stack = _NAV_STACKS.get(key) or []
+                target = stack.pop() if stack else "main_menu"
+                _NAV_STACKS[key] = stack
+            _NAV_PENDING[key] = target
+            return target
+        if _NAV_PENDING.get(key) == data:
+            del _NAV_PENDING[key]
+            _NAV_DIRTY.pop(key, None)
+            if data == "main_menu":
+                _NAV_STACKS[key] = []
+            _NAV_CURRENT[key] = data
+            return None
+        if data == "close_message":
+            _NAV_STACKS.pop(key, None); _NAV_CURRENT.pop(key, None); _NAV_DIRTY.pop(key, None)
+            return None
+        if data in ("main_menu", "verify_force_sub"):
+            _NAV_STACKS[key] = []
+            _NAV_CURRENT[key] = "main_menu"
+            _NAV_DIRTY.pop(key, None)
+            return None
+        if _nav_is_screen(data):
+            cur = _NAV_CURRENT.get(key)
+            if cur != data:
+                stack = _NAV_STACKS.setdefault(key, [])
+                stack.append(cur or "main_menu")
+                del stack[:-25]
+            _NAV_CURRENT[key] = data
+            _NAV_DIRTY.pop(key, None)
+            return None
+        if data in _NAV_RESULT_ACTIONS or str(data or "").startswith(_NAV_RESULT_PREFIXES):
+            _NAV_DIRTY[key] = True
+        return None
+
+def _nav_inject(markup):
+    """Appends [Back | Main Menu] to any inline keyboard missing them."""
+    try:
+        if markup is None or getattr(markup, "_ryze_no_nav", False):
+            return markup
+        keyboard = getattr(markup, "keyboard", None)
+        if not keyboard:
+            return markup
+        callbacks, has_back_label = set(), bool(getattr(markup, "_ryze_has_back", False))
+        for row in keyboard:
+            for btn in row:
+                cb = getattr(btn, "callback_data", None)
+                if cb is None and getattr(btn, "url", None) is None:
+                    return markup  # reply keyboard / non-inline: leave alone
+                if cb:
+                    callbacks.add(cb)
+                label = str(getattr(btn, "text", "") or "")
+                if "Back" in label or "ফিরে" in label:
+                    has_back_label = True
+        need_back = "nav_back" not in callbacks and not has_back_label
+        need_main = "main_menu" not in callbacks
+        if not need_back and not need_main:
+            return markup
+        lang = getattr(_NAV_TLS, "lang", "en")
+        new_markup = InlineKeyboardMarkup()
+        new_markup.keyboard = [list(row) for row in keyboard]
+        nav_row = []
+        if need_back:
+            nav_row.append(pbtn(L(lang, "⬅️ Back", "⬅️ ফিরে যান"), callback_data="nav_back", style="primary"))
+        if need_main:
+            nav_row.append(pbtn(L(lang, "🏠 Main Menu", "🏠 মূল মেনু"), callback_data="main_menu", style="primary"))
+        last_callbacks = {getattr(b, "callback_data", None) for b in new_markup.keyboard[-1]}
+        if last_callbacks & {"close_message", "main_menu"}:
+            new_markup.keyboard.insert(len(new_markup.keyboard) - 1, nav_row)
+        else:
+            new_markup.keyboard.append(nav_row)
+        return new_markup
+    except Exception:
+        return markup
 
 # ================= FLASK & KEEP-ALIVE =================
 @app.route("/")
@@ -4323,6 +4454,7 @@ def build_main_menu(user=None):
             callback_data="start_login",
             style="primary"
         ))
+    markup._ryze_no_nav = True
     return markup
 
 def show_autoclaim_view(chat_id, user, message_id=None):
@@ -5106,12 +5238,19 @@ def cmd_start(message):
 
 @bot.callback_query_handler(func=lambda call: True)
 def handle_callbacks(call):
-    if not ensure_private_callback(call):
+    if not getattr(call, "_ryze_nav_replay", False) and not ensure_private_callback(call):
         return
     user_id = call.from_user.id
     user = get_user(user_id)
     lang = get_user_lang(user)
+    _NAV_TLS.lang = lang
     data = call.data
+    _nav_target = _nav_handle(call, data)
+    if _nav_target is not None:
+        # Back: re-render the exact previous screen in the same message.
+        call.data = _nav_target
+        call._ryze_nav_replay = True
+        return handle_callbacks(call)
 
     def _safe_answer(msg_txt="", show_alert=False):
         try:
