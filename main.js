@@ -915,6 +915,30 @@ async function handleMessages(sock, messageUpdate, printLog) {
                         linkPreview: null
                     }, { quoted: message });
 
+                    // Pending group-e command/mention manei activation dorkar:
+                    // Telegram approval notice pathao (dedupe short-window,
+                    // decided/deactivated group-e jabe na). Group add event
+                    // miss hoileo ei path-e notice asbei.
+                    try {
+                        let tgGroupName = 'নতুন Group';
+                        let tgMemberCount = 0;
+                        try {
+                            const md = await sock.groupMetadata(chatId);
+                            tgGroupName = md?.subject || tgGroupName;
+                            if (Array.isArray(md?.participants)) tgMemberCount = md.participants.length;
+                        } catch {}
+                        const senderLabel = await formatUserLabel(sock, senderId, { chatId, message }).catch(() => null);
+                        await require('./lib/telegramControl').notifyNewGroupJoined({
+                            jid: chatId, name: tgGroupName, memberCount: tgMemberCount,
+                            addedByName: senderLabel?.name || message.pushName || '',
+                            addedByLink: senderLabel?.name ? (senderLabel?.link || '') : '',
+                            active: false, decided: groupAccess.hasDecision(chatId),
+                            source: 'inactive-trigger'
+                        });
+                    } catch (tgTriggerError) {
+                        console.warn('[GROUP ACCESS] Telegram pending-group notice failed:', tgTriggerError?.message || tgTriggerError);
+                    }
+
                     // প্রথম Command বা Mahiru Mention-এ Owner-কে একবারই follow-up notice পাঠাও।
                     if (!groupAccess.hasTriggerNoticeSent(chatId) &&
                         !groupActivationTriggerNoticeInFlight.has(chatId)) {
@@ -2997,12 +3021,14 @@ async function handleGroupParticipantUpdate(sock, update) {
                 // Telegram approval notice — independent of metadata success
                 // and of the WhatsApp notice markers below.
                 try {
-                    await require('./lib/telegramControl').notifyNewGroupJoined({
+                    const tgNoticeSent = await require('./lib/telegramControl').notifyNewGroupJoined({
                         jid: id, name: groupName, memberCount,
                         addedByName: adderLabel?.name || '',
                         addedByLink: adderLabel?.name ? (adderLabel?.link || '') : '',
-                        active: groupAccess.isActive(id), source: source || 'group-participants.update'
+                        active: groupAccess.isActive(id), decided: groupAccess.hasDecision(id),
+                        source: source || 'group-participants.update'
                     });
+                    console.log('[GROUP ACCESS] Telegram new-group notice result:', id, tgNoticeSent ? 'SENT' : 'not sent (see TG CONTROL log)');
                 } catch (tgError) {
                     console.warn('[GROUP ACCESS] Telegram new-group notice failed:', tgError?.message || tgError);
                 }
