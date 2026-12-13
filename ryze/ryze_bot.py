@@ -277,6 +277,43 @@ REQUIRED_CHANNELS = [
         "title": "MSK Internet",
     },
 ]
+# Force-join channels: admin-managed, persisted in DATA_DIR/force_join_channels.json
+_FJ_LOCK = threading.Lock()
+_FJ_AWAIT_ADD = set()
+def _fj_path():
+    base = os.environ.get("DATA_DIR", "").strip() or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "ryze")
+    return os.path.join(base, "force_join_channels.json")
+def get_required_channels():
+    try:
+        with open(_fj_path(), encoding="utf-8") as f:
+            d = json.load(f)
+        chans = [c for c in d if isinstance(c, dict) and c.get("chat_id")]
+        return chans
+    except Exception:
+        return [dict(c) for c in REQUIRED_CHANNELS]
+def save_required_channels(chans):
+    with _FJ_LOCK:
+        path = _fj_path(); os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f: json.dump(chans, f)
+        os.replace(tmp, path)
+        with _FORCE_SUB_LOCK: _FORCE_SUB_CACHE.clear()
+        return chans
+def _parse_channel(raw):
+    t = str(raw or "").strip()
+    t = re.sub(r"^https?://(t\.me|telegram\.me)/", "", t, flags=re.I)
+    t = t.strip("/").split("/")[0].lstrip("@")
+    if not re.fullmatch(r"[A-Za-z0-9_]{4,64}", t): return None
+    return {"chat_id": "@" + t, "url": "https://t.me/" + t, "title": t}
+def add_required_channel(raw):
+    ch = _parse_channel(raw)
+    if not ch: return None, "invalid"
+    chans = get_required_channels()
+    if any(c["chat_id"].lower() == ch["chat_id"].lower() for c in chans): return chans, "exists"
+    chans.append(ch); return save_required_channels(chans), "added"
+def delete_required_channel(chat_id):
+    chans = [c for c in get_required_channels() if c["chat_id"].lower() != str(chat_id).lower()]
+    return save_required_channels(chans)
 FORCE_SUB_CACHE_TTL = 60
 _FORCE_SUB_CACHE = {}
 _FORCE_SUB_LOCK = threading.Lock()
@@ -579,7 +616,7 @@ def verify_pending_referrals(ref_id=None, limit=None, force=False):
     return credited
 
 def check_user_channel_membership(user_id, use_cache=True):
-    """Checks whether user_id is a member of all REQUIRED_CHANNELS.
+    """Checks whether user_id is a member of all force-join channels.
 
     Returns (all_joined: bool, statuses: list[dict], api_error: bool).
     """
@@ -598,7 +635,7 @@ def check_user_channel_membership(user_id, use_cache=True):
     all_joined = True
     api_error = False
 
-    for ch in REQUIRED_CHANNELS:
+    for ch in get_required_channels():
         joined = False
         try:
             member = bot.get_chat_member(ch["chat_id"], uid)
@@ -644,7 +681,7 @@ def check_user_channel_membership(user_id, use_cache=True):
 def build_force_sub_prompt(user_id, lang="en", statuses=None, api_error=False):
     """Builds the bilingual channel join & verify message and inline keyboard."""
     if not statuses:
-        statuses = [dict(ch, joined=False) for ch in REQUIRED_CHANNELS]
+        statuses = [dict(ch, joined=False) for ch in get_required_channels()]
 
     lines = []
     for s in statuses:
@@ -687,7 +724,7 @@ def build_force_sub_prompt(user_id, lang="en", statuses=None, api_error=False):
     return text, markup
 
 def enforce_force_sub_message(message):
-    """Blocks private message handlers until user joins all REQUIRED_CHANNELS."""
+    """Blocks private message handlers until user joins all force-join channels."""
     uid = message.from_user.id
     joined, statuses, api_err = check_user_channel_membership(uid, use_cache=True)
     if joined:
@@ -709,7 +746,7 @@ def enforce_force_sub_message(message):
     return False
 
 def enforce_force_sub_callback(call):
-    """Blocks callback handlers until user joins all REQUIRED_CHANNELS."""
+    """Blocks callback handlers until user joins all force-join channels."""
     uid = call.from_user.id
     joined, statuses, api_err = check_user_channel_membership(uid, use_cache=True)
     if joined:
@@ -723,8 +760,8 @@ def enforce_force_sub_callback(call):
             call.id,
             L(
                 lang,
-                f"🔒 Please join all {len(REQUIRED_CHANNELS)} channels first!",
-                f"🔒 অনুগ্রহ করে আগে {to_bn_digits(len(REQUIRED_CHANNELS))}টি চ্যানেলে জয়েন করুন!",
+                f"🔒 Please join all {len(get_required_channels())} channels first!",
+                f"🔒 অনুগ্রহ করে আগে {to_bn_digits(len(get_required_channels()))}টি চ্যানেলে জয়েন করুন!",
             ),
             show_alert=True,
         )
@@ -2755,6 +2792,7 @@ def build_admin_report_markup(page=0, total_pages=1):
         pbtn(f"🎯 Target: {_rs['target']}", callback_data="admin_ref_show", style="primary"),
         pbtn("➕ Refer Target", callback_data="admin_ref_plus", style="success"),
     )
+    markup.row(pbtn("📢 Force Join Channels", callback_data="admin_fj_list", style="primary"))
     markup.row(pbtn("🟢 Refer ON" if _rs["enabled"] else "🔴 Refer OFF", callback_data="admin_ref_toggle", style="success" if _rs["enabled"] else "danger"))
     markup.row(
         pbtn("🏠 Home", callback_data="main_menu", style="primary"),
@@ -2762,6 +2800,23 @@ def build_admin_report_markup(page=0, total_pages=1):
         pbtn("❌ Close", callback_data="close_message", style="danger")
     )
     return markup
+
+
+def build_force_join_admin():
+    chans = get_required_channels()
+    lines = ["📢 <b>Force Join Channels</b>\n"]
+    if chans:
+        for i, c in enumerate(chans, 1):
+            lines.append(f"{i}. <b>{c.get('title') or c['chat_id']}</b> — {c['chat_id']}\n{c['url']}")
+    else:
+        lines.append("কোনো channel নাই — force join বন্ধ।")
+    lines.append("\n➕ Add / 🗑 Delete — সব নিচের inline button দিয়ে")
+    markup = InlineKeyboardMarkup(row_width=1)
+    for c in chans:
+        markup.row(pbtn(f"🗑 Delete {c['chat_id']}", callback_data=f"admin_fj_del_{c['chat_id'].lstrip('@')}", style="danger"))
+    markup.row(pbtn("➕ Add Channel", callback_data="admin_fj_add", style="success"))
+    markup.row(pbtn("⬅️ Admin Panel", callback_data="admin_page_0", style="primary"))
+    return "\n".join(lines), markup
 
 def generate_admin_report_text(page=0, per_page=10):
     """Generates paginated Admin Dashboard summary text plus (clamped_page, total_pages)."""
@@ -4111,7 +4166,7 @@ def show_referral_view(chat_id, user, message_id=None, gate_notice=False, expire
         f"📌 <b>{L(lang, 'Your Personal Referral Link', 'আপনার ব্যক্তিগত রেফারেল লিংক')}:</b>\n"
         f"<code>{esc(ref_link)}</code>"
         f"</blockquote>\n\n"
-        f"💡 <i>{L(lang, f'Referrals count only after your friend starts the bot and joins all {len(REQUIRED_CHANNELS)} channels. Every {get_required_referrals()} referrals unlocks {SUBSCRIPTION_DAYS} days (3 months) of Login & Auto-Claim.', f'আপনার বন্ধু বট স্টার্ট করে {to_bn_digits(len(REQUIRED_CHANNELS))}টি চ্যানেলে জয়েন করলেই রেফারেল গণ্য হবে। প্রতি {to_bn_digits(get_required_referrals())}টি রেফারে {days_bn} দিনের (৩ মাস) লগইন ও অটো-ক্লেইম পাবেন।')}</i>"
+        f"💡 <i>{L(lang, f'Referrals count only after your friend starts the bot and joins all {len(get_required_channels())} channels. Every {get_required_referrals()} referrals unlocks {SUBSCRIPTION_DAYS} days (3 months) of Login & Auto-Claim.', f'আপনার বন্ধু বট স্টার্ট করে {to_bn_digits(len(get_required_channels()))}টি চ্যানেলে জয়েন করলেই রেফারেল গণ্য হবে। প্রতি {to_bn_digits(get_required_referrals())}টি রেফারে {days_bn} দিনের (৩ মাস) লগইন ও অটো-ক্লেইম পাবেন।')}</i>"
     )
 
     markup = InlineKeyboardMarkup()
@@ -4970,7 +5025,7 @@ def build_main_menu_text(user):
         f"📌 <b>{L(lang, 'Your Referral Link', 'আপনার রেফারেল লিংক')}:</b>\n"
         f"<code>{esc(ref_link)}</code>"
         "</blockquote>\n\n"
-        f"💡 <i>{L(lang, f'Invite {get_required_referrals()} friends who join all {len(REQUIRED_CHANNELS)} channels to unlock Login + {SUBSCRIPTION_DAYS} Days (3 Months) of Auto-Claim.', f'{to_bn_digits(get_required_referrals())} জন বন্ধুকে আপনার লিংক থেকে {to_bn_digits(len(REQUIRED_CHANNELS))}টি চ্যানেলেই জয়েন করালেই লগইন ও {to_bn_digits(SUBSCRIPTION_DAYS)} দিনের (৩ মাস) অটো-ক্লেইম চালু হবে।')}</i>"
+        f"💡 <i>{L(lang, f'Invite {get_required_referrals()} friends who join all {len(get_required_channels())} channels to unlock Login + {SUBSCRIPTION_DAYS} Days (3 Months) of Auto-Claim.', f'{to_bn_digits(get_required_referrals())} জন বন্ধুকে আপনার লিংক থেকে {to_bn_digits(len(get_required_channels()))}টি চ্যানেলেই জয়েন করালেই লগইন ও {to_bn_digits(SUBSCRIPTION_DAYS)} দিনের (৩ মাস) অটো-ক্লেইম চালু হবে।')}</i>"
     )
 
 @bot.message_handler(commands=["start", "menu"])
@@ -5541,6 +5596,24 @@ def handle_callbacks(call):
             text, cur_pg, total_pgs = generate_admin_report_text(page=0)
             render_view(call.message.chat.id, text, reply_markup=build_admin_report_markup(cur_pg, total_pgs), message_id=call.message.message_id)
 
+    elif data in ("admin_fj_list", "admin_fj_add") or data.startswith("admin_fj_del_"):
+        if user_id != ADMIN_ID:
+            _safe_answer("⛔ Admin only", show_alert=True)
+        else:
+            if data == "admin_fj_add":
+                _FJ_AWAIT_ADD.add(user_id); _safe_answer()
+                _m = InlineKeyboardMarkup(row_width=1)
+                _m.row(pbtn("❌ Cancel", callback_data="admin_fj_list", style="danger"))
+                render_view(call.message.chat.id, "➕ <b>New Channel</b>\n\nChannel-এর @username বা t.me link type করে পাঠাও:", reply_markup=_m, message_id=call.message.message_id)
+                return
+            if data.startswith("admin_fj_del_"):
+                delete_required_channel("@" + data[len("admin_fj_del_"):])
+                _safe_answer("🗑 Channel deleted")
+            else:
+                _safe_answer()
+            _t, _m = build_force_join_admin()
+            render_view(call.message.chat.id, _t, reply_markup=_m, message_id=call.message.message_id)
+
     elif data == "admin_claim_all_users":
         if call.from_user.id != ADMIN_ID:
             ui_answer(call.id, "Unauthorized", show_alert=True)
@@ -5892,6 +5965,22 @@ def cmd_refer_target(message):
     else:
         st = get_referral_settings()
     ui_send(message.chat.id, f"🎯 <b>Refer Target:</b> <code>{st['target']}</code>\n👥 <b>Referral:</b> {'🟢 ON' if st['enabled'] else '🔴 OFF'}\n\nUsage: <code>/refertarget 10</code> · <code>/refertarget +</code> · <code>/refertarget -</code> · <code>/refertarget on/off</code>")
+
+
+@bot.message_handler(commands=["forcejoin", "channels"])
+def cmd_force_join(message):
+    if not ensure_private_message(message) or message.from_user.id != ADMIN_ID:
+        return
+    parts = (message.text or "").split()
+    if len(parts) >= 3 and parts[1].lower() == "add":
+        chans, st = add_required_channel(parts[2])
+        ui_send(message.chat.id, "✅ Channel added" if st == "added" else ("⚠️ Already আছে" if st == "exists" else "❌ Invalid @username/link"))
+    elif len(parts) >= 3 and parts[1].lower() in ("del", "delete", "remove"):
+        ch = _parse_channel(parts[2])
+        if ch: delete_required_channel(ch["chat_id"])
+        ui_send(message.chat.id, "🗑 Channel deleted")
+    text, markup = build_force_join_admin()
+    ui_send(message.chat.id, text, reply_markup=markup)
 
 @bot.message_handler(commands=["export", "backup"])
 def cmd_admin_export(message):
@@ -6412,6 +6501,12 @@ def handle_text_inputs(message):
         clean_number = "0" + clean_digits
 
     state = user["state"] if user and user.get("state") else None
+    if user_id == ADMIN_ID and user_id in _FJ_AWAIT_ADD:
+        _FJ_AWAIT_ADD.discard(user_id)
+        _chans, _st = add_required_channel(text)
+        ui_send(message.chat.id, "✅ Channel added" if _st == "added" else ("⚠️ Already আছে" if _st == "exists" else "❌ Invalid @username/link"))
+        _t, _m = build_force_join_admin(); ui_send(message.chat.id, _t, reply_markup=_m)
+        return
 
     # 0. Handling Custom Auto-Claim Time Input
     if state in ["WAITING_TIME1", "WAITING_TIME2"]:
