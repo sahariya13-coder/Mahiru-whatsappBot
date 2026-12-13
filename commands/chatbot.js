@@ -854,6 +854,7 @@ async function handleOwnerOmniCommand(sock, chatId, message, rawOwnerText, isVoi
     }
 
     const reports = [];
+    const reportMentions = [];
     let hasError = false;
 
     for (const act of actions) {
@@ -1142,12 +1143,29 @@ async function handleOwnerOmniCommand(sock, chatId, message, rawOwnerText, isVoi
                 case 'leads':
                     if (act.clear) { clearLeads(); reports.push('🗑️ সব লিড মুছে ফেলা হয়েছে।'); }
                     else if (knowledgeEngineMod?.formatLeadsReport && knowledgeEngineMod.listLeads({ limit: 6 }).length) {
-                        reports.push(knowledgeEngineMod.formatLeadsReport({ limit: 6 }));
+                        const payload = knowledgeEngineMod.formatLeadsReportPayload
+                            ? knowledgeEngineMod.formatLeadsReportPayload({ limit: 6 })
+                            : { text: knowledgeEngineMod.formatLeadsReport({ limit: 6 }), mentions: [] };
+                        reports.push(payload.text);
+                        reportMentions.push(...(payload.mentions || []));
                     } else {
-                        const leads = getLeads();
-                        reports.push(leads.length
-                            ? '💼 *সর্বশেষ লিডস:*\n' + leads.slice(-5).reverse().map((l, i) => `${i + 1}. *${l.name && l.name !== 'Unknown' ? '@' + l.name : 'একজন member'}*: ${l.message}`).join('\n')
-                            : '📭 কোনো লিড জমা হয়নি।');
+                        const leads = getLeads().slice(-5).reverse();
+                        if (!leads.length) reports.push('📭 কোনো লিড জমা হয়নি।');
+                        else {
+                            const lines = [];
+                            for (let i = 0; i < leads.length; i++) {
+                                const l = leads[i];
+                                let tag = l.name && l.name !== 'Unknown' ? '@' + l.name : 'একজন member';
+                                try {
+                                    const who = await require('../lib/displayName').formatUserLabel(sock,
+                                        String(l.phone || l.number || '').replace(/\D/g, '') + '@s.whatsapp.net',
+                                        { pushName: l.name && l.name !== 'Unknown' ? l.name : '' });
+                                    if (who?.tag && who.tag !== 'Unknown') { tag = who.tag; reportMentions.push(...(who.mentions || [])); }
+                                } catch {}
+                                lines.push(`${i + 1}. *${tag}*: ${l.message}`);
+                            }
+                            reports.push('💼 *সর্বশেষ লিডস:*\n' + lines.join('\n'));
+                        }
                     }
                     break;
                 case 'status_report':
@@ -1175,7 +1193,7 @@ async function handleOwnerOmniCommand(sock, chatId, message, rawOwnerText, isVoi
         const header = hasError
             ? `⚠️ *${finalTitle}, নিচের বিষয়টি চেক করো:*\n──────────────\n`
             : (chatReply ? `${chatReply}\n──────────────\n` : `✅ *জি ${finalTitle}, কাজ সম্পন্ন:*\n──────────────\n`);
-        await safeSend(sock, chatId, { text: `${header}${reports.join('\n')}` }, { quoted: message });
+        await safeSend(sock, chatId, { text: `${header}${reports.join('\n')}`, ...(reportMentions.length ? { mentions: [...new Set(reportMentions)] } : {}) }, { quoted: message });
     }
     return true;
 }

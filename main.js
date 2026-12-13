@@ -28,7 +28,7 @@ const { isSudo } = require('./lib/index');
 const isOwnerOrSudo = require('./lib/isOwner');
 const { suggestCommand } = require('./lib/commandSuggest');
 const groupAccess = require('./lib/groupAccess');
-const { formatUserLabel } = require('./lib/displayName');
+const { formatUserLabel, ownerMentionTag } = require('./lib/displayName');
 const OWNER_CONTACT_USERNAME = String(settings.ownerUsername || 'MSKBro0').replace(/^@+/, '');
 const OWNER_CONTACT_TAG = OWNER_CONTACT_USERNAME ? '@' + OWNER_CONTACT_USERNAME : '';
 const groupOwnerNoticeInFlight = new Set();
@@ -789,10 +789,12 @@ async function handleMessages(sock, messageUpdate, printLog) {
                         console.error('[GROUP ACCESS] Could not send activation status notice to group:', pendingGroupId, groupNoticeError?.message || groupNoticeError);
                     }
 
+                    const ownerMention = await ownerMentionTag(sock, { chatId }).catch(() => ({ tag: OWNER_CONTACT_TAG, mentions: [] }));
                     await sock.sendMessage(chatId, {
                         text: action === 'activate'
-                            ? '✅ *Group Active করা হয়েছে!*\n\n🆔 Group ID: ' + pendingGroupId + (OWNER_CONTACT_TAG ? '\n👤 Bot Owner: ' + OWNER_CONTACT_TAG : '')
-                            : '⏸️ *Group Deactivate করা হয়েছে।*\n\n🆔 Group ID: ' + pendingGroupId + (OWNER_CONTACT_TAG ? '\n👤 Bot Owner: ' + OWNER_CONTACT_TAG : '')
+                            ? '✅ *Group Active করা হয়েছে!*\n\n🆔 Group ID: ' + pendingGroupId + (ownerMention.tag ? '\n👤 Bot Owner: ' + ownerMention.tag : '')
+                            : '⏸️ *Group Deactivate করা হয়েছে।*\n\n🆔 Group ID: ' + pendingGroupId + (ownerMention.tag ? '\n👤 Bot Owner: ' + ownerMention.tag : ''),
+                        ...(ownerMention.mentions?.length ? { mentions: ownerMention.mentions } : {})
                     }, { quoted: message });
                     return;
                 }
@@ -906,8 +908,10 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
             if (!isGroupActivationCommand) {
                 if (isCommand || isBotMentioned) {
+                    const ownerMention = await ownerMentionTag(sock, { chatId }).catch(() => ({ tag: OWNER_CONTACT_TAG, mentions: [] }));
                     await sock.sendMessage(chatId, {
-                        text: `⏸️ *এই গ্রুপে Mahiru এখনো Active নয়।*\n\nBot Owner-কে Activation নোটিশে Reply করে *Active* লিখতে বলুন।\n\n👤 Bot Owner: ${OWNER_CONTACT_TAG || 'Bot Owner'}`,
+                        text: `⏸️ *এই গ্রুপে Mahiru এখনো Active নয়।*\n\nBot Owner-কে Activation নোটিশে Reply করে *Active* লিখতে বলুন।\n\n👤 Bot Owner: ${ownerMention.tag || 'Bot Owner'}`,
+                        ...(ownerMention.mentions?.length ? { mentions: ownerMention.mentions } : {}),
                         linkPreview: null
                     }, { quoted: message });
 
@@ -1624,7 +1628,8 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 if (!isGroup) {
                     await sock.sendMessage(chatId, { text: 'এই কমান্ডটি গ্রুপে ব্যবহার করুন।' }, { quoted: message });
                 } else {
-                    await sock.sendMessage(chatId, { text: `Group ID: ${chatId}\nStatus: ${groupAccess.isActive(chatId) ? 'Active' : 'Not Active'}\nOwner: ${OWNER_CONTACT_TAG || 'Bot Owner'}` }, { quoted: message });
+                    const ownerMention = await ownerMentionTag(sock, { chatId }).catch(() => ({ tag: OWNER_CONTACT_TAG, mentions: [] }));
+                    await sock.sendMessage(chatId, { text: `Group ID: ${chatId}\nStatus: ${groupAccess.isActive(chatId) ? 'Active' : 'Not Active'}\nOwner: ${ownerMention.tag || 'Bot Owner'}`, ...(ownerMention.mentions?.length ? { mentions: ownerMention.mentions } : {}) }, { quoted: message });
                 }
                 commandExecuted = true;
                 break;
@@ -2986,6 +2991,8 @@ async function handleGroupParticipantUpdate(sock, update) {
                     : null;
                 const adderTag = adderLabel?.tag && adderLabel.tag !== 'Unknown' ? adderLabel.tag : 'একজন member';
                 const adderMentions = adderLabel?.mentions?.length ? adderLabel.mentions : undefined;
+                const ownerMention = await ownerMentionTag(sock, { chatId: id }).catch(() => ({ tag: OWNER_CONTACT_TAG, mentions: [] }));
+                const noticeMentions = [...new Set([...(adderMentions || []), ...(ownerMention.mentions || [])])];
 
                 // Telegram approval notice — independent of metadata success
                 // and of the WhatsApp notice markers below.
@@ -3011,12 +3018,12 @@ async function handleGroupParticipantUpdate(sock, update) {
                                 `📛 *Group Name:* ${groupName}`,
                                 `👤 *যিনি Add করেছেন:* ${adderTag}`,
                                 `📌 *Status:* ${groupAccess.isActive(id) ? 'আগে থেকেই Active' : 'Pending — এখনো Active নয়'}`,
-                                OWNER_CONTACT_TAG ? `👑 *Bot Owner:* ${OWNER_CONTACT_TAG}` : '',
+                                ownerMention.tag ? `👑 *Bot Owner:* ${ownerMention.tag}` : '',
                                 `⏰ *সময়:* ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })}`,
                                 '',
                                 '🔒 গ্রুপটি Active করতে হলে Bot Owner-এর সাথে যোগাযোগ করুন।'
                             ].filter(Boolean).join('\n'),
-                            ...(adderMentions ? { mentions: adderMentions } : {}),
+                            ...(noticeMentions.length ? { mentions: noticeMentions } : {}),
                             linkPreview: null
                         });
                         if (sent) {
@@ -3046,12 +3053,12 @@ async function handleGroupParticipantUpdate(sock, update) {
                                             `📛 *Group Name:* ${groupName}`,
                                             `👤 *যিনি Add করেছেন:* ${adderTag}`,
                                             `📌 *Status:* ${groupAccess.isActive(id) ? 'আগে থেকেই Active' : 'Pending — এখনো Active নয়'}`,
-                                            OWNER_CONTACT_TAG ? `👑 *Bot Owner:* ${OWNER_CONTACT_TAG}` : '',
+                                            ownerMention.tag ? `👑 *Bot Owner:* ${ownerMention.tag}` : '',
                                             `⏰ *সময়:* ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })}`,
                                             '',
                                             '🔒 গ্রুপটি Active করতে হলে Bot Owner-এর সাথে যোগাযোগ করুন।'
                                         ].filter(Boolean).join('\n'),
-                                        ...(adderMentions ? { mentions: adderMentions } : {}),
+                                        ...(noticeMentions.length ? { mentions: noticeMentions } : {}),
                                         linkPreview: null
                                     });
                                     break;

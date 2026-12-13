@@ -5,6 +5,7 @@
  */
 const settings = require('../settings');
 const buttonEngine = require('../lib/buttonEngine');
+const { ownerMentionTag } = require('../lib/displayName');
 
 const systemOptimizer = (() => {
     try { return require('../lib/systemOptimizer'); } catch { return null; }
@@ -102,7 +103,8 @@ async function ownerCommand(sock, chatId, message = null) {
         { icon: '🕒', label: 'LOCAL TIME', value: `${timeInfo.time} (${timeInfo.date})` }
     ]);
 
-    const bodyText = `${profileCard}\n\n💡 _ওনারের username tag: @${ownerHandle}_`;
+    const ownerMention = await ownerMentionTag(sock, { chatId }).catch(() => ({ tag: `@${ownerHandle}`, mentions: [] }));
+    const bodyText = `${profileCard}\n\n💡 _ওনারের username tag: ${ownerMention.tag}_`;
 
     // ২. যোগাযোগের বাটন — ফোন নম্বর প্রকাশ নয়
     const buttons = [
@@ -124,12 +126,13 @@ async function ownerCommand(sock, chatId, message = null) {
             headerType: 'none',
             useVerifiedQuote: false,
             buttons,
+            mentions: ownerMention.mentions || [],
             quoted: message
         });
     } catch (error) {
         console.error('❌ [owner] Error sending owner card:', error?.message || error);
         try {
-            await sock.sendMessage(chatId, { text: `👑 *Bot Owner:* ${ownerDisplay}\n🆔 *Username:* @${ownerHandle}` }, message ? { quoted: message } : {});
+            await sock.sendMessage(chatId, { text: `👑 *Bot Owner:* ${ownerDisplay}\n🆔 *Username:* ${ownerMention.tag}`, ...(ownerMention.mentions?.length ? { mentions: ownerMention.mentions } : {}) }, message ? { quoted: message } : {});
         } catch {}
     }
 }
