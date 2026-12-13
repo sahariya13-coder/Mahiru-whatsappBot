@@ -283,6 +283,10 @@ let reconnectAttempts = 0
 let pendingSessionRestoreNotice = null
 let pendingFreshPairingNotice = false
 function scheduleReconnect(reason = 'connection closed', delayMs = 5000) {
+    if (require('./lib/pairingGate').pairingHoldActive()) {
+        console.log(chalk.yellow('[CONNECTION] Pairing hold ON — reconnect schedule hobe na (' + reason + ').'));
+        return;
+    }
     if (reconnectTimer) {
         console.log(chalk.yellow('[CONNECTION] Reconnect already scheduled; ignoring duplicate request.'))
         return
@@ -344,6 +348,14 @@ const question = (text) => {
 
 
 async function createXeonBotInc() {
+    // HARD HOLD GATE: delayed startup init / any caller reaching here
+    // under MAHIRU_PAIRING_HOLD=1 must not create a socket, restore a
+    // session, or generate a pairing code. Factory gate below is the
+    // second lock; this early return avoids version lookup + timers.
+    if (require('./lib/pairingGate').pairingHoldActive()) {
+        console.log(chalk.yellow('[CONNECTION] Pairing hold ON — WhatsApp socket create hobe na. Telegram control cholbe.'));
+        return null;
+    }
     let authSessionInvalidated = false;
     try {
         // Prefer the live WhatsApp Web revision. In Baileys 7.0.0-rc14,
@@ -420,7 +432,7 @@ async function createXeonBotInc() {
         const shouldRequestPairingCode = false // startup/logout/archive never auto-generate a code
         const msgRetryCounterCache = new NodeCache()
 
-        const XeonBotInc = makeWASocket({
+        const XeonBotInc = require('./lib/pairingGate').gateSocketFactory(makeWASocket, 'main')({
             version,
             logger: pino({ level: 'silent' }),
             printQRInTerminal: !pairingCode,
@@ -455,6 +467,8 @@ async function createXeonBotInc() {
         try {
             const pm = require('./lib/pairingMode');
             pm.installAndroidPairingCode(XeonBotInc, pm.getPairingMode());
+            // Android install replaced requestPairingCode: re-apply gate.
+            require('./lib/pairingGate').guardPairingCodeMethod(XeonBotInc, 'main');
         } catch (pairInstallError) { console.error('[PAIRING] Android pairing install failed:', pairInstallError?.message || pairInstallError); }
         bootLog('WhatsApp socket created, connecting');
         invalidateActiveAuth = () => { authSessionInvalidated = true; };
@@ -652,7 +666,7 @@ async function createXeonBotInc() {
     XeonBotInc.ev.on('connection.update', async (s) => {
         const { connection, lastDisconnect, qr } = s
         
-        if (qr) {
+        if (qr && !require('./lib/pairingGate').pairingHoldActive()) {
             // QR is NEVER forwarded (Msk 2026-12-13: text pairing code
             // only; qr events every ~20s caused 2-3 QR/minute Telegram
             // spam). sendPairingToTelegram turns this into at most one
@@ -954,6 +968,10 @@ async function createXeonBotInc() {
 
     return XeonBotInc
     } catch (error) {
+        if (require('./lib/pairingGate').isHoldError(error) || require('./lib/pairingGate').pairingHoldActive()) {
+            console.log(chalk.yellow('[CONNECTION] Pairing hold ON — startup/reconnect bondho, socket hobe na.'));
+            return null;
+        }
         console.error('Error in startXeonBotInc:', error)
         await notifyOwnerError([error], 'Startup / Reconnect Error');
         const errorStatus = error?.output?.statusCode ?? error?.data?.statusCode;
@@ -969,6 +987,10 @@ async function createXeonBotInc() {
 
 // Prevent overlapping startup attempts from creating multiple sockets in one process.
 function startXeonBotInc() {
+    if (require('./lib/pairingGate').pairingHoldActive()) {
+        console.log(chalk.yellow('[CONNECTION] Pairing hold ON — WhatsApp start hobe na.'));
+        return Promise.resolve(null);
+    }
     if (startPromise) {
         console.log(chalk.yellow('[CONNECTION] Startup already in progress; reusing the existing attempt.'))
         return startPromise
@@ -989,6 +1011,7 @@ function startXeonBotInc() {
 // (or after 45s cap) with timing for the Telegram stage message.
 let restartMainInProgress = false;
 global.__mahiruRestartMainBot = async () => {
+    require('./lib/pairingGate').assertSocketAllowed('main');
     if (restartMainInProgress) throw new Error('Restart already cholche, ektu wait koro.');
     if (repairMainInProgress) throw new Error('Re-pair cholche, restart ekhon hobe na.');
     restartMainInProgress = true;
@@ -1025,6 +1048,8 @@ global.__mahiruRestartMainBot = async () => {
 // the socket, archive the session, save the mode, fresh socket in the same
 // process; fresh socket waits; code only after owner taps Pair + types number.
 global.__mahiruRepairMainBot = async (targetMode) => {
+    // Before teardown/archive: re-pair under hold must not touch session.
+    require('./lib/pairingGate').assertSocketAllowed('main');
     if (repairMainInProgress) throw new Error('Re-pair already cholche, ektu wait koro.');
     repairMainInProgress = true;
     try {
@@ -1055,6 +1080,7 @@ global.__mahiruRepairMainBot = async (targetMode) => {
 // Telegram dead-ended with "socket ready na"). Owner-initiated pairing
 // now waits for / recreates a socket instead of failing instantly.
 global.__mahiruEnsurePairingSocket = async (timeoutMs = 25000) => {
+    if (require('./lib/pairingGate').pairingHoldActive()) return null;
     const deadline = Date.now() + timeoutMs;
     if (activeSocket?.user) return activeSocket;
     if (!activeSocket && reconnectTimer) {
@@ -1098,7 +1124,9 @@ persistentDataReady.then(async () => {
         console.log('[TRANSFER] Export mode sesh (' + transferStatus.status + ') — process exit, WhatsApp connect hobe na.');
         process.exit(transferStatus.status === 'export-failed' ? 1 : 0);
     }
-    const transferBlocked = ['failed', 'source-stopped', 'pairing-hold'].includes(transferStatus.status);
+    const pairingHold = require('./lib/pairingGate').pairingHoldActive();
+    const transferBlocked = pairingHold || ['failed', 'source-stopped', 'pairing-hold'].includes(transferStatus.status);
+    if (pairingHold && transferStatus.status !== 'pairing-hold') transferStatus = { ...transferStatus, status: 'pairing-hold' };
     if (transferStatus.status === 'imported') bootLog('transfer session imported');
     // Acquire before loading handlers or opening the WhatsApp socket.
     acquireMahiruInstanceLock();
