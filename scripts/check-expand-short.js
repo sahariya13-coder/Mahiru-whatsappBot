@@ -26,9 +26,20 @@ console.log('check-expand-short OK');
   const last=()=>[...sent].reverse().find(x=>/sendMessage|editMessageText|sendRichMessage/.test(x.method)).body;
   await tc.handleTelegramUpdate(msg,deps);
   const html=String(last().rich_message?.html||'').replace(/<tg-emoji[^>]*>([^<]*)<\/tg-emoji>/g,'$1');
-  assert.ok(html.includes('<h2>🤖 Mahiru Shiina — Status</h2><details><summary>📊 Full Status</summary>'),'heading+details row: '+html.slice(0,200));
-  for(const sec of ['🔌 Connection','🔐 Mode','👥 Group Mode','📥 Inbox Mode','🖥️ System','⏱️ Uptime','🧠 RAM','💽 Disk','📊 Bot Info','⚙️ Version','👥 Groups','🧩 Command files','💾 Backup &amp; Data','💾 Last backup','🗄️ Data','🕒 Time'])
-    assert.ok(html.includes(sec),'section in details: '+sec);
+  // Partial-first: heading + Connection + Mode visible BEFORE details row;
+  // System/Bot Info/Backup only inside details, no duplicate.
+  const di=html.indexOf('<details><summary>📊 Full Status</summary>');
+  assert.ok(di>0,'details row present');
+  const before=html.slice(0,di), inside=html.slice(di);
+  for(const sec of ['<h2>🤖 Mahiru Shiina — Status</h2>','Connection','Mode','👥 Group Mode','📥 Inbox Mode'])
+    assert.ok(before.includes(sec),'partial visible: '+sec);
+  for(const sec of ['🖥️ System','⏱️ Uptime','🧠 RAM','💽 Disk','📊 Bot Info','⚙️ Version','👥 Groups','🧩 Command files','💾 Backup &amp; Data','💾 Last backup','🗄️ Data','🕒 Time'])
+    assert.ok(inside.includes(sec)&&!before.includes(sec),'only in details: '+sec);
+  assert.ok(!inside.includes('Connection')&&!inside.includes('👥 Group Mode'),'no duplicate partial in details');
+  // generic long screen: first lines partial, rest in details
+  const g=tc.richFromText('📋 Title\n'+Array.from({length:20},(_,i)=>'Line '+(i+1)+': value '+(i+1)).join('\n'));
+  const gd=g.indexOf('<details');assert.ok(gd>0&&g.slice(0,gd).includes('Line 1')&&g.slice(0,gd).includes('Line 5'),'generic partial first');
+  assert.ok(g.slice(gd).includes('Line 20')&&!g.slice(gd).includes('Line 1:'),'generic rest in details, no dup');
   assert.ok(html.includes('<table'),'arranged tables kept');
   assert.ok(!/sajano ache|Category select koro|Bot: Main Bot|Back = আগের/.test(html),'no filler');
   const kb=JSON.stringify(last().reply_markup||{});

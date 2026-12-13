@@ -1806,7 +1806,8 @@ def _collapsed_text(text):
     if "<blockquote expandable>" in str(text) or "<details" in str(text):
         return text  # idempotent: collapse never re-collapses/nests
     lines=[l for l in str(text).split("\n") if l.strip()]
-    return "\n".join(lines[:1]) + "\n<blockquote expandable>" + "\n".join(lines[1:]) + "</blockquote>"
+    n = min(5, max(1, len(lines) - 1))  # partial-first 3-6 lines
+    return "\n".join(lines[:n]) + "\n<blockquote expandable>" + "\n".join(lines[n:]) + "</blockquote>"
 def _is_long_text(text):
     t = re.sub(r"<[^>]+>", "", str(text or ""))
     return len(t) > 700 or len([l for l in t.split("\n") if l.strip()]) > 12
@@ -1831,18 +1832,34 @@ def _rich_details_html(text):
     head = ""
     while lines and not lines[0].strip(): lines.pop(0)
     if lines: head = re.sub(r"</?b>", "", lines.pop(0).strip())
-    body, lst = [], []
+    body, lst = [], []  # (html, lines, items-or-None)
     def flush():
-        if lst: body.append("<ul>" + "".join(f"<li>{x}</li>" for x in lst) + "</ul>"); lst.clear()
+        if lst:
+            it = list(lst)
+            body.append(("<ul>" + "".join(f"<li>{x}</li>" for x in it) + "</ul>", len(it), it)); lst.clear()
     for l in lines:
         t = l.strip()
         if not t: flush(); continue
         if t.startswith("•"): lst.append(t[1:].strip())
-        else: flush(); body.append(f"<p>{t}</p>")
+        else: flush(); body.append((f"<p>{t}</p>", 1, None))
     flush()
+    # Partial-first (Msk 2026-12-13 23:39): 3-6 lines visible, rest in details.
+    seen, cut, partial, rest = 0, 0, "", ""
+    while cut < len(body) and seen < 5:
+        h, n, it = body[cut]
+        if seen + n > 6 and it:
+            k = max(1, 5 - seen)
+            if k < n:
+                partial += "<ul>" + "".join(f"<li>{x}</li>" for x in it[:k]) + "</ul>"
+                rest = "<ul>" + "".join(f"<li>{x}</li>" for x in it[k:]) + "</ul>" + "".join(x[0] for x in body[cut+1:])
+                cut = len(body); break
+        if cut == len(body) - 1 and seen: break
+        partial += h; seen += n; cut += 1
+    if not rest: rest = "".join(x[0] for x in body[cut:])
     summary = "📊 Full Status" if "Status" in re.sub(r"<[^>]+>", "", head) else "📋 Full Details"
-    return (f"<h2>{head}</h2><details><summary>{summary}</summary>"
-            + "".join(body) + "</details>")[:30000]
+    if partial and rest:
+        return (f"<h2>{head}</h2>{partial}<details><summary>{summary}</summary>{rest}</details>")[:30000]
+    return (f"<h2>{head}</h2>" + "".join(x[0] for x in body))[:30000]
 def _try_rich_details(chat_id, text, reply_markup=None, message_id=None):
     """Long screen -> sendRichMessage/edit rich_message with details row.
     Returns message_id on success, None to fall back to classic path."""
