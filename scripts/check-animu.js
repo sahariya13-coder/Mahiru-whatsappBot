@@ -1,10 +1,12 @@
 'use strict';
-// .animu: all 9 types work, usage exact, tag sender/target, API failure safe.
+// .animu: all 40 types work, usage lists all, tag sender/target, API failure safe.
+// Telegram: 40 type buttons paginated (12/page), picker + ack confirm.
 const assert = require('assert');
 const animu = require('../commands/anime');
 
-const USAGE = 'ব্যবহার: .animu <ধরন>\nধরনসমূহ: nom, poke, cry, kiss, pat, hug, wink, face-palm, quote';
-const TYPES = ['nom', 'poke', 'cry', 'kiss', 'pat', 'hug', 'wink', 'face-palm', 'quote'];
+const USAGE = animu.USAGE;
+const TYPES = animu.SUPPORTED;
+const EXPECTED = ['nom', 'poke', 'cry', 'kiss', 'pat', 'hug', 'wink', 'face-palm', 'baka', 'bite', 'blush', 'bored', 'cuddle', 'dance', 'feed', 'happy', 'highfive', 'laugh', 'lurk', 'nod', 'nope', 'pout', 'run', 'shoot', 'shrug', 'slap', 'sleep', 'smile', 'smug', 'stare', 'think', 'thumbsup', 'tickle', 'wave', 'yawn', 'yeet', 'handshake', 'kick', 'punch', 'quote'];
 
 function mockSock(sent) {
     return {
@@ -31,7 +33,9 @@ const firstDone = (async () => {
         return { ok: true, status: 200, json: async () => ({ results: [{ url: 'https://nekos.best/api/v2/x/test.gif', anime_name: 'Test' }] }) };
     });
 
-    // All 9 types send something with Bangla caption/text + sender tag.
+    assert.deepStrictEqual(TYPES, EXPECTED, '40 types in order');
+    assert.ok(USAGE.includes('মোট 40টা') && EXPECTED.every(t => USAGE.includes(t)), 'usage lists all 40');
+    // All 40 types send something with Bangla caption/text + sender tag.
     for (const type of TYPES) {
         const sent = [];
         await animu.animeCommand(mockSock(sent), '120363@g.us', msg(), [type]);
@@ -89,7 +93,7 @@ const firstDone = (async () => {
         assert.ok(sent[0].payload.text.includes('Anime Quote'), 'quote local fallback');
     }
 
-    console.log('check-animu: OK (9 types + usage + tags + fallback)');
+    console.log('check-animu: OK (40 types + usage + tags + fallback)');
 })().catch((e) => { console.error(e); process.exit(1); });
 
 // ---- Telegram control: existing 🎌 Anime button -> 9 type buttons ----
@@ -125,18 +129,30 @@ const firstDone = (async () => {
     let r = await tc.handleTelegramUpdate(cb('x:info'), deps);
     assert.ok(JSON.stringify(lastKb()).includes('x:infopick:anime'), 'existing Anime button present');
 
-    // Tap it -> each type its own inline button, 2 per row, quote lone, Back/Main footer.
+    // Tap it -> paginated type buttons: collect all pages, 40 unique types.
     r = await tc.handleTelegramUpdate(cb('x:infopick:anime'), deps);
     assert.strictEqual(r.action, 'x-animu-menu');
-    const kb = lastKb();
-    const flat = kb.flat().map(b => b.callback_data);
-    for (const t of TYPES) assert.ok(flat.includes('x:animu:' + t), 'type button ' + t);
-    assert.strictEqual(kb[0].length, 2, '2 per row');
-    assert.strictEqual(kb[4].length, 1, 'quote lone full-width row');
-    assert.ok(flat.includes('nav:back') && flat.includes('menu'), 'Back + Main Menu footer: ' + JSON.stringify(kb));
-    // Coordinated colors: styles assigned, not all same.
-    const styles = kb.flat().map(b => b.style).filter(Boolean);
-    assert.ok(new Set(styles).size >= 2, 'varied button colors: ' + styles.join(','));
+    const seenTypes = [];
+    let kb = lastKb();
+    for (let page = 0; page < 4; page++) {
+        const flat = kb.flat().map(b => b.callback_data);
+        for (const d of flat) if (d.startsWith('x:animu:')) seenTypes.push(d.slice(8));
+        assert.strictEqual(kb[0].length, 2, '2 per row page ' + page);
+        assert.ok(flat.some(d => d.startsWith('x:animupage:')), 'page nav present page ' + page);
+        assert.ok(flat.includes('menu'), 'Main Menu footer page ' + page);
+        const styles = kb.flat().map(b => b.style).filter(Boolean);
+        assert.ok(new Set(styles).size >= 2, 'varied button colors page ' + page + ': ' + styles.join(','));
+        if (page < 3) {
+            assert.ok(flat.includes('x:animupage:' + (page + 1)), 'Next to page ' + (page + 1));
+            r = await tc.handleTelegramUpdate(cb('x:animupage:' + (page + 1)), deps);
+            assert.strictEqual(r.action, 'x-animu-menu');
+            kb = lastKb();
+        }
+    }
+    assert.deepStrictEqual(seenTypes, EXPECTED, 'all 40 type buttons across pages, no dup/missing');
+    // Prev works back to page 1.
+    r = await tc.handleTelegramUpdate(cb('x:animupage:0'), deps);
+    assert.ok(JSON.stringify(lastKb()).includes('x:animu:nom'), 'Prev back to first page');
 
     // No chat selected -> chat picker with real name, then send + ack confirm.
     r = await tc.handleTelegramUpdate(cb('x:animu:hug'), deps);
@@ -147,12 +163,13 @@ const firstDone = (async () => {
     assert.strictEqual(waSent.length, 1, 'one WhatsApp send');
     assert.ok(waSent[0].payload.gifPlayback && waSent[0].chatId === '120363@g.us', 'gif to selected chat');
     assert.ok(tgSent.some(m => String(m.body.text || '').includes('পাঠানো হচ্ছে')), 'pending shown before confirm');
-    assert.ok(lastText().includes('✅ WhatsApp confirm'), 'confirm after ack: ' + lastText());
+    // ✅ may be wrapped in a premium <tg-emoji> tag, so check parts.
+    assert.ok(lastText().includes('✅') && lastText().includes('WhatsApp confirm'), 'confirm after ack: ' + lastText());
 
     // Chat context retained -> next type sends directly, no picker.
     r = await tc.handleTelegramUpdate(cb('x:animu:kiss'), deps);
     assert.strictEqual(r.action, 'x-animu-ok');
     assert.strictEqual(waSent.length, 2, 'direct send with selected chat');
 
-    console.log('check-animu telegram: OK (9 type buttons + picker + ack confirm)');
+    console.log('check-animu telegram: OK (40 type buttons paginated + picker + ack confirm)');
 })().catch((e) => { console.error(e); process.exit(1); });
