@@ -1,0 +1,119 @@
+'use strict';
+// Regression (Msk 2026-12-13 09:00): new member joins, welcome never comes.
+// Baileys v7 group-participants.update can carry LIDMapping objects
+// ({ lid, pn }) with no id/jid; handleJoinEvent read only id/jid, so the
+// joiner was skipped as "no JID". Also: groupMetadata 'forbidden' right
+// after a join killed the whole welcome, and redelivered add events
+// could double-welcome. groups.upsert (restart snapshot) must stay silent
+// — that gate lives in main.js and is asserted statically below.
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const ROOT = path.join(__dirname, '..');
+const dataFile = path.join(ROOT, 'data', 'userGroupData.json');
+const backup = fs.existsSync(dataFile) ? fs.readFileSync(dataFile) : null;
+const histFile = path.join(process.cwd(), 'data', 'group-history.json');
+const histBackup = fs.existsSync(histFile) ? fs.readFileSync(histFile) : null;
+const restore = () => {
+    backup ? fs.writeFileSync(dataFile, backup) : fs.rmSync(dataFile, { force: true });
+    histBackup ? fs.writeFileSync(histFile, histBackup) : fs.rmSync(histFile, { force: true });
+};
+
+const { handleJoinEvent, resolveParticipantJids } = require('../commands/welcome');
+
+const G = '120363000000000000@g.us';
+function mockSock({ metadataFails = false } = {}) {
+    const sent = [];
+    return {
+        sent,
+        user: { id: '8801000000000:1@s.whatsapp.net', lid: '111111111111111:1@lid' },
+        store: { chats: { [G]: { name: 'Bot test' } } },
+        groupMetadata: async () => {
+            if (metadataFails) throw new Error('forbidden');
+            return {
+                subject: 'Bot test', desc: 'test group',
+                participants: [
+                    { id: '111111111111111@lid', phoneNumber: '8801000000000@s.whatsapp.net' },
+                    { id: '222222222222222@lid', phoneNumber: '8801999999999@s.whatsapp.net', notify: 'Murad' }
+                ]
+            };
+        },
+        sendMessage: async (chatId, content) => {
+            sent.push({ chatId, content });
+            return { key: { id: 'w' + sent.length } };
+        }
+    };
+}
+
+(async () => {
+    try {
+        // 1. Participant shapes all resolve (the actual bug).
+        assert.deepStrictEqual(
+            resolveParticipantJids({ lid: '222@lid', pn: '8801999@s.whatsapp.net' }),
+            { mentionJid: '222@lid', phoneJid: '8801999@s.whatsapp.net', jids: ['222@lid', '8801999@s.whatsapp.net'] });
+        assert.strictEqual(resolveParticipantJids('333@s.whatsapp.net').mentionJid, '333@s.whatsapp.net');
+        assert.strictEqual(resolveParticipantJids({ id: '444:2@lid' }).mentionJid, '444@lid');
+        assert.strictEqual(resolveParticipantJids({ phoneNumber: '8801888888888' }).phoneJid, '8801888888888@s.whatsapp.net');
+        assert.strictEqual(resolveParticipantJids({}).mentionJid, '');
+
+        // 2. {lid,pn} joiner (no id/jid) gets the welcome, tagged.
+        let sock = mockSock();
+        await handleJoinEvent(sock, G, [{ lid: '222222222222222@lid', pn: '8801999999999@s.whatsapp.net' }]);
+        assert.strictEqual(sock.sent.length, 1, 'welcome sent for {lid,pn} joiner');
+        const body = sock.sent[0].content.text || sock.sent[0].content.caption || '';
+        assert.ok(body.includes('Welcome to the Bot test'), body);
+        assert.ok(body.includes('স্বাগতম @222222222222222'), body);
+        assert.ok(body.includes('Member: #2'), body);
+        assert.ok((sock.sent[0].content.mentions || []).includes('222222222222222@lid'), 'real mention');
+        assert.ok(body.includes('.rules') || body.includes('RULES'), 'RULES button/hint: ' + body);
+
+        // 3. Redelivered same add event: no duplicate welcome.
+        await handleJoinEvent(sock, G, [{ lid: '222222222222222@lid', pn: '8801999999999@s.whatsapp.net' }]);
+        assert.strictEqual(sock.sent.length, 1, 'duplicate join event deduped');
+
+        // 4. groupMetadata forbidden: welcome still sends (cached name).
+        sock = mockSock({ metadataFails: true });
+        await handleJoinEvent(sock, G, [{ id: '555555555555555@lid' }]);
+        assert.strictEqual(sock.sent.length, 1, 'welcome sent despite metadata forbidden');
+        assert.ok((sock.sent[0].content.text || '').includes('@555555555555555'));
+
+        // 5. Bot/owner self-join: no welcome.
+        sock = mockSock();
+        await handleJoinEvent(sock, G, [{ lid: '111111111111111@lid', pn: '8801000000000@s.whatsapp.net' }]);
+        assert.strictEqual(sock.sent.length, 0, 'self-join gets no welcome');
+
+        // 6. Multiple joiners at once: each welcomed once.
+        sock = mockSock();
+        await handleJoinEvent(sock, G, [
+            { lid: '666666666666666@lid' }, { lid: '777777777777777@lid' }
+        ]);
+        assert.strictEqual(sock.sent.length, 2, 'both joiners welcomed');
+
+        // 7. Restart/history snapshot gate stays in main.js (no spam):
+        //    welcome only for real participant events, never groups.upsert.
+        const main = fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8');
+        assert.ok(/source !== 'groups\.upsert'[\s\S]{0,400}handleJoinEvent/.test(main),
+            'groups.upsert excluded from welcome');
+
+        // 8. History bundle trigger: {lid,pn} joiner must be a receiver
+        //    (same root cause silently emptied receivers before).
+        const gh = require('../lib/groupHistory');
+        gh.recordMessage({ key: { remoteJid: G, id: 'HIST1', participant: '222222222222222@lid' },
+            message: { conversation: 'ager message' }, messageTimestamp: 1765500000 });
+        const histCalls = [];
+        const histSock = { user: { id: '8801000000000:1@s.whatsapp.net', lid: '111111111111111:1@lid' },
+            sendGroupHistory: async (g, receivers, msgs) => { histCalls.push({ g, receivers, msgs }); } };
+        const histOk = await gh.sendHistoryToNewMembers(histSock, G,
+            [{ lid: '888888888888888@lid', pn: '8801777777777@s.whatsapp.net' }]);
+        assert.strictEqual(histOk, true, 'history bundle sent');
+        assert.deepStrictEqual(histCalls[0].receivers, ['888888888888888@lid']);
+        assert.ok(histCalls[0].msgs.some(m => m.key.id === 'HIST1'), 'stored messages in bundle');
+        // Bot's own join: no history to itself.
+        const selfOk = await gh.sendHistoryToNewMembers(histSock, G,
+            [{ lid: '111111111111111@lid', pn: '8801000000000@s.whatsapp.net' }]);
+        assert.strictEqual(selfOk, false, 'no history bundle to bot itself');
+        assert.strictEqual(histCalls.length, 1);
+
+        console.log('check-welcome-join: ALL PASS');
+    } finally { restore(); }
+})().catch(e => { restore(); console.error(e); process.exit(1); });

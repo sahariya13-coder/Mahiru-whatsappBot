@@ -23,7 +23,43 @@ async function welcomeCommand(sock, chatId, message, match) {
 
 // Remove the device part from Baileys JIDs before using them as mentions.
 function normalizeJid(jid) {
-    return String(jid || '').replace(/:\d+(?=@)/, '');
+    let raw = String(jid || '').trim().toLowerCase().replace(/:\d+(?=@)/, '');
+    // Bare phone number (some LID-mapping payloads) -> PN JID.
+    if (raw && !raw.includes('@')) {
+        const digits = raw.replace(/\D/g, '');
+        if (digits.length >= 8) raw = digits + '@s.whatsapp.net';
+    }
+    return raw;
+}
+
+// Baileys v7 group-participants.update may carry LIDMapping objects
+// ({ lid, pn }) with NO id/jid field (same shape isBotInParticipantUpdate
+// and goodbye already handle). Reading only participant.id/jid here made
+// every such joiner "a participant with no JID" -> silently skipped, so
+// the welcome never came (Msk 2026-12-13 09:00). Resolve every shape.
+function resolveParticipantJids(participant) {
+    const raw = typeof participant === 'string' || typeof participant === 'number'
+        ? [participant]
+        : [participant?.id, participant?.jid, participant?.lid, participant?.participantLid,
+           participant?.pn, participant?.phoneNumber, participant?.phone_number, participant?.participantPn];
+    const jids = [...new Set(raw.map(normalizeJid).filter(j => j.includes('@')))];
+    const mentionJid = jids.find(j => j.endsWith('@lid')) || jids[0] || '';
+    const phoneJid = jids.find(j => j.endsWith('@s.whatsapp.net')) || '';
+    return { mentionJid, phoneJid, jids };
+}
+
+// One welcome per joiner per group: Baileys can redeliver the same add
+// event; a real re-join minutes later still gets welcomed again.
+const welcomedRecently = new Map();
+const WELCOME_DEDUPE_MS = 10 * 60 * 1000;
+function alreadyWelcomed(groupId, jids) {
+    const now = Date.now();
+    for (const [k, t] of welcomedRecently) if (now - t > WELCOME_DEDUPE_MS) welcomedRecently.delete(k);
+    return jids.some(j => welcomedRecently.has(groupId + '|' + j));
+}
+function markWelcomed(groupId, jids) {
+    const now = Date.now();
+    for (const j of jids) welcomedRecently.set(groupId + '|' + j, now);
 }
 
 async function handleJoinEvent(sock, id, participants) {
@@ -38,27 +74,43 @@ async function handleJoinEvent(sock, id, participants) {
         }
 
         const customMessage = await getWelcome(id);
-        const groupMetadata = await sock.groupMetadata(id);
+        // groupMetadata can throw 'forbidden' right after a join (join
+        // propagation lag — same failure the new-group notice hit).
+        // Retry, then welcome anyway with the cached group name: a
+        // metadata read must never kill the welcome itself.
+        let groupMetadata = null;
+        for (let attempt = 1; attempt <= 3 && !groupMetadata; attempt++) {
+            try { groupMetadata = await sock.groupMetadata(id); }
+            catch (e) {
+                console.warn(`[WELCOME] groupMetadata failed (attempt ${attempt}/3) for ${id}:`, e?.message || e);
+                if (attempt < 3) await new Promise(r => setTimeout(r, attempt * 1200));
+            }
+        }
+        if (!groupMetadata) {
+            console.warn(`[WELCOME] metadata unavailable for ${id}; welcoming with cached name`);
+            groupMetadata = { subject: sock.store?.chats?.[id]?.name || sock.store?.chats?.[id]?.subject || '', desc: '', participants: [] };
+        }
 
         const groupName = groupMetadata.subject || 'Our Group';
         const groupDesc = groupMetadata.desc || 'No description available';
 
-        for (const participant of participants) {
-            const jid = typeof participant === 'string'
-                ? participant
-                : participant?.id || participant?.jid;
+        for (const participant of participants || []) {
+            const { mentionJid, phoneJid: participantPhoneJid, jids: participantJids } =
+                resolveParticipantJids(participant);
 
-            if (!jid) {
+            if (!mentionJid) {
                 console.log('[WELCOME] skipped a participant with no JID:', participant);
                 continue;
             }
-
-            const mentionJid = normalizeJid(jid);
+            if (alreadyWelcomed(id, participantJids)) {
+                console.log(`[WELCOME] duplicate join event for ${mentionJid} in ${id}; already welcomed, skipping`);
+                continue;
+            }
             // Never send a Welcome Message to the bot itself when Mahiru is added.
             const botJids = [sock?.user?.id, sock?.user?.lid]
                 .filter(Boolean)
                 .map(normalizeJid);
-            if (botJids.includes(mentionJid)) {
+            if (participantJids.some(j => botJids.includes(j))) {
                 console.log(`[WELCOME] skipped self-join (${mentionJid} is the bot/owner account) in ${id}`);
                 continue;
             }
@@ -72,7 +124,8 @@ async function handleJoinEvent(sock, id, participants) {
             ) || {};
             const memberName = participant?.name || participant?.notify || participant?.username
                 || metaParticipant.name || metaParticipant.notify || metaParticipant.username || '';
-            const phoneJid = [participant?.phoneNumber, metaParticipant.phoneNumber,
+            const phoneJid = [participantPhoneJid, participant?.phoneNumber, participant?.pn,
+                metaParticipant.phoneNumber,
                 mentionJid.endsWith('@s.whatsapp.net') ? mentionJid : '']
                 .map(normalizeJid).find(j => j.endsWith('@s.whatsapp.net')) || '';
             const memberNumber = phoneJid ? `+${phoneJid.split('@')[0]}` : '';
@@ -133,6 +186,7 @@ async function handleJoinEvent(sock, id, participants) {
                     mentions,
                     buttons: [{ text: 'RULES 📜', id: '.rules', type: 'quick_reply' }],
                 });
+                markWelcomed(id, participantJids);
                 console.log(`[WELCOME] sent to ${id} for ${mentionJid} via ${sent?.mode || 'interactive'}`);
             } catch (buttonError) {
                 console.error('[WELCOME] card failed, plain-text fallback:', buttonError?.message || buttonError);
@@ -140,6 +194,7 @@ async function handleJoinEvent(sock, id, participants) {
                     text: finalMessage,
                     mentions
                 });
+                markWelcomed(id, participantJids);
                 console.log(`[WELCOME] sent to ${id} for ${mentionJid} via plain-text fallback, id=${sent?.key?.id || 'unknown'}`);
             }
         }
@@ -150,5 +205,6 @@ async function handleJoinEvent(sock, id, participants) {
 
 module.exports = {
     welcomeCommand,
-    handleJoinEvent
+    handleJoinEvent,
+    resolveParticipantJids
 };

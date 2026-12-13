@@ -601,14 +601,44 @@ async function handleMessages(sock, messageUpdate, printLog) {
                         } catch (e) { console.warn('[TG MEDIA] forward failed:', e.message); }
                     })();
                 }
-                // Keyword / mention alert
+                // Text notice to Telegram (Msk 2026-12-13 08:58: group/
+                // inbox text message-e notice asto na, shudhu chobi/file
+                // asto). Same toggle/scope as media forward; own messages
+                // already excluded above, dedupe already ran. Plain text
+                // only — button/list replies are interactions, not chat.
+                let textNoticeSent = false;
+                if (!isViewOnce && !mediaType && mfAllowed && rawText &&
+                    require('./lib/telegramControl').isPlainTextMessage(unwrappedMessage)) {
+                    textNoticeSent = true;
+                    (async () => {
+                        try {
+                            const tc = require('./lib/telegramControl');
+                            let gName = groupLabel;
+                            if (isGroup && (!gName || gName === 'Group')) {
+                                try { gName = (await sock.groupMetadata?.(chatId))?.subject || gName; } catch {}
+                            }
+                            const ownerSender = await isOwnerOrSudo.isBotOwner(senderId, sock, chatId, message).catch(() => false);
+                            await tc.sendTextToTelegram({
+                                caption: tc.buildIncomingTextNotice({
+                                    senderName: message.pushName || '', isOwner: ownerSender,
+                                    isGroup, groupName: gName, text: rawText,
+                                    time: Number(message.messageTimestamp) ? Number(message.messageTimestamp) * 1000 : Date.now()
+                                }),
+                                chatId, msgId: message.key.id,
+                                participant: message.key.participant || '', fromMe: false
+                            });
+                        } catch (e) { console.warn('[TG TEXT] notice failed:', e.message); }
+                    })();
+                }
+                // Keyword / mention alert (skipped when the text notice
+                // above already carried this exact message — no duplicate)
                 const alerts = tgExtra.getAlerts();
                 const kw = rawText ? tgExtra.matchKeyword(rawText) : null;
-                if (kw) {
+                if (kw && !textNoticeSent) {
                     require('./lib/telegramControl').sendTelegramNotice(
                         `🔔 Keyword Alert: "${kw}"\n👤 ${message.pushName || 'WhatsApp User'}${isGroup ? '\n👥 ' + groupLabel : ''}\n💬 ${String(rawText).slice(0, 300)}`);
                 }
-                if (alerts.mention && isGroup) {
+                if (alerts.mention && isGroup && !textNoticeSent) {
                     const mentioned = unwrappedMessage?.extendedTextMessage?.contextInfo?.mentionedJid || [];
                     const botIds = [sock.user?.id, sock.user?.lid].filter(Boolean).map(v => String(v).split(':')[0].split('@')[0]);
                     if (mentioned.some(j => botIds.includes(String(j).split(':')[0].split('@')[0]))) {
@@ -3312,6 +3342,18 @@ async function handleGroupParticipantUpdate(sock, update) {
 
     } catch (error) {
         console.error('Error in handleGroupParticipantUpdate:', error);
+        // A failure in the bot-added/notice flow above must never swallow
+        // a real member join: still try the welcome (its own dedupe
+        // prevents a double welcome if it already ran).
+        try {
+            const { id, participants, action, source } = update || {};
+            const a = String(action || '').trim().toLowerCase();
+            if ((a === 'add' || a === 'invite') && source !== 'groups.upsert' &&
+                typeof id === 'string' && id.endsWith('@g.us')) {
+                await handleJoinEvent(sock, id, participants);
+                try { await require('./lib/groupHistory').sendHistoryToNewMembers(sock, id, participants); } catch {}
+            }
+        } catch (e) { console.error('[WELCOME] fallback join handler failed:', e?.message || e); }
     }
 }
 
