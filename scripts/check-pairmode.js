@@ -32,11 +32,19 @@ assert.throws(() => pm.setPairingMode('ios', null, tmp), /web.*android/);
 assert.strictEqual(pm.normalizeMode('ANDROID'), 'android');
 assert.strictEqual(pm.normalizeMode('junk'), null);
 
-// 2. Browser descriptor selection.
-const Browsers = { macOS: (b) => ['macOS', b], android: (v) => ['Android', v] };
-assert.deepStrictEqual(pm.browserForMode(Browsers, 'web'), ['macOS', 'Chrome']);
-assert.deepStrictEqual(pm.browserForMode(Browsers, 'android'), ['Android', '13']);
-assert.deepStrictEqual(pm.browserForMode(Browsers, undefined), ['macOS', 'Chrome'], 'unknown -> web default');
+// 2. Browser descriptor selection. Mock mirrors REAL Baileys 7.2.1
+// shapes: macOS(b)=['Mac OS',b,'14.4.1'], android(b)=[b,'Android',''].
+// (The old mock had android(v)=['Android',v], which hid the bug where
+// Browsers.android('13') sent display "Android (13)" -> 400 bad-request.)
+const Browsers = { macOS: (b) => ['Mac OS', b, '14.4.1'], android: (b) => [b, 'Android', ''] };
+assert.deepStrictEqual(pm.browserForMode(Browsers, 'web'), ['Mac OS', 'Chrome', '14.4.1']);
+assert.deepStrictEqual(pm.browserForMode(Browsers, undefined), ['Mac OS', 'Chrome', '14.4.1'], 'unknown -> web default');
+// Android + unregistered: display must be canonical "Chrome (Android)".
+const pairingTuple = pm.browserForMode(Browsers, 'android', false);
+assert.deepStrictEqual(pairingTuple, ['Android', 'Chrome', '']);
+assert.strictEqual(`${pairingTuple[1]} (${pairingTuple[0]})`, 'Chrome (Android)');
+// Android + registered: phone-class identity for view-once fanout.
+assert.deepStrictEqual(pm.browserForMode(Browsers, 'android', true), ['Chrome', 'Android', '']);
 
 // 3. Confirm-flow planner.
 assert.strictEqual(pm.planPairingChange('web', 'web', false).action, 'already');

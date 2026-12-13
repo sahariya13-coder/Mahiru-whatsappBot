@@ -369,7 +369,8 @@ async function createXeonBotInc() {
             // linked devices. Mode applies at pairing time only — an
             // already-linked session is unaffected until re-pair.
             browser: require('./lib/pairingMode').browserForMode(
-                Browsers, require('./lib/pairingMode').getPairingMode()),
+                Browsers, require('./lib/pairingMode').getPairingMode(),
+                !!state.creds.registered),
             auth: {
                 creds: state.creds,
                 keys: makeCacheableSignalKeyStore(state.keys, pino({ level: "fatal" }).child({ level: "fatal" })),
@@ -725,14 +726,14 @@ async function createXeonBotInc() {
         }
 
         // Clean the phone number - remove any non-digit characters
-        phoneNumber = require('./lib/phoneNumber').normalizeWhatsAppNumber(phoneNumber) || String(phoneNumber).replace(/[^0-9]/g, '')
+        phoneNumber = require('./lib/phoneNumber').normalizeWhatsAppNumber(phoneNumber)
 
-        // Validate the phone number using awesome-phonenumber.
-        // NEVER process.exit here: on hosting that just stops the
-        // deployment and the owner gets silence. Telegram stays alive so
-        // the owner can fix the number with Edit Number.
-        const pn = require('awesome-phonenumber');
-        if (!pn('+' + phoneNumber).isValid()) {
+        // Validate with the shared normalizer (BD local/international,
+        // Bangla digits, trunk-0 forms all accepted). NEVER process.exit
+        // here: on hosting that just stops the deployment and the owner
+        // gets silence. Telegram stays alive so the owner can fix the
+        // number with Edit Number.
+        if (!require('./lib/phoneNumber').isValidWhatsAppNumber(phoneNumber)) {
             console.log(chalk.red('Invalid phone number. Please enter your full international number (e.g., 15551234567 for US, 447911123456 for UK, etc.) without + or spaces.'));
             try { await require('./lib/telegramControl').sendPairingToTelegram({ error: 'Saved number-ta valid na. ✏️ Edit Number diye thik number dao, text code ekhanei asbe.' }); } catch (_) {}
             return null;
