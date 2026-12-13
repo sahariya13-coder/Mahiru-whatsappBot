@@ -1711,14 +1711,14 @@ COIN_PACKS = [
 COIN_PACK_MAP = {p[0]: p for p in COIN_PACKS}
 
 AUTO_CLAIM_PRESETS = [
-    ("00:02", "🌙 12:02 AM (00:02)", "🌙 রাত ১২:০২ (00:02)"),
-    ("06:00", "🌅 06:00 AM (06:00)", "🌅 সকাল ৬:০০ (06:00)"),
-    ("09:00", "☀️ 09:00 AM (09:00)", "☀️ সকাল ৯:০০ (09:00)"),
-    ("12:00", "🕛 12:00 PM (12:00)", "🕛 দুপুর ১২:০০ (12:00)"),
-    ("15:00", "🕒 03:00 PM (15:00)", "🕒 বিকাল ৩:০০ (15:00)"),
-    ("18:00", "🌆 06:00 PM (18:00)", "🌆 সন্ধ্যা ৬:০০ (18:00)"),
-    ("21:00", "🌃 09:00 PM (21:00)", "🌃 রাত ৯:০০ (21:00)"),
-    ("23:00", "🌙 11:00 PM (23:00)", "🌙 রাত ১১:০০ (23:00)"),
+    ("00:02", "🌙 12:02 AM", "🌙 রাত ১২:০২"),
+    ("06:00", "🌅 06:00 AM", "🌅 সকাল ৬:০০"),
+    ("09:00", "☀️ 09:00 AM", "☀️ সকাল ৯:০০"),
+    ("12:00", "🕛 12:00 PM", "🕛 দুপুর ১২:০০"),
+    ("15:00", "🕒 03:00 PM", "🕒 বিকাল ৩:০০"),
+    ("18:00", "🌆 06:00 PM", "🌆 সন্ধ্যা ৬:০০"),
+    ("21:00", "🌃 09:00 PM", "🌃 রাত ৯:০০"),
+    ("23:00", "🌙 11:00 PM", "🌙 রাত ১১:০০"),
 ]
 
 def to_bn_digits(val):
@@ -5747,8 +5747,8 @@ def handle_callbacks(call):
         add_footer_buttons(markup, lang=lang, include_home=False, include_close=False, back_callback="autoclaim_menu", back_label=L(lang, "❌ Cancel", "❌ বাতিল"))
         text = build_header("✍️ <b>ENTER CUSTOM TIME</b>", "✍️ <b>কাস্টম সময় লিখুন</b>", lang) + (
             "<blockquote>"
-            f"{L(lang, 'Send the daily auto-claim time in 24-hour format (<code>HH:MM</code>).', '২৪-ঘণ্টার ফরম্যাটে (<code>HH:MM</code>) আপনার পছন্দের সময় লিখে পাঠান।')}\n\n"
-            f"<i>{L(lang, 'Examples: <code>00:02</code> (12:02 AM), <code>08:30</code> (8:30 AM), <code>18:45</code> (6:45 PM)', 'উদাহরণ: <code>00:02</code> (রাত ১২:০২), <code>08:30</code> (সকাল ৮:৩০), <code>18:45</code> (সন্ধ্যা ৬:৪৫)')}</i>"
+            f"{L(lang, 'Send the daily auto-claim time in 12-hour format with AM/PM.', '১২-ঘণ্টার ফরম্যাটে AM/PM সহ আপনার পছন্দের সময় লিখে পাঠান।')}\n\n"
+            f"<i>{L(lang, 'Examples: <code>12:02 AM</code>, <code>8:30 AM</code>, <code>6:45 PM</code>', 'উদাহরণ: <code>12:02 AM</code> (রাত ১২:০২), <code>8:30 AM</code> (সকাল ৮:৩০), <code>6:45 PM</code> (সন্ধ্যা ৬:৪৫)')}</i>"
             "</blockquote>"
         )
         render_view(call.message.chat.id, text, reply_markup=markup, message_id=call.message.message_id)
@@ -6265,7 +6265,7 @@ def show_admin_user_view(chat_id, query_str, message_id=None):
         f"⚙️ <b>State:</b> {' | '.join(status_flags)}\n"
         f"👥 <b>Referrals:</b> <code>{_as_int(target_u.get('referral_count'), 0)}</code> | "
         f"📅 <b>Plan:</b> <code>{plan_lbl}</code>\n"
-        f"⏰ <b>Auto-Claim:</b> {'🟢 Enabled' if auto_on else '⏸️ Paused'} (<code>{esc(target_u.get('claim_times') or '00:02')}</code>)\n"
+        f"⏰ <b>Auto-Claim:</b> {'🟢 Enabled' if auto_on else '⏸️ Paused'} ({format_time_human((target_u.get('claim_times') or '00:02').split(',')[0].strip() or '00:02', 'en')})\n"
         f"🪙 <b>Coins:</b> <code>{target_u.get('current_coins') or 0:,}</code> | 🏆 <b>Lifetime:</b> <code>+{target_u.get('total_claimed') or 0:,}</code>\n"
         f"🔥 <b>Streak:</b> <code>{target_u.get('streak_days') or 0} Days</code> | 🕒 <b>Last Auto:</b> <code>{esc(target_u.get('last_auto_claim') or 'Never')}</code>\n\n"
         f"📱 <b>SIM Accounts ({len(sims)}/{MAX_SIMS_PER_USER}):</b>\n{sims_block}"
@@ -6988,7 +6988,7 @@ def handle_text_inputs(message):
 
     # 0. Handling Custom Auto-Claim Time Input
     if state in ["WAITING_TIME1", "WAITING_TIME2"]:
-        m = re.match(r"^([01]?\d|2[0-3]):([0-5]\d)$", text)
+        m = re.match(r"^(1[0-2]|0?[1-9]):([0-5]\d)\s*([AaPp][Mm])$", text.strip()) or re.match(r"^([01]?\d|2[0-3]):([0-5]\d)$", text.strip())
         if not m:
             err_markup = InlineKeyboardMarkup()
             add_footer_buttons(err_markup, lang=lang, include_home=False, include_close=False, back_callback="autoclaim_menu", back_label=L(lang, "❌ Cancel", "❌ বাতিল"))
@@ -6996,14 +6996,17 @@ def handle_text_inputs(message):
                 message.chat.id,
                 L(
                     lang,
-                    "⚠️ <b>Invalid Time Format!</b>\nPlease send time in <code>HH:MM</code> 24-hour format (e.g., <code>00:02</code>, <code>08:30</code>, or <code>18:45</code>):",
-                    "⚠️ <b>ভুল সময় ফরম্যাট!</b>\nদয়া করে ২৪-ঘণ্টার ফরম্যাটে (<code>HH:MM</code>) সময় লিখুন (যেমন: <code>00:02</code>, <code>08:30</code>, বা <code>18:45</code>):"
+                    "⚠️ <b>Invalid Time Format!</b>\nPlease send time in 12-hour format with AM/PM (e.g., <code>12:02 AM</code>, <code>8:30 AM</code>, or <code>6:45 PM</code>):",
+                    "⚠️ <b>ভুল সময় ফরম্যাট!</b>\nদয়া করে ১২-ঘণ্টার ফরম্যাটে AM/PM সহ সময় লিখুন (যেমন: <code>12:02 AM</code>, <code>8:30 AM</code>, বা <code>6:45 PM</code>):"
                 ),
                 reply_markup=err_markup
             )
             return
         h = int(m.group(1))
         m_min = int(m.group(2))
+        _ampm = m.group(3).upper() if m.lastindex and m.lastindex >= 3 and m.group(3) else None
+        if _ampm:
+            h = h % 12 + (12 if _ampm == "PM" else 0)
         formatted_time = f"{h:02d}:{m_min:02d}"
 
         save_user(user_id, claim_times=formatted_time, auto_claim=1, state=None)

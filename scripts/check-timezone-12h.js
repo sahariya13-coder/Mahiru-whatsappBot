@@ -24,4 +24,9 @@ for (const file of [...walk(path.join(root, 'commands')), ...walk(path.join(root
   if (src.includes("{ timeZone: 'Asia/Dhaka' }")) throw new Error('Dhaka display without explicit hour12: ' + path.relative(root, file));
   if (/rep\.hour \+ ':00'|cfg\.hour \+ ':00'/.test(src)) throw new Error('24-hour hour display: ' + path.relative(root, file));
 }
+mustNot(read('ryze/ryze_bot.py'), '24-hour format', 'Ryze 24-hour prompt');
+mustNot(read('ryze/ryze_bot.py'), '২৪-ঘণ্টার ফরম্যাটে', 'Ryze Bangla 24-hour prompt');
+mustNot(read('ryze/ryze_bot.py'), '(15:00)', 'Ryze preset 24-hour suffix');
+must(read('ryze/ryze_bot.py'), '12-hour format with AM/PM', 'Ryze 12-hour input prompt');
+mustNot(read('lib/telegramControl.js'), 'sokal ${pw.hour}:00', 'prayer raw 24-hour display');
 console.log('check-timezone-12h OK');
