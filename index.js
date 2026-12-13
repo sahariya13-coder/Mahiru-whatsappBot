@@ -2,6 +2,9 @@
  * Mahiru Shiina WhatsApp Bot
  * Credits: MSK
  */
+const BOOT_AT = Date.now();
+const bootLog = (stage) => console.log(`[BOOT +${((Date.now()-BOOT_AT)/1000).toFixed(1)}s] ${stage}`);
+bootLog('process start');
 const settings = require('./settings');
 const { notifyOwner, sendToBotInboxAndOwner } = require('./lib/ownerNotify');
 
@@ -335,8 +338,21 @@ async function createXeonBotInc() {
         let version;
         let isLatest = false;
         let versionSource = 'Baileys repository fallback';
+        // Fast restart: version lookup must never hang startup. 4s cap,
+        // last-good version cached in data/wa-version.json as fallback.
+        const withTimeout = (promise, ms, label) => Promise.race([
+            promise,
+            new Promise((_, reject) => setTimeout(() => reject(new Error(label + ' timed out after ' + ms + 'ms')), ms))
+        ]);
+        const versionCachePath = path.join(process.cwd(), 'data', 'wa-version.json');
+        const readVersionCache = () => {
+            try {
+                const cached = JSON.parse(fs.readFileSync(versionCachePath, 'utf8'));
+                return Array.isArray(cached?.version) && cached.version.length === 3 ? cached.version : null;
+            } catch { return null; }
+        };
         try {
-            const liveVersion = await fetchLatestWaWebVersion();
+            const liveVersion = await withTimeout(fetchLatestWaWebVersion(), 4000, 'Live WhatsApp Web version lookup');
             if (!Array.isArray(liveVersion?.version) || liveVersion.version.length !== 3) {
                 throw new Error('Live WhatsApp Web version response was invalid.');
             }
@@ -345,13 +361,26 @@ async function createXeonBotInc() {
             versionSource = 'live WhatsApp Web';
         } catch (liveVersionError) {
             console.warn('[WHATSAPP VERSION] Live version lookup failed; trying Baileys version:', liveVersionError?.message || liveVersionError);
-            const baileysVersion = await fetchLatestBaileysVersion();
-            if (!Array.isArray(baileysVersion?.version) || baileysVersion.version.length !== 3) {
-                throw new Error('Both WhatsApp Web version lookups returned an invalid version.');
+            try {
+                const baileysVersion = await withTimeout(fetchLatestBaileysVersion(), 4000, 'Baileys version lookup');
+                if (!Array.isArray(baileysVersion?.version) || baileysVersion.version.length !== 3) {
+                    throw new Error('Baileys version lookup returned an invalid version.');
+                }
+                version = baileysVersion.version;
+                isLatest = baileysVersion.isLatest === true;
+            } catch (baileysVersionError) {
+                const cached = readVersionCache();
+                if (!cached) throw baileysVersionError;
+                version = cached;
+                versionSource = 'cached last-good version';
+                console.warn('[WHATSAPP VERSION] Both lookups failed; using cached version ' + cached.join('.'));
             }
-            version = baileysVersion.version;
-            isLatest = baileysVersion.isLatest === true;
         }
+        try {
+            fs.mkdirSync(path.dirname(versionCachePath), { recursive: true });
+            fs.writeFileSync(versionCachePath, JSON.stringify({ version, savedAt: new Date().toISOString() }));
+        } catch {}
+        bootLog('WhatsApp version ready (' + versionSource + ')');
         console.log('[WHATSAPP VERSION] Using ' + versionSource + ': ' + version.join('.') + ' (isLatest=' + isLatest + ')');
         const { state, saveCreds } = await useMultiFileAuthState(`./session`)
         // Never request a second pairing code from an already-linked device session.
@@ -390,6 +419,7 @@ async function createXeonBotInc() {
         })
 
         activeSocket = XeonBotInc
+        bootLog('WhatsApp socket created, connecting');
         invalidateActiveAuth = () => { authSessionInvalidated = true; };
         try {
             const tg = require('./lib/telegramControl');
@@ -643,7 +673,7 @@ async function createXeonBotInc() {
                 console.error('Error sending connection message:', error.message)
             }
 
-            await delay(1999)
+            bootLog('WhatsApp connected (open)');
             console.log(chalk.yellow(`\n\n                  ${chalk.bold.blue(`[ ${global.botname || 'MAHIRU'} ]`)}\n\n`))
             console.log(chalk.cyan(`< ================================================== >`))
             console.log(chalk.magenta(`\n${global.themeemoji || '•'} CREDIT: MSK`))
@@ -921,6 +951,45 @@ function startXeonBotInc() {
     return startPromise
 }
 
+
+// Fast in-process restart for Telegram Restart button (Msk 2026-12-13:
+// "restart hote eto deri lage keno?"). Old flow process.exit(0): hosting
+// does NOT auto-restart a clean exit, and a panel Start re-runs
+// npm install on bot-hosting (256MB/25% CPU) — minutes of downtime.
+// Now: teardown socket, fresh socket same process, session/mode/data
+// untouched, no npm install. Resolves when WhatsApp is open again
+// (or after 45s cap) with timing for the Telegram stage message.
+let restartMainInProgress = false;
+global.__mahiruRestartMainBot = async () => {
+    if (restartMainInProgress) throw new Error('Restart already cholche, ektu wait koro.');
+    if (repairMainInProgress) throw new Error('Re-pair cholche, restart ekhon hobe na.');
+    restartMainInProgress = true;
+    const t0 = Date.now();
+    try {
+        console.log('[RESTART] requested at ' + new Date().toISOString());
+        if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+        const old = activeSocket;
+        activeSocket = null; // old socket's close handler ignores itself
+        try { old?.end?.(new Error('telegram-restart')); } catch {}
+        try { old?.ws?.close?.(); } catch {}
+        console.log(`[RESTART +${((Date.now()-t0)/1000).toFixed(1)}s] old socket closed`);
+        await delay(300);
+        await startXeonBotInc();
+        console.log(`[RESTART +${((Date.now()-t0)/1000).toFixed(1)}s] new socket started, waiting for WhatsApp open`);
+        const deadline = Date.now() + 45000;
+        while (Date.now() < deadline) {
+            if (activeSocket?.user) break;
+            await delay(250);
+        }
+        const connected = !!activeSocket?.user;
+        const seconds = Math.round((Date.now() - t0) / 100) / 10;
+        console.log(`[RESTART +${seconds}s] ${connected ? 'WhatsApp connected' : 'socket started, WhatsApp not open yet (45s cap)'}`);
+        return { connected, seconds };
+    } finally {
+        restartMainInProgress = false;
+    }
+};
+
 // In-process main-bot re-pair for Telegram Pairing Mode (Msk 2026-12-13).
 // The old flow archived the session then process.exit(0) hoping hosting
 // would restart it — bot-hosting/Wispbyte do NOT auto-restart a clean exit,
@@ -941,7 +1010,7 @@ global.__mahiruRepairMainBot = async (targetMode) => {
         activeSocket = null; // old socket's close handler now ignores itself
         try { old?.end?.(new Error('pairing-mode-repair')); } catch {}
         try { old?.ws?.close?.(); } catch {}
-        await delay(1500);
+        await delay(400);
         pm.setPairingMode(target);
         const archived = pm.archiveSessionDir(path.resolve('./session'), path.resolve('.'), 'session');
         try { require('./lib/telegramControl').setPairingInfo({ code: null, qr: null, registered: false, qrNoticeAt: 0, codeMessageId: null, sentCode: null }); } catch {}
@@ -955,8 +1024,13 @@ global.__mahiruRepairMainBot = async (targetMode) => {
 
 // Start the bot with error handling
 persistentDataReady.then(() => {
+    bootLog('persistent data ready');
     // Acquire before loading handlers or opening the WhatsApp socket.
     acquireMahiruInstanceLock();
+    // Telegram control FIRST so buttons respond during WhatsApp connect
+    // (started-guard inside prevents double polling on socket open).
+    try { require('./lib/telegramControl').startTelegramControl(() => activeSocket); bootLog('Telegram control polling started'); }
+    catch (tgError) { console.error('[TG CONTROL] Early startup failed:', tgError?.message || tgError); }
     // Load handlers and data-backed state only after local data recovery.
     ({ handleMessages, handleGroupParticipantUpdate, handleStatus } = require('./main'));
     // Clean only dedicated temp folders; session, database and backups are excluded.

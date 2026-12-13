@@ -12,7 +12,7 @@
     "start:fresh": "npm run reset-session && npm start",
     "install:panel": "npm install --legacy-peer-deps",
     "install:force": "npm install --force",
-    "test": "node scripts/validate.js && node scripts/check-no-raw-id.js && node scripts/check-group-notice.js && node scripts/check-viewonce.js && node scripts/check-reply-presets.js && node scripts/check-button-colors.js && node scripts/check-wa-ack.js && node scripts/check-nav-back.js && node scripts/check-animu.js && node scripts/check-hangman.js && node scripts/check-shayari.js && node scripts/check-joke.js && node scripts/check-fun-mention.js && node scripts/check-fun-lang.js && node scripts/check-fun15.js && node scripts/check-text-notice.js && node scripts/check-welcome-join.js && node scripts/check-pairmode.js && node scripts/check-phone-number.js"
+    "test": "node scripts/validate.js && node scripts/check-no-raw-id.js && node scripts/check-group-notice.js && node scripts/check-viewonce.js && node scripts/check-reply-presets.js && node scripts/check-button-colors.js && node scripts/check-wa-ack.js && node scripts/check-nav-back.js && node scripts/check-animu.js && node scripts/check-hangman.js && node scripts/check-shayari.js && node scripts/check-joke.js && node scripts/check-fun-mention.js && node scripts/check-fun-lang.js && node scripts/check-fun15.js && node scripts/check-text-notice.js && node scripts/check-welcome-join.js && node scripts/check-pairmode.js && node scripts/check-phone-number.js && node scripts/check-fast-restart.js"
   },
   "keywords": [
     "whatsapp-bot"
