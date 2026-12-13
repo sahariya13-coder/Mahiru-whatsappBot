@@ -97,13 +97,12 @@ async function ownerCommand(sock, chatId, message = null) {
         { icon: '👤', label: 'NAME', value: ownerDisplay },
         { icon: '🏷️', label: 'BRAND', value: botTitle },
         { icon: '🆔', label: 'HANDLE', value: `@${ownerHandle}` },
-        { icon: '🔗', label: 'WHATSAPP', value: `wa.me/${ownerHandle}` },
         { icon: '🤖', label: 'SYSTEM', value: `Mahiru v${versionClean}` },
         { icon: '🛠️', label: 'SERVICES', value: 'Mahiru Shiina • WhatsApp Bot • AI' },
         { icon: '🕒', label: 'LOCAL TIME', value: `${timeInfo.time} (${timeInfo.date})` }
     ]);
 
-    const bodyText = `${profileCard}\n\n💡 _ওনারের সাথে WhatsApp-এ যোগাযোগ করতে WhatsApp লিংকটি ব্যবহার করো।_`;
+    const bodyText = `${profileCard}\n\n💡 _ওনারের username tag: @${ownerHandle}_`;
 
     // ২. যোগাযোগের বাটন — ফোন নম্বর প্রকাশ নয়
     const buttons = [
@@ -130,7 +129,7 @@ async function ownerCommand(sock, chatId, message = null) {
     } catch (error) {
         console.error('❌ [owner] Error sending owner card:', error?.message || error);
         try {
-            await sock.sendMessage(chatId, { text: `👑 *Bot Owner:* ${ownerDisplay}\n🆔 *Username:* @${ownerHandle}\n🔗 *WhatsApp:* wa.me//${ownerHandle}` }, message ? { quoted: message } : {});
+            await sock.sendMessage(chatId, { text: `👑 *Bot Owner:* ${ownerDisplay}\n🆔 *Username:* @${ownerHandle}` }, message ? { quoted: message } : {});
         } catch {}
     }
 }

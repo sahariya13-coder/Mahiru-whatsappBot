@@ -1146,7 +1146,7 @@ async function handleOwnerOmniCommand(sock, chatId, message, rawOwnerText, isVoi
                     } else {
                         const leads = getLeads();
                         reports.push(leads.length
-                            ? '💼 *সর্বশেষ লিডস:*\n' + leads.slice(-5).reverse().map((l, i) => `${i + 1}. *${l.name}* (+${l.phone}): ${l.message}`).join('\n')
+                            ? '💼 *সর্বশেষ লিডস:*\n' + leads.slice(-5).reverse().map((l, i) => `${i + 1}. *${l.name && l.name !== 'Unknown' ? '@' + l.name : 'একজন member'}*: ${l.message}`).join('\n')
                             : '📭 কোনো লিড জমা হয়নি।');
                     }
                     break;

@@ -30,9 +30,7 @@ const { suggestCommand } = require('./lib/commandSuggest');
 const groupAccess = require('./lib/groupAccess');
 const { formatUserLabel } = require('./lib/displayName');
 const OWNER_CONTACT_USERNAME = String(settings.ownerUsername || 'MSKBro0').replace(/^@+/, '');
-const OWNER_CONTACT_LINK = OWNER_CONTACT_USERNAME
-    ? 'https://wa.me/' + OWNER_CONTACT_USERNAME
-    : '';
+const OWNER_CONTACT_TAG = OWNER_CONTACT_USERNAME ? '@' + OWNER_CONTACT_USERNAME : '';
 const groupOwnerNoticeInFlight = new Set();
 const groupPublicNoticeInFlight = new Set();
 const groupActivationTriggerNoticeInFlight = new Set();
@@ -793,8 +791,8 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
                     await sock.sendMessage(chatId, {
                         text: action === 'activate'
-                            ? '✅ *Group Active করা হয়েছে!*\n\n🆔 Group ID: ' + pendingGroupId + (OWNER_CONTACT_LINK ? '\n👤 Bot Owner: ' + OWNER_CONTACT_LINK : '')
-                            : '⏸️ *Group Deactivate করা হয়েছে।*\n\n🆔 Group ID: ' + pendingGroupId + (OWNER_CONTACT_LINK ? '\n👤 Bot Owner: ' + OWNER_CONTACT_LINK : '')
+                            ? '✅ *Group Active করা হয়েছে!*\n\n🆔 Group ID: ' + pendingGroupId + (OWNER_CONTACT_TAG ? '\n👤 Bot Owner: ' + OWNER_CONTACT_TAG : '')
+                            : '⏸️ *Group Deactivate করা হয়েছে।*\n\n🆔 Group ID: ' + pendingGroupId + (OWNER_CONTACT_TAG ? '\n👤 Bot Owner: ' + OWNER_CONTACT_TAG : '')
                     }, { quoted: message });
                     return;
                 }
@@ -909,7 +907,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             if (!isGroupActivationCommand) {
                 if (isCommand || isBotMentioned) {
                     await sock.sendMessage(chatId, {
-                        text: `⏸️ *এই গ্রুপে Mahiru এখনো Active নয়।*\n\nBot Owner-কে Activation নোটিশে Reply করে *Active* লিখতে বলুন।\n\n👤 Bot Owner: ${OWNER_CONTACT_LINK || 'Bot Owner'}`,
+                        text: `⏸️ *এই গ্রুপে Mahiru এখনো Active নয়।*\n\nBot Owner-কে Activation নোটিশে Reply করে *Active* লিখতে বলুন।\n\n👤 Bot Owner: ${OWNER_CONTACT_TAG || 'Bot Owner'}`,
                         linkPreview: null
                     }, { quoted: message });
 
@@ -1334,10 +1332,10 @@ async function handleMessages(sock, messageUpdate, printLog) {
                     } else if (['.addowner', '.grant', '.giveaccess'].includes(cmd)) {
                         const name = args.slice(1).join(' ');
                         const result = dynamicOwners.grantDynamicOwner({ phone, name });
-                        await sock.sendMessage(chatId, { text: result.ok ? '✅ ' + (name || 'একজন member') + ' (https://wa.me/' + phone + ') Dynamic Owner হিসেবে যোগ হয়েছে।' : '❌ ' + result.error }, { quoted: message });
+                        await sock.sendMessage(chatId, { text: result.ok ? '✅ ' + (name ? '@' + name : 'একজন member') + ' Dynamic Owner হিসেবে যোগ হয়েছে।' : '❌ ' + result.error }, { quoted: message });
                     } else {
                         const result = dynamicOwners.revokeDynamicOwner(phone);
-                        await sock.sendMessage(chatId, { text: result.ok ? '🚫 একজন member (https://wa.me/' + phone + ')-এর Dynamic Owner access বাতিল হয়েছে।' : '❌ ' + result.error }, { quoted: message });
+                        await sock.sendMessage(chatId, { text: result.ok ? '🚫 একজন member-এর Dynamic Owner access বাতিল হয়েছে।' : '❌ ' + result.error }, { quoted: message });
                     }
                 }
                 commandExecuted = true;
@@ -1626,7 +1624,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 if (!isGroup) {
                     await sock.sendMessage(chatId, { text: 'এই কমান্ডটি গ্রুপে ব্যবহার করুন।' }, { quoted: message });
                 } else {
-                    await sock.sendMessage(chatId, { text: `Group ID: ${chatId}\nStatus: ${groupAccess.isActive(chatId) ? 'Active' : 'Not Active'}\nOwner: ${OWNER_CONTACT_LINK || 'Bot Owner'}` }, { quoted: message });
+                    await sock.sendMessage(chatId, { text: `Group ID: ${chatId}\nStatus: ${groupAccess.isActive(chatId) ? 'Active' : 'Not Active'}\nOwner: ${OWNER_CONTACT_TAG || 'Bot Owner'}` }, { quoted: message });
                 }
                 commandExecuted = true;
                 break;
@@ -3013,7 +3011,7 @@ async function handleGroupParticipantUpdate(sock, update) {
                                 `📛 *Group Name:* ${groupName}`,
                                 `👤 *যিনি Add করেছেন:* ${adderTag}`,
                                 `📌 *Status:* ${groupAccess.isActive(id) ? 'আগে থেকেই Active' : 'Pending — এখনো Active নয়'}`,
-                                OWNER_CONTACT_LINK ? `👑 *Bot Owner:* ${OWNER_CONTACT_LINK}` : '',
+                                OWNER_CONTACT_TAG ? `👑 *Bot Owner:* ${OWNER_CONTACT_TAG}` : '',
                                 `⏰ *সময়:* ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })}`,
                                 '',
                                 '🔒 গ্রুপটি Active করতে হলে Bot Owner-এর সাথে যোগাযোগ করুন।'
@@ -3048,7 +3046,7 @@ async function handleGroupParticipantUpdate(sock, update) {
                                             `📛 *Group Name:* ${groupName}`,
                                             `👤 *যিনি Add করেছেন:* ${adderTag}`,
                                             `📌 *Status:* ${groupAccess.isActive(id) ? 'আগে থেকেই Active' : 'Pending — এখনো Active নয়'}`,
-                                            OWNER_CONTACT_LINK ? `👑 *Bot Owner:* ${OWNER_CONTACT_LINK}` : '',
+                                            OWNER_CONTACT_TAG ? `👑 *Bot Owner:* ${OWNER_CONTACT_TAG}` : '',
                                             `⏰ *সময়:* ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })}`,
                                             '',
                                             '🔒 গ্রুপটি Active করতে হলে Bot Owner-এর সাথে যোগাযোগ করুন।'
