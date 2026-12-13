@@ -1647,10 +1647,39 @@ def _gridify(markup):
     except Exception:
         return markup
 
+def _with_toggle_state_list(text, markup):
+    """Toggle screens: top text lists each ON/OFF (Msk 2026-12-14).
+    Derived from button labels; ui_edit edits same message in place."""
+    try:
+        if not isinstance(text, str) or markup is None:
+            return text
+        import re as _re
+        states = []
+        for row in getattr(markup, "keyboard", []) or []:
+            for btn in row or []:
+                t = str(getattr(btn, "text", "") or "").strip()
+                m = _re.match(r"^(?:\d+\.\s*)?(.+?):\s*(ON|OFF)\b", t) or _re.match(r"^(?:🟢|🔴)\s*(.+?)\s+(ON|OFF)$", t)
+                if m:
+                    states.append((m.group(1).strip(), m.group(2)))
+        if not states:
+            return text
+        plain = _re.sub(r"<[^>]+>", "", text)
+        missing = [(i, lb, st) for i, (lb, st) in enumerate(states, 1)
+                   if not _re.search(_re.escape(lb) + r"[^\n]*\b" + st + r"\b", plain)]
+        if not missing:
+            return text
+        lines = [f"{i}. {lb} — {st} {'✅' if st == 'ON' else '❌'}" for i, lb, st in missing]
+        parts = text.split("\n")
+        head, rest = parts[0], "\n".join(parts[1:]).lstrip("\n")
+        return "\n".join([head] + lines + (["", rest] if rest else []))
+    except Exception:
+        return text
+
 def ui_send(chat_id, text, **kwargs):
     """Sends a message with 429/403 safety, upgrading HTML emojis to Telegram Premium <tg-emoji>."""
     if kwargs.get("reply_markup") is not None:
         kwargs["reply_markup"] = _nav_inject(_gridify(kwargs["reply_markup"]))
+    text = _with_toggle_state_list(text, kwargs.get("reply_markup"))
     if kwargs.get("parse_mode", "HTML") is not None:
         _rid = _try_rich_details(chat_id, text, kwargs.get("reply_markup"))
         if _rid is not None:
@@ -1665,6 +1694,7 @@ def ui_edit(text, chat_id, message_id, **kwargs):
     """Edits a message with 429/403 safety, upgrading HTML emojis to Telegram Premium <tg-emoji>."""
     if kwargs.get("reply_markup") is not None:
         kwargs["reply_markup"] = _nav_inject(_gridify(kwargs["reply_markup"]))
+    text = _with_toggle_state_list(text, kwargs.get("reply_markup"))
     if kwargs.get("parse_mode", "HTML") is not None:
         _rid = _try_rich_details(chat_id, text, kwargs.get("reply_markup"), message_id)
         if _rid is not None:
