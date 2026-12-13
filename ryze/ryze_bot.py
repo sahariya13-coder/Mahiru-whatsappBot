@@ -335,14 +335,15 @@ def get_referral_settings():
     try:
         with open(_ref_settings_path(), encoding="utf-8") as f:
             d = json.load(f)
-        return {"enabled": bool(d.get("enabled", True)), "target": max(1, min(1000, int(d.get("target", 5))))}
+        return {"enabled": bool(d.get("enabled", True)), "target": max(1, min(1000, int(d.get("target", 5)))), "reward_days": max(1, min(3650, int(d.get("reward_days", 90))))}
     except Exception:
-        return {"enabled": True, "target": 5}
-def save_referral_settings(enabled=None, target=None):
+        return {"enabled": True, "target": 5, "reward_days": 90}
+def save_referral_settings(enabled=None, target=None, reward_days=None):
     with _REF_SETTINGS_LOCK:
         cur = get_referral_settings()
         if enabled is not None: cur["enabled"] = bool(enabled)
         if target is not None: cur["target"] = max(1, min(1000, int(target)))
+        if reward_days is not None: cur["reward_days"] = max(1, min(3650, int(reward_days)))
         path = _ref_settings_path(); os.makedirs(os.path.dirname(path), exist_ok=True)
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f: json.dump(cur, f)
@@ -352,6 +353,8 @@ def get_required_referrals():
     return get_referral_settings()["target"]
 def referral_enabled():
     return get_referral_settings()["enabled"]
+def get_reward_days():
+    return get_referral_settings()["reward_days"]
 SUBSCRIPTION_DAYS = 90
 SUBSCRIPTION_SECONDS = SUBSCRIPTION_DAYS * 86400
 _BOT_USERNAME_CACHE = None
@@ -490,7 +493,7 @@ def finalize_pending_referral_if_verified(user_id, tg_user=None):
         while (new_total - consumed) >= get_required_referrals():
             consumed += get_required_referrals()
             base_ts = max(now_ts, new_exp)
-            new_exp = base_ts + SUBSCRIPTION_SECONDS
+            new_exp = base_ts + get_reward_days() * 86400
             unlocked_now = True
         cycle_refs = max(0, new_total - consumed)
         save_user(
@@ -504,16 +507,16 @@ def finalize_pending_referral_if_verified(user_id, tg_user=None):
     friend_name = esc((getattr(tg_user, "first_name", None) if tg_user else None) or L(ref_lang, "Friend", "বন্ধু"))
     if unlocked_now:
         exp_str = _format_sub_expiry_str(new_exp, ref_lang)
-        days_bn = to_bn_digits(SUBSCRIPTION_DAYS)
+        days_bn = to_bn_digits(get_reward_days())
         msg_txt = (
-            f"🎉 <b>{L(ref_lang, f'{SUBSCRIPTION_DAYS}-Day Subscription Unlocked!', f'{days_bn} দিনের সাবস্ক্রিপশন আনলক হয়েছে!')}</b>\n\n"
+            f"🎉 <b>{L(ref_lang, f'{get_reward_days()}-Day Subscription Unlocked!', f'{days_bn} দিনের সাবস্ক্রিপশন আনলক হয়েছে!')}</b>\n\n"
             f"<blockquote>"
             f"👤 <b>{L(ref_lang, 'Latest Friend', 'নতুন বন্ধু')}:</b> <b>{friend_name}</b>\n"
             f"👥 <b>{L(ref_lang, 'Total Verified Referrals', 'মোট ভেরিফাইড রেফার')}:</b> <code>{new_total}</code>\n"
-            f"🔓 <b>{L(ref_lang, 'Plan Status', 'প্ল্যান স্ট্যাটাস')}:</b> 🟢 {L(ref_lang, f'Active ({SUBSCRIPTION_DAYS} Days)', f'সক্রিয় ({days_bn} দিন)')}\n"
+            f"🔓 <b>{L(ref_lang, 'Plan Status', 'প্ল্যান স্ট্যাটাস')}:</b> 🟢 {L(ref_lang, f'Active ({get_reward_days()} Days)', f'সক্রিয় ({days_bn} দিন)')}\n"
             f"📅 <b>{L(ref_lang, 'Valid Until', 'মেয়াদ')}:</b> <code>{esc(exp_str)}</code>"
             f"</blockquote>\n\n"
-            f"👉 {L(ref_lang, f'Login & Auto-Claim are now unlocked for {SUBSCRIPTION_DAYS} days!', f'এখন আপনার লগইন এবং {days_bn} দিনের অটো-ক্লেইম চালু হয়ে গেছে!')}"
+            f"👉 {L(ref_lang, f'Login & Auto-Claim are now unlocked for {get_reward_days()} days!', f'এখন আপনার লগইন এবং {days_bn} দিনের অটো-ক্লেইম চালু হয়ে গেছে!')}"
         )
         mk = InlineKeyboardMarkup()
         if not ref_logged_in:
@@ -2792,13 +2795,7 @@ def build_admin_report_markup(page=0, total_pages=1):
         pbtn("📦 Export", callback_data="admin_export_db", style="primary")
     )
     _rs = get_referral_settings()
-    markup.row(
-        pbtn("➖ Refer Target", callback_data="admin_ref_minus", style="primary"),
-        pbtn(f"🎯 Target: {_rs['target']}", callback_data="admin_ref_show", style="primary"),
-        pbtn("➕ Refer Target", callback_data="admin_ref_plus", style="success"),
-    )
-    markup.row(pbtn("📢 Force Join Channels", callback_data="admin_fj_list", style="primary"))
-    markup.row(pbtn("🟢 Refer ON" if _rs["enabled"] else "🔴 Refer OFF", callback_data="admin_ref_toggle", style="success" if _rs["enabled"] else "danger"))
+    markup.row(pbtn(f"👥 Refer Control · 🎯 {_rs['target']} · {'🟢 ON' if _rs['enabled'] else '🔴 OFF'}", callback_data="admin_ref_show", style="primary"))
     markup.row(
         pbtn("🏠 Home", callback_data="main_menu", style="primary"),
         pbtn("🎡 Emoji Picker", callback_data="ep_slots_0", style="primary"),
@@ -2820,8 +2817,54 @@ def build_force_join_admin():
     for c in chans:
         markup.row(pbtn(f"🗑 Delete {c['chat_id']}", callback_data=f"admin_fj_del_{c['chat_id'].lstrip('@')}", style="danger"))
     markup.row(pbtn("➕ Add Channel", callback_data="admin_fj_add", style="success"))
-    markup.row(pbtn("⬅️ Admin Panel", callback_data="admin_page_0", style="primary"))
+    markup.row(pbtn("⬅️ Refer Control", callback_data="admin_ref_show", style="primary"), pbtn("🏠 Admin Panel", callback_data="admin_page_0", style="primary"))
     return "\n".join(lines), markup
+
+_REF_AWAIT = {}  # admin_id -> "target"|"reward"
+def _refer_stats():
+    users = [u for u in load_backup_users().values() if isinstance(u, dict)]
+    referrers = [u for u in users if _as_int(u.get("referral_count"), 0) > 0]
+    total = sum(_as_int(u.get("referral_count"), 0) for u in users)
+    pending = sum(1 for u in users if u.get("referred_by") and not _as_int(u.get("referral_verified"), 0))
+    now_ts = int(time.time())
+    active = sum(1 for u in users if _as_int(u.get("sub_expires_at"), 0) > now_ts)
+    top = sorted(referrers, key=lambda u: -_as_int(u.get("referral_count"), 0))[:10]
+    return {"referrers": len(referrers), "total": total, "pending": pending, "active": active, "top": top}
+def build_refer_admin(view="main"):
+    st = get_referral_settings(); chans = get_required_channels(); stats = _refer_stats()
+    lines = [apply_flow("", step=1, total=1, title="Refer Control", chips={"Target": st["target"], "Status": "ON" if st["enabled"] else "OFF", "Reward": f"{st['reward_days']}d", "Channels": len(chans)}) + "\n"]
+    lines.append(f"🎯 <b>Refer Target:</b> <code>{st['target']}</code>  ·  👥 <b>Referral:</b> {'🟢 ON' if st['enabled'] else '🔴 OFF'}")
+    lines.append(f"🎁 <b>Reward:</b> target পূরণে <code>{st['reward_days']} দিন</code> subscription")
+    lines.append(f"📢 <b>Force Join:</b> <code>{len(chans)}</code> channel")
+    lines.append(f"📊 <b>Stats:</b> referrer <code>{stats['referrers']}</code> · verified refer <code>{stats['total']}</code> · pending <code>{stats['pending']}</code> · active plan <code>{stats['active']}</code>")
+    markup = InlineKeyboardMarkup(row_width=3)
+    if view == "stats":
+        lines.append("\n🏆 <b>Top Referrers</b>")
+        if stats["top"]:
+            for i, u in enumerate(stats["top"], 1):
+                nm = esc(u.get("first_name") or "User"); un = f"@{esc(u.get('username'))}" if u.get("username") else ""
+                lines.append(f"{i}. <b>{nm}</b> {un} — <code>{_as_int(u.get('referral_count'),0)}</code> refer")
+        else:
+            lines.append("এখনো কোনো referral নাই।")
+        markup.row(pbtn("⬅️ Refer Control", callback_data="admin_ref_show", style="primary"))
+        return "\n".join(lines), markup
+    if view == "reset_confirm":
+        lines.append("\n⚠️ <b>সব user-এর referral count reset হবে।</b> Active plan-এর মেয়াদ থাকবে। Sure?")
+        markup.row(pbtn("✅ হ্যাঁ, Reset", callback_data="admin_ref_reset_yes", style="danger"), pbtn("❌ Cancel", callback_data="admin_ref_show", style="primary"))
+        return "\n".join(lines), markup
+    markup.row(pbtn("➖ Target", callback_data="admin_ref_minus", style="primary"), pbtn(f"🎯 Set: {st['target']}", callback_data="admin_ref_set_target", style="primary"), pbtn("➕ Target", callback_data="admin_ref_plus", style="success"))
+    markup.row(pbtn("🟢 Refer ON" if st["enabled"] else "🔴 Refer OFF", callback_data="admin_ref_toggle", style="success" if st["enabled"] else "danger"))
+    markup.row(pbtn("➖ Reward", callback_data="admin_ref_reward_minus", style="primary"), pbtn(f"🎁 Set: {st['reward_days']}d", callback_data="admin_ref_set_reward", style="primary"), pbtn("➕ Reward", callback_data="admin_ref_reward_plus", style="success"))
+    markup.row(pbtn("📢 Force Join Channels", callback_data="admin_fj_list", style="primary"), pbtn("📊 Stats / List", callback_data="admin_ref_stats", style="primary"))
+    markup.row(pbtn("♻️ Reset Referrals", callback_data="admin_ref_reset", style="danger"))
+    markup.row(pbtn("⬅️ Admin Panel", callback_data="admin_page_0", style="primary"), pbtn("❌ Close", callback_data="close_message", style="danger"))
+    return "\n".join(lines), markup
+def reset_all_referrals():
+    n = 0
+    for uid, u in list(load_backup_users().items()):
+        if isinstance(u, dict) and (_as_int(u.get("referral_count"),0) or _as_int(u.get("referrals_consumed"),0)):
+            save_user(int(uid), _sync_sim=False, referral_count=0, referrals_consumed=0); n += 1
+    return n
 
 def generate_admin_report_text(page=0, per_page=10):
     """Generates paginated Admin Dashboard summary text plus (clamped_page, total_pages)."""
@@ -3746,7 +3789,7 @@ def expire_overdue_subscriptions(now_ts=None):
         fresh_u = get_user(uid) or u
         total, cycle, rem, _exp = get_referral_progress(fresh_u)
         ref_link, share_url = _build_referral_links(uid)
-        days_bn = to_bn_digits(SUBSCRIPTION_DAYS)
+        days_bn = to_bn_digits(get_reward_days())
         msg_txt = build_header(
             f"⏰ <b>{SUBSCRIPTION_DAYS}-DAY SUBSCRIPTION EXPIRED</b>",
             f"⏰ <b>{days_bn} দিনের সাবস্ক্রিপশন শেষ হয়েছে</b>",
@@ -5584,22 +5627,31 @@ def handle_callbacks(call):
         )
         show_admin_user_view(call.message.chat.id, str(target_uid), message_id=call.message.message_id)
 
-    elif data in ("admin_ref_plus", "admin_ref_minus", "admin_ref_toggle", "admin_ref_show"):
+    elif data.startswith("admin_ref_"):
         if user_id != ADMIN_ID:
-            _safe_answer("⛔ Admin only", show_alert=True)
+            _safe_answer("⛔ Admin only", show_alert=True)  # non-admin: no info shown
         else:
-            _cur = get_referral_settings()
-            if data == "admin_ref_plus":
-                _st = save_referral_settings(target=_cur["target"] + 1)
-            elif data == "admin_ref_minus":
-                _st = save_referral_settings(target=_cur["target"] - 1)
-            elif data == "admin_ref_toggle":
-                _st = save_referral_settings(enabled=not _cur["enabled"])
-            else:
-                _st = _cur
-            _safe_answer(f"🎯 Target {_st['target']} · Refer {'ON' if _st['enabled'] else 'OFF'}")
-            text, cur_pg, total_pgs = generate_admin_report_text(page=0)
-            render_view(call.message.chat.id, text, reply_markup=build_admin_report_markup(cur_pg, total_pgs), message_id=call.message.message_id)
+            _cur = get_referral_settings(); _view = "main"
+            if data == "admin_ref_plus": save_referral_settings(target=_cur["target"] + 1)
+            elif data == "admin_ref_minus": save_referral_settings(target=_cur["target"] - 1)
+            elif data == "admin_ref_toggle": save_referral_settings(enabled=not _cur["enabled"])
+            elif data == "admin_ref_reward_plus": save_referral_settings(reward_days=_cur["reward_days"] + 1)
+            elif data == "admin_ref_reward_minus": save_referral_settings(reward_days=_cur["reward_days"] - 1)
+            elif data in ("admin_ref_set_target", "admin_ref_set_reward"):
+                _REF_AWAIT[user_id] = "target" if data.endswith("target") else "reward"
+                _safe_answer()
+                _m = InlineKeyboardMarkup(row_width=1); _m.row(pbtn("❌ Cancel", callback_data="admin_ref_show", style="danger"))
+                render_view(call.message.chat.id, "🎯 <b>New Refer Target</b>\n\nNumber type করে পাঠাও:" if _REF_AWAIT[user_id]=="target" else "🎁 <b>Reward Days</b>\n\nকত দিনের subscription, number type করে পাঠাও:", reply_markup=_m, message_id=call.message.message_id)
+                return
+            elif data == "admin_ref_stats": _view = "stats"
+            elif data == "admin_ref_reset": _view = "reset_confirm"
+            elif data == "admin_ref_reset_yes":
+                _n = reset_all_referrals(); _safe_answer(f"♻️ {_n} user reset হইছে", show_alert=True)
+                _t, _m = build_refer_admin(); render_view(call.message.chat.id, _t, reply_markup=_m, message_id=call.message.message_id); return
+            _st = get_referral_settings()
+            _safe_answer(f"🎯 Target {_st['target']} · Refer {'ON' if _st['enabled'] else 'OFF'} · 🎁 {_st['reward_days']}d")
+            _t, _m = build_refer_admin(_view)
+            render_view(call.message.chat.id, _t, reply_markup=_m, message_id=call.message.message_id)
 
     elif data in ("admin_fj_list", "admin_fj_add") or data.startswith("admin_fj_del_"):
         if user_id != ADMIN_ID:
@@ -5959,17 +6011,16 @@ def cmd_refer_target(message):
         return
     parts = (message.text or "").split()
     arg = parts[1].strip().lower() if len(parts) > 1 else ""
-    if arg in ("on", "off"):
-        st = save_referral_settings(enabled=(arg == "on"))
-    elif arg in ("+", "plus", "inc"):
-        st = save_referral_settings(target=get_referral_settings()["target"] + 1)
-    elif arg in ("-", "minus", "dec"):
-        st = save_referral_settings(target=get_referral_settings()["target"] - 1)
-    elif arg.isdigit():
-        st = save_referral_settings(target=int(arg))
-    else:
-        st = get_referral_settings()
-    ui_send(message.chat.id, f"🎯 <b>Refer Target:</b> <code>{st['target']}</code>\n👥 <b>Referral:</b> {'🟢 ON' if st['enabled'] else '🔴 OFF'}\n\nUsage: <code>/refertarget 10</code> · <code>/refertarget +</code> · <code>/refertarget -</code> · <code>/refertarget on/off</code>")
+    view = "main"
+    if arg in ("on", "off"): save_referral_settings(enabled=(arg == "on"))
+    elif arg in ("+", "plus", "inc"): save_referral_settings(target=get_referral_settings()["target"] + 1)
+    elif arg in ("-", "minus", "dec"): save_referral_settings(target=get_referral_settings()["target"] - 1)
+    elif arg == "reward" and len(parts) > 2 and parts[2].isdigit(): save_referral_settings(reward_days=int(parts[2]))
+    elif arg in ("stats", "list"): view = "stats"
+    elif arg == "reset": view = "reset_confirm"
+    elif arg.isdigit(): save_referral_settings(target=int(arg))
+    text, markup = build_refer_admin(view)
+    ui_send(message.chat.id, text, reply_markup=markup)
 
 
 @bot.message_handler(commands=["forcejoin", "channels"])
@@ -6506,6 +6557,15 @@ def handle_text_inputs(message):
         clean_number = "0" + clean_digits
 
     state = user["state"] if user and user.get("state") else None
+    if user_id == ADMIN_ID and user_id in _REF_AWAIT:
+        _what = _REF_AWAIT.pop(user_id)
+        if text.isdigit() and int(text) > 0:
+            save_referral_settings(**{_what if _what=="target" else "reward_days": int(text)})
+            ui_send(message.chat.id, "✅ Saved")
+        else:
+            ui_send(message.chat.id, "❌ শুধু number দাও")
+        _t, _m = build_refer_admin(); ui_send(message.chat.id, _t, reply_markup=_m)
+        return
     if user_id == ADMIN_ID and user_id in _FJ_AWAIT_ADD:
         _FJ_AWAIT_ADD.discard(user_id)
         _chans, _st = add_required_channel(text)
