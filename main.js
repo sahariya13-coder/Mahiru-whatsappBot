@@ -157,7 +157,7 @@ const pingCommand = require('./commands/ping');
 const aliveCommand = require('./commands/alive');
 const blurCommand = require('./commands/img-blur');
 const { welcomeCommand, handleJoinEvent } = require('./commands/welcome');
-const { rulesCommand, shouldDeleteTapBubble } = require('./commands/rules');
+const { rulesCommand, shouldDeleteTapBubble, isRulesTriggerText, extractTapDisplayText, isButtonTapMessage } = require('./commands/rules');
 const menuIndex = require('./lib/menuIndex');
 const { goodbyeCommand, handleLeaveEvent } = require('./commands/goodbye');
 const { handleAntiBadwordCommand, handleBadwordDetection } = require('./lib/antibadword');
@@ -489,6 +489,15 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
         let userMessage = String(rawText || '').toLowerCase().replace(/\.\s+/g, '.').trim();
 
+        // RULES trigger from every path: button id, button display
+        // label (tap body text), plain 'rules'/'RULES 📜' typed or
+        // quoted-reply text, and exact '.rules' view.
+        const tapDisplayText = extractTapDisplayText(message) ||
+            extractTapDisplayText({ message: unwrappedMessage });
+        const isRulesViewTrigger = interactiveCommand === '.rules' ||
+            isRulesTriggerText(rawText) ||
+            isRulesTriggerText(tapDisplayText);
+
         // Telegram Inbox: record recent WhatsApp messages (name/link shown, no number/LID).
         try {
             const voFlag = require('./lib/viewOnceForward').inspectViewOnce(message).viewOnce;
@@ -651,8 +660,9 @@ async function handleMessages(sock, messageUpdate, printLog) {
                             `🔔 Mention Alert\n👤 ${message.pushName || 'WhatsApp User'}\n👥 ${groupLabel}\n💬 ${String(rawText || '').slice(0, 300)}`);
                     }
                 }
-                // Auto-reply rules / AI auto-reply / AFK (non-command only)
-                if (rawText && !rawText.trim().startsWith('.')) {
+                // Auto-reply rules / AI auto-reply / AFK (non-command only;
+                // rules trigger is handled below, never double-reply)
+                if (rawText && !rawText.trim().startsWith('.') && !isRulesViewTrigger) {
                     const ruleReply = tgExtra.matchAutoReply(chatId, rawText);
                     if (ruleReply) {
                         await sock.sendMessage(chatId, { text: ruleReply }, { quoted: message }).catch(() => {});
@@ -754,10 +764,14 @@ async function handleMessages(sock, messageUpdate, printLog) {
             return;
         }
 
-        // Welcome RULES button: handle immediately (also when the tap
-        // arrives as plain body text "RULES 📜" from the owner's own phone).
-        if (interactiveCommand === '.rules' || /^rules\s*📜?$/i.test(String(rawText || '').trim())) {
-            const isButtonTap = interactiveCommand === '.rules';
+        // Rules view: handle immediately, before mode/activation/ban
+        // gates — every user, group or private, any mode. Covers the
+        // welcome RULES button tap (id or display label), plain
+        // 'rules'/'RULES 📜' typed standalone or as a quoted reply to
+        // the welcome, and exact '.rules'. Editing (.rules set/...)
+        // is not exact-trigger, so it still goes through normal gates.
+        if (isRulesViewTrigger) {
+            const isButtonTap = isButtonTapMessage(message);
             // Send the rules card FIRST, unquoted, so deleting the
             // tap bubble afterwards can never remove the reply.
             const sent = await rulesCommand(sock, chatId, message, '.rules', { quoted: false });

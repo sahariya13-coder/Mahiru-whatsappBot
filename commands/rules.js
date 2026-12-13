@@ -44,14 +44,79 @@ async function isGroupAdmin(sock, chatId, message) {
     }
 }
 
+// Exact / near-exact rules trigger only: 'rules', 'RULES 📜',
+// '.rules', '📜 rules' etc. A normal sentence that merely contains
+// the word rules ("group er rules ki?") must NOT trigger.
+function isRulesTriggerText(text) {
+    const cleaned = String(text || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[\u200b-\u200f\ufe0f]/g, '')
+        .replace(/\s+/g, ' ');
+    return /^(?:📜\s*)?\.?rules\s*(?:📜|📋)?[.!]?$/.test(cleaned);
+}
+
+// Button taps do not arrive as conversation text. WhatsApp sends an
+// interactiveResponseMessage whose body text is the button label
+// ('RULES 📜'); the command id lives in paramsJson and extraction can
+// miss on some clients, leaving rawText empty and the tap ignored
+// (owner screenshot 2026-12-13 14:50, LM Discussion). Read every
+// display-text field a tap can carry so the label itself triggers.
+function extractTapDisplayText(message) {
+    let m = message?.message || message || {};
+    for (let depth = 0; depth < 8; depth++) {
+        const nested = m.ephemeralMessage?.message ||
+            m.viewOnceMessage?.message ||
+            m.viewOnceMessageV2?.message ||
+            m.viewOnceMessageV2Extension?.message ||
+            m.deviceSentMessage?.message ||
+            m.documentWithCaptionMessage?.message;
+        if (!nested) break;
+        m = nested;
+    }
+    const candidates = [
+        m.interactiveResponseMessage?.body?.text,
+        m.buttonsResponseMessage?.selectedDisplayText,
+        m.templateButtonReplyMessage?.selectedDisplayText,
+        m.listResponseMessage?.title,
+        m.listResponseMessage?.singleSelectReply?.selectedRowId
+    ];
+    for (const candidate of candidates) {
+        if (typeof candidate === 'string' && candidate.trim()) return candidate.trim();
+    }
+    return '';
+}
+
+function isButtonTapMessage(message) {
+    let m = message?.message || message || {};
+    for (let depth = 0; depth < 8; depth++) {
+        const nested = m.ephemeralMessage?.message ||
+            m.viewOnceMessage?.message ||
+            m.viewOnceMessageV2?.message ||
+            m.viewOnceMessageV2Extension?.message ||
+            m.deviceSentMessage?.message ||
+            m.documentWithCaptionMessage?.message;
+        if (!nested) break;
+        m = nested;
+    }
+    return Boolean(m.interactiveResponseMessage || m.buttonsResponseMessage ||
+        m.templateButtonReplyMessage || m.listResponseMessage);
+}
+
 async function rulesCommand(sock, chatId, message, rawText = '', options = {}) {
     const send = text => sock.sendMessage(chatId, { text }, { quoted: message });
-    if (!chatId.endsWith('@g.us')) return send('❌ এই কমান্ডটি শুধু গ্রুপে ব্যবহার করা যাবে।');
+    const isGroupChat = String(chatId || '').endsWith('@g.us');
 
     const args = String(rawText || '').trim().replace(/^\.rules\s*/i, '');
     const [actionRaw = '', ...rest] = args.split(/\s+/);
     const action = actionRaw.toLowerCase();
     const all = loadAll();
+
+    // Editing is group-admin only; viewing works everywhere (group
+    // and private inbox, any mode, any user — owner rule).
+    if (!isGroupChat && ['set', 'add', 'reset', 'del', 'delete', 'clear'].includes(action)) {
+        return send('❌ Rules set/reset শুধু গ্রুপে Group Admin-রা করতে পারবে।');
+    }
 
     if (action === 'set' || action === 'add') {
         if (!(await isGroupAdmin(sock, chatId, message))) {
@@ -74,10 +139,12 @@ async function rulesCommand(sock, chatId, message, rawText = '', options = {}) {
     }
 
     let groupName = 'Group';
-    try {
-        const metadata = await sock.groupMetadata(chatId);
-        groupName = metadata.subject || groupName;
-    } catch {}
+    if (isGroupChat) {
+        try {
+            const metadata = await sock.groupMetadata(chatId);
+            groupName = metadata.subject || groupName;
+        } catch {}
+    }
     // Rules display: interactive card (proven to render on the
     // owner's WhatsApp, full rules text, no radio/Select). Classic
     // listMessage does NOT render there (proven 2026-12-13: welcome
@@ -209,4 +276,4 @@ function shouldDeleteTapBubble(tapKey, replyKey) {
     return true;
 }
 
-module.exports = { rulesCommand, getGroupRules, sendRulesCard, sendRulesList, buildRulesRows, shouldDeleteTapBubble, scheduleRulesAutoDelete, RULES_AUTO_DELETE_MS, DEFAULT_RULES };
+module.exports = { rulesCommand, getGroupRules, sendRulesCard, sendRulesList, buildRulesRows, shouldDeleteTapBubble, scheduleRulesAutoDelete, isRulesTriggerText, extractTapDisplayText, isButtonTapMessage, RULES_AUTO_DELETE_MS, DEFAULT_RULES };
