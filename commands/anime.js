@@ -1,178 +1,195 @@
-'use strict';
-/**
- * .animu <ধরন> — anime reaction GIF / quote.
- * Types: nom, poke, cry, kiss, pat, hug, wink, face-palm, quote
- *
- * GIFs come from nekos.best (free, no key). The old some-random-api.com
- * endpoint is Cloudflare-blocked (403) for every type, so it is no
- * longer used. Quotes come from api.animechan.io with a local fallback
- * list, so .animu quote still works when the API is down.
- */
+const axios = require('axios');
+const { exec } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const webp = require('node-webpmux');
+const crypto = require('crypto');
 
-const SUPPORTED = ['nom', 'poke', 'cry', 'kiss', 'pat', 'hug', 'wink', 'face-palm', 'quote'];
-const USAGE = 'ব্যবহার: .animu <ধরন>\nধরনসমূহ: nom, poke, cry, kiss, pat, hug, wink, face-palm, quote';
+// some-random-api.com/animu now returns 403 for every type (verified
+// 2026-12-13), so .animu uses free keyless sources instead, each
+// live-verified for all 9 types:
+//   media: nekos.best (primary) -> otakugifs.xyz (fallback)
+//   quote: animechan.io (primary) -> dummyjson.com (fallback)
+const HTTP_OPTS = { timeout: 10000, headers: { 'User-Agent': 'MahiruBot/3.0' } };
 
-// nekos.best category names (face-palm is "facepalm" there).
-const NEKOS_CATEGORY = {
+// nekos.best / otakugifs category name per .animu type
+const CATEGORY = {
     nom: 'nom', poke: 'poke', cry: 'cry', kiss: 'kiss', pat: 'pat',
     hug: 'hug', wink: 'wink', 'face-palm': 'facepalm'
 };
 
-// Bangla caption per type: [with target, without target].
-// {sender} / {target} are replaced with @tag mentions (never raw number/LID text
-// beyond the mention token WhatsApp renders as the member's name).
-const CAPTIONS = {
-    nom: ['🍽️ {sender} {target}-কে nom nom করলো!', '🍽️ {sender} nom nom করতেছে!'],
-    poke: ['👉 {sender} {target}-কে poke করলো!', '👉 {sender} poke করলো!'],
-    cry: ['😭 {sender} {target}-এর জন্য কাঁদতেছে...', '😭 {sender} কাঁদতেছে...'],
-    kiss: ['💋 {sender} {target}-কে kiss করলো! 💗', '💋 {sender} kiss পাঠালো! 💗'],
-    pat: ['🫳 {sender} {target}-কে মাথায় হাত বুলাইয়া দিলো 🥰', '🫳 {sender} pat pat করলো 🥰'],
-    hug: ['🤗 {sender} {target}-কে জড়াইয়া ধরলো! 💗', '🤗 {sender} hug পাঠালো! 💗'],
-    wink: ['😉 {sender} {target}-এর দিকে wink করলো!', '😉 {sender} wink করলো!'],
-    'face-palm': ['🤦 {sender} {target}-এর কাণ্ড দেখে face-palm করলো!', '🤦 {sender} face-palm করলো!']
-};
+async function fetchAnimuMediaUrls(type) {
+    const category = CATEGORY[type];
+    const urls = [];
+    for (let attempt = 0; attempt < 2 && !urls.length; attempt++) {
+        try {
+            const res = await axios.get(`https://nekos.best/api/v2/${category}`, HTTP_OPTS);
+            const url = res.data && res.data.results && res.data.results[0] && res.data.results[0].url;
+            if (url) urls.push(url);
+        } catch {}
+    }
+    for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+            const res = await axios.get(`https://api.otakugifs.xyz/gif?reaction=${category}`, HTTP_OPTS);
+            if (res.data && res.data.url) { urls.push(res.data.url); break; }
+        } catch {}
+    }
+    return urls;
+}
 
-const FALLBACK_QUOTES = [
-    { content: 'হাল ছেড়ে দিলে চলবে না — যতক্ষণ লড়াই চলবে, ততক্ষণ আশা আছে।', character: 'Mahiru', anime: 'Mahiru Shiina' },
-    { content: 'নিজের উপর বিশ্বাস রাখো, তাহলেই অসম্ভবও সম্ভব হয়।', character: 'Mahiru', anime: 'Mahiru Shiina' },
-    { content: 'বন্ধুদের জন্য লড়াই করাই সবচেয়ে বড় শক্তি।', character: 'Mahiru', anime: 'Mahiru Shiina' }
-];
-
-let fetchImpl = (...args) => globalThis.fetch(...args);
-// Test hook only (scripts/check-animu.js).
-function _setFetchForTest(fn) { fetchImpl = fn || ((...args) => globalThis.fetch(...args)); }
+async function fetchAnimuQuote() {
+    try {
+        const res = await axios.get('https://api.animechan.io/v1/quotes/random', HTTP_OPTS);
+        const d = res.data && res.data.data;
+        if (d && d.content) {
+            const who = d.character && d.character.name ? d.character.name : '';
+            const anime = d.anime && d.anime.name ? d.anime.name : '';
+            const credit = [who, anime].filter(Boolean).join(' — ');
+            return credit ? `“${d.content}”\n— ${credit}` : `“${d.content}”`;
+        }
+    } catch {}
+    const res = await axios.get('https://dummyjson.com/quotes/random', HTTP_OPTS);
+    const d = res.data || {};
+    if (d.quote) return d.author ? `“${d.quote}”\n— ${d.author}` : `“${d.quote}”`;
+    return null;
+}
 
 function normalizeType(input) {
-    const lower = String(input || '').trim().toLowerCase();
+    const lower = (input || '').toLowerCase();
     if (lower === 'facepalm' || lower === 'face_palm') return 'face-palm';
-    if (lower === 'animu-quote' || lower === 'animuquote') return 'quote';
+    if (lower === 'quote' || lower === 'animu-quote' || lower === 'animuquote') return 'quote';
     return lower;
 }
 
-async function fetchJson(url, timeoutMs = 12000) {
-    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
-    try {
-        const res = await fetchImpl(url, {
-            headers: { 'User-Agent': 'MahiruBot/3.0.10 (WhatsApp bot)' },
-            ...(ctrl ? { signal: ctrl.signal } : {})
+async function sendAnimu(sock, chatId, message, type) {
+    const data = type === 'quote'
+        ? { quote: await fetchAnimuQuote() }
+        : { links: await fetchAnimuMediaUrls(type) };
+
+    // Prefer link (gif/image). Send as sticker if applicable; fallback to image
+    // helper to convert media buffer to sticker webp
+    async function convertMediaToSticker(mediaBuffer, isAnimated) {
+        const tmpDir = path.join(process.cwd(), 'tmp');
+        if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
+
+        const inputExt = isAnimated ? 'gif' : 'jpg';
+        const input = path.join(tmpDir, `animu_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${inputExt}`);
+        const output = path.join(tmpDir, `animu_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.webp`);
+        fs.writeFileSync(input, mediaBuffer);
+
+        const ffmpegCmd = isAnimated 
+            ? `ffmpeg -y -i "${input}" -vf "scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=#00000000,fps=15" -c:v libwebp -preset default -loop 0 -vsync 0 -pix_fmt yuva420p -quality 60 -compression_level 6 "${output}"`
+            : `ffmpeg -y -i "${input}" -vf "scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=#00000000" -c:v libwebp -preset default -loop 0 -vsync 0 -pix_fmt yuva420p -quality 75 -compression_level 6 "${output}"`;
+
+        await new Promise((resolve, reject) => {
+            exec(ffmpegCmd, (err) => (err ? reject(err) : resolve()));
         });
-        if (!res || !res.ok) throw new Error(`HTTP ${res ? res.status : 'no-response'}`);
-        return await res.json();
-    } finally {
-        if (timer) clearTimeout(timer);
+
+        let webpBuffer = fs.readFileSync(output);
+
+        // Add sticker metadata
+        const img = new webp.Image();
+        await img.load(webpBuffer);
+
+        const json = {
+            'sticker-pack-id': crypto.randomBytes(32).toString('hex'),
+            'sticker-pack-name': 'অ্যানিমে স্টিকার',
+            'emojis': ['🎌']
+        };
+        const exifAttr = Buffer.from([0x49, 0x49, 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00, 0x01, 0x00, 0x41, 0x57, 0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x16, 0x00, 0x00, 0x00]);
+        const jsonBuffer = Buffer.from(JSON.stringify(json), 'utf8');
+        const exif = Buffer.concat([exifAttr, jsonBuffer]);
+        exif.writeUIntLE(jsonBuffer.length, 14, 4);
+        img.exif = exif;
+
+        const finalBuffer = await img.save(null);
+
+        try { fs.unlinkSync(input); } catch {}
+        try { fs.unlinkSync(output); } catch {}
+        return finalBuffer;
     }
-}
 
-function contextInfoOf(message) {
-    const m = message?.message || {};
-    const inner = m.ephemeralMessage?.message || m.viewOnceMessage?.message || m;
-    return inner.extendedTextMessage?.contextInfo
-        || inner.imageMessage?.contextInfo
-        || inner.videoMessage?.contextInfo
-        || {};
-}
-
-function senderJidOf(message, chatId) {
-    return message?.key?.participant || message?.participant || chatId || '';
-}
-
-function targetJidOf(message) {
-    const ctx = contextInfoOf(message);
-    if (Array.isArray(ctx.mentionedJid) && ctx.mentionedJid.length) return ctx.mentionedJid[0];
-    if (ctx.participant) return ctx.participant; // replied-to user
-    return '';
-}
-
-// Resolve a WhatsApp @tag for a JID via the shared display-name system
-// (tag renders as the member's name, never a raw number). Falls back to
-// a plain mention token if the helper is unavailable.
-async function tagFor(sock, chatId, jid, pushName) {
-    if (!jid) return { tag: '', mentions: [] };
-    try {
-        const { formatUserLabel } = require('../lib/displayName');
-        const label = await formatUserLabel(sock, jid, { chatId, pushName: pushName || '' });
-        if (label?.tag && label.tag !== 'Unknown') {
-            return { tag: label.tag, mentions: label.mentions?.length ? label.mentions : [jid] };
+    if (data.links && data.links.length) {
+        // Try each source in order: download + sticker-convert; a failed
+        // download (e.g. CDN 403) falls through to the next source instead
+        // of sending a dead image URL. NOTE: nekos.best 403s the generic
+        // 'Mozilla/5.0' UA, so downloads must use the bot UA.
+        for (const link of data.links) {
+            const lower = link.toLowerCase();
+            const isGifLink = lower.endsWith('.gif');
+            const isImageLink = lower.match(/\.(jpg|jpeg|png|webp)$/);
+            if (!isGifLink && !isImageLink) continue;
+            try {
+                const resp = await axios.get(link, {
+                    responseType: 'arraybuffer',
+                    timeout: 15000,
+                    headers: { 'User-Agent': 'MahiruBot/3.0' }
+                });
+                const mediaBuf = Buffer.from(resp.data);
+                const stickerBuf = await convertMediaToSticker(mediaBuf, isGifLink);
+                await sock.sendMessage(
+                    chatId,
+                    { sticker: stickerBuf },
+                    { quoted: message }
+                );
+                return;
+            } catch (error) {
+                console.error('Animu media source failed, trying next:', link, error && error.message);
+            }
         }
-    } catch {}
-    return { tag: `@${String(jid).split('@')[0].split(':')[0]}`, mentions: [jid] };
-}
 
-async function buildCaption(sock, chatId, message, type) {
-    const senderJid = senderJidOf(message, chatId);
-    const targetJid = targetJidOf(message);
-    const sender = await tagFor(sock, chatId, senderJid, message?.pushName);
-    const mentions = [...sender.mentions];
-    let caption;
-    if (targetJid && targetJid !== senderJid) {
-        const target = await tagFor(sock, chatId, targetJid, '');
-        mentions.push(...target.mentions);
-        caption = CAPTIONS[type][0].replace('{sender}', sender.tag).replace('{target}', target.tag);
-    } else {
-        caption = CAPTIONS[type][1].replace('{sender}', sender.tag);
+        // Last resort: send the first source as an image
+        try {
+            await sock.sendMessage(
+                chatId,
+                { image: { url: data.links[0] }, caption: `অ্যানিমে: ${type}` },
+                { quoted: message }
+            );
+            return;
+        } catch {}
     }
-    return { caption, mentions: [...new Set(mentions)] };
-}
-
-async function sendReactionGif(sock, chatId, message, type) {
-    const data = await fetchJson(`https://nekos.best/api/v2/${NEKOS_CATEGORY[type]}`);
-    const url = data?.results?.[0]?.url;
-    if (!url) throw new Error('nekos.best: no result url');
-    const { caption, mentions } = await buildCaption(sock, chatId, message, type);
-    try {
-        const res = await sock.sendMessage(chatId, { video: { url }, gifPlayback: true, caption, mentions }, { quoted: message });
-        if (!res?.key) throw new Error('WhatsApp ack key nai');
-    } catch {
-        // Some clients/hosts reject remote GIF-as-video; image still shows it.
-        const res = await sock.sendMessage(chatId, { image: { url }, caption, mentions }, { quoted: message });
-        if (!res?.key) throw new Error('WhatsApp ack key nai');
+    if (data.quote) {
+        await sock.sendMessage(
+            chatId,
+            { text: data.quote },
+            { quoted: message }
+        );
+        return;
     }
-}
 
-async function sendQuote(sock, chatId, message) {
-    let quote = null;
-    try {
-        const data = await fetchJson('https://api.animechan.io/v1/quotes/random');
-        const d = data?.data || {};
-        if (d.content) {
-            quote = {
-                content: String(d.content),
-                character: String(d.character?.name || ''),
-                anime: String(d.anime?.name || '')
-            };
-        }
-    } catch {}
-    if (!quote) quote = FALLBACK_QUOTES[Math.floor(Math.random() * FALLBACK_QUOTES.length)];
-
-    const senderJid = senderJidOf(message, chatId);
-    const sender = await tagFor(sock, chatId, senderJid, message?.pushName);
-    const lines = [`💬 *Anime Quote*`, '', `“${quote.content}”`];
-    if (quote.character || quote.anime) {
-        lines.push('', `— ${[quote.character, quote.anime].filter(Boolean).join(' • ')}`);
-    }
-    if (sender.tag) lines.push('', `🌸 ${sender.tag}-এর জন্য`);
-    const res = await sock.sendMessage(chatId, { text: lines.join('\n'), mentions: sender.mentions }, { quoted: message });
-    if (!res?.key) throw new Error('WhatsApp ack key nai');
+    await sock.sendMessage(
+        chatId,
+        { text: '❌ অ্যানিমে কনটেন্ট আনা যায়নি।' },
+        { quoted: message }
+    );
 }
 
 async function animeCommand(sock, chatId, message, args) {
-    const sub = normalizeType(args && args[0] ? args[0] : '');
+    const subArg = args && args[0] ? args[0] : '';
+    const sub = normalizeType(subArg);
+
+    const supported = [
+        'nom', 'poke', 'cry', 'kiss', 'pat', 'hug', 'wink', 'face-palm', 'quote'
+    ];
+
     try {
-        if (!sub || !SUPPORTED.includes(sub)) {
-            await sock.sendMessage(chatId, { text: USAGE }, { quoted: message });
-            return false;
+        if (!sub) {
+            await sock.sendMessage(chatId, { text: `ব্যবহার: .animu <ধরন>\nধরনসমূহ: ${supported.join(', ')}` }, { quoted: message });
+            return;
         }
-        if (sub === 'quote') await sendQuote(sock, chatId, message);
-        else await sendReactionGif(sock, chatId, message, sub);
-        return true; // WhatsApp send resolved (ack) — Telegram confirm may show
+
+        if (!supported.includes(sub)) {
+            await sock.sendMessage(chatId, { text: `❌ এই ধরনটি সমর্থিত নয়: ${sub}। এগুলোর একটি ব্যবহার করুন: ${supported.join(', ')}` }, { quoted: message });
+            return;
+        }
+
+        await sendAnimu(sock, chatId, message, sub);
     } catch (err) {
-        console.error('Error in animu command:', err?.message || err);
-        try {
-            await sock.sendMessage(chatId, { text: '❌ অ্যানিমে কনটেন্ট আনতে সমস্যা হয়েছে, একটু পরে আবার চেষ্টা করো।' }, { quoted: message });
-        } catch {}
-        return false;
+        console.error('Error in animu command:', err);
+        await sock.sendMessage(chatId, { text: '❌ অ্যানিমে কনটেন্ট আনতে সমস্যা হয়েছে।' }, { quoted: message });
     }
 }
 
-module.exports = { animeCommand, SUPPORTED, USAGE, normalizeType, _setFetchForTest };
+module.exports = { animeCommand };
+
+
