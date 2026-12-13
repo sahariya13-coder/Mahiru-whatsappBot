@@ -249,14 +249,19 @@ def safe_telegram_call(fn, *args, user_id=None, max_retries=2, raise_on_other=Tr
         if kwargs.get("reply_markup") is not None:
             try: kwargs["reply_markup"] = _nav_inject(_gridify(kwargs["reply_markup"]))
             except Exception: pass
+        elif fn == bot.send_message and not _plain_retry:
+            try:
+                _mk = InlineKeyboardMarkup(); _mk.row(pbtn("🏠 Main Menu", callback_data="main_menu", style="primary"))
+                kwargs["reply_markup"] = _mk
+            except Exception: pass
         if len(args) > text_idx and isinstance(args[text_idx], str):
             args_list = list(args)
-            _t = rich_card(args_list[text_idx]) if kwargs.get("reply_markup") is not None else args_list[text_idx]
+            _t = rich_card(args_list[text_idx])
             args_list[text_idx] = apply_premium_emojis(_t)
             args = tuple(args_list)
         elif isinstance(kwargs.get("text"), str):
             kwargs = dict(kwargs)
-            kwargs["text"] = apply_premium_emojis(kwargs["text"])
+            kwargs["text"] = apply_premium_emojis(rich_card(kwargs["text"]))
 
     attempt = 0
     while True:
@@ -869,13 +874,10 @@ def ensure_private_message(message):
     """Blocks bot commands in group/supergroup/channel chats and enforces anti-spam + channel membership."""
     if getattr(message.chat, "type", None) != "private":
         try:
-            bot.reply_to(
-                message,
-                apply_premium_emojis(
-                    "🔒 For your privacy, this bot only works in private (DM) chats.\n"
-                    "🔒 নিরাপত্তার জন্য এই বটটি শুধুমাত্র প্রাইভেট (DM) চ্যাটে কাজ করে।"
-                )
-            )
+            bot.reply_to(message, apply_premium_emojis(rich_card(
+                "🔒 <b>Private DM Only</b>\n"
+                "• For your privacy, this bot only works in private (DM) chats.\n"
+                "• নিরাপত্তার জন্য এই বটটি শুধুমাত্র প্রাইভেট (DM) চ্যাটে কাজ করে।")), parse_mode="HTML")
         except Exception:
             pass
         return False
@@ -1649,7 +1651,7 @@ def ui_send(chat_id, text, **kwargs):
     """Sends a message with 429/403 safety, upgrading HTML emojis to Telegram Premium <tg-emoji>."""
     if kwargs.get("reply_markup") is not None:
         kwargs["reply_markup"] = _nav_inject(_gridify(kwargs["reply_markup"]))
-        text = rich_card(text)
+    text = rich_card(text)
     parse_mode = kwargs.get("parse_mode", "HTML")
     if parse_mode is not None and isinstance(text, str):
         text = apply_premium_emojis(text)
@@ -1659,7 +1661,7 @@ def ui_edit(text, chat_id, message_id, **kwargs):
     """Edits a message with 429/403 safety, upgrading HTML emojis to Telegram Premium <tg-emoji>."""
     if kwargs.get("reply_markup") is not None:
         kwargs["reply_markup"] = _nav_inject(_gridify(kwargs["reply_markup"]))
-        text = rich_card(text)
+    text = rich_card(text)
     parse_mode = kwargs.get("parse_mode", "HTML")
     if parse_mode is not None and isinstance(text, str):
         text = apply_premium_emojis(text)
@@ -1787,7 +1789,7 @@ def render_view(chat_id, text, reply_markup=None, message_id=None, reply_to_mess
     """Edits the current message cleanly; sends a new message only when editing is unavailable."""
     if reply_markup is not None:
         reply_markup = _nav_inject(_gridify(reply_markup))
-        text = rich_card(text)
+    text = rich_card(text)
     text = apply_premium_emojis(text)
     if message_id:
         try:
@@ -5927,7 +5929,7 @@ def handle_callbacks(call):
                     render_view(call.message.chat.id, _txt, reply_markup=_m, message_id=call.message.message_id)
                     for _f in _made:
                         with open(_f, "rb") as _fh:
-                            safe_telegram_call(bot.send_document, call.message.chat.id, _fh, caption="🛟 Safety backup (restore-এর আগের data)", user_id=call.message.chat.id)
+                            safe_telegram_call(bot.send_document, call.message.chat.id, _fh, caption="🛟 <b>Safety Backup</b>\n• Restore-এর আগের data\n<i>⬅️ Back = আগের screen</i>", parse_mode="HTML", user_id=call.message.chat.id)
                 except Exception as _e:
                     logger.warning("restore failed: %s", _e)
                     ui_send(call.message.chat.id, f"❌ <b>Restore fail:</b> {esc(_e)}\nCurrent data অক্ষত আছে (safety backup নেওয়া হইছে)।")
@@ -6312,13 +6314,13 @@ def send_db_backups_to_chat(chat_id):
     flush_backup_to_disk_now()
     if os.path.exists(BACKUP_FILE):
         with open(BACKUP_FILE, "rb") as f:
-            safe_telegram_call(bot.send_document, chat_id, f, caption="users_backup.json (encrypted tokens)", user_id=chat_id)
+            safe_telegram_call(bot.send_document, chat_id, f, caption="💾 <b>User Data Backup</b>\n• File: <code>users_backup.json</code>\n• Encrypted tokens\n<i>Restore: Admin Panel → Restore Backup</i>", parse_mode="HTML", user_id=chat_id)
     if os.path.exists(DB_FILE):
         tmp_db = None
         try:
             tmp_db = create_sqlite_backup_snapshot()
             with open(tmp_db, "rb") as f:
-                safe_telegram_call(bot.send_document, chat_id, f, caption="ryze_users.db (encrypted tokens)", user_id=chat_id)
+                safe_telegram_call(bot.send_document, chat_id, f, caption="💾 <b>User Data Backup</b>\n• File: <code>ryze_users.db</code>\n• Encrypted tokens\n<i>Restore: Admin Panel → Restore Backup</i>", parse_mode="HTML", user_id=chat_id)
         finally:
             if tmp_db and os.path.exists(tmp_db):
                 try:
