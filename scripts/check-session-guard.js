@@ -14,7 +14,7 @@ function writeCreds(dir, creds) {
 const registeredIncomplete = {
     registered: true, me: { id: '8801000000000:1@s.whatsapp.net' },
     platform: 'android', nextPreKeyId: 1, firstUnuploadedPreKeyId: 1,
-    noiseKey: {}, signedIdentityKey: {}
+    noiseKey: { public: Buffer.alloc(32, 3) }, signedIdentityKey: { public: Buffer.alloc(32, 4) }, registrationId: 42
 };
 const registeredFull = { ...registeredIncomplete, nextPreKeyId: 31, firstUnuploadedPreKeyId: 31 };
 
@@ -86,17 +86,42 @@ const registeredFull = { ...registeredIncomplete, nextPreKeyId: 31, firstUnuploa
     fs.mkdirSync(path.join(root2, 'session'), { recursive: true });
     assert.strictEqual(guard.maybeRestoreArchivedSession({ root: root2, mode: 'web', log: () => {} }).restored, false);
 
-    // Loop guard: same archive restored twice, then refused.
+    // Loop guard by CREDS HASH (2026-12-13 13:00 live loop): every
+    // failed resume re-archives the SAME creds under a NEW timestamped
+    // name; archive-name marker reset each time and restore looped.
     const root3 = tmpRoot();
-    writeCreds(path.join(root3, '.mahiru-backup', 'session-archive-y'), registeredFull);
     for (let i = 0; i < 2; i++) {
+        writeCreds(path.join(root3, '.mahiru-session-backups', `session-2026-12-13T07-0${i}-00-000Z`), registeredFull);
         fs.rmSync(path.join(root3, 'session'), { recursive: true, force: true });
         fs.mkdirSync(path.join(root3, 'session'), { recursive: true });
-        assert.strictEqual(guard.maybeRestoreArchivedSession({ root: root3, mode: 'android', log: () => {} }).restored, true);
+        assert.strictEqual(guard.maybeRestoreArchivedSession({ root: root3, mode: 'android', log: () => {} }).restored, true,
+            `restore ${i + 1} under new archive name`);
     }
+    // Third copy, yet another new name, same creds: refused.
+    writeCreds(path.join(root3, '.mahiru-session-backups', 'session-2026-12-13T07-03-00-000Z'), registeredFull);
     fs.rmSync(path.join(root3, 'session'), { recursive: true, force: true });
     fs.mkdirSync(path.join(root3, 'session'), { recursive: true });
-    assert.strictEqual(guard.maybeRestoreArchivedSession({ root: root3, mode: 'android', log: () => {} }).restored, false);
+    const refused = guard.maybeRestoreArchivedSession({ root: root3, mode: 'android', log: () => {} });
+    assert.strictEqual(refused.restored, false, 'same creds, new archive name: no third restore');
+    assert.strictEqual(refused.exhausted, true, 'fresh pairing fallback signalled');
+    // Exhausted marking blocks even a first restore; different creds
+    // (fresh pairing, new keys) are unaffected.
+    const root4 = tmpRoot();
+    writeCreds(path.join(root4, '.mahiru-session-backups', 'session-dead'), registeredIncomplete);
+    guard.markCredsExhausted(registeredIncomplete, root4);
+    fs.mkdirSync(path.join(root4, 'session'), { recursive: true });
+    assert.strictEqual(guard.maybeRestoreArchivedSession({ root: root4, mode: 'android', log: () => {} }).restored, false,
+        'exhausted creds never restored');
+    assert.notStrictEqual(guard.credsIdentity(registeredIncomplete),
+        guard.credsIdentity({ ...registeredIncomplete, noiseKey: { public: Buffer.alloc(32, 9) } }),
+        'fresh pairing keys = new identity');
+    // Restore must NOT reset the 401 budget (other half of the loop).
+    const root5 = tmpRoot();
+    writeCreds(path.join(root5, '.mahiru-session-backups', 'session-z'), registeredFull);
+    guard.record401(registeredFull, root5); guard.record401(registeredFull, root5);
+    fs.mkdirSync(path.join(root5, 'session'), { recursive: true });
+    assert.strictEqual(guard.maybeRestoreArchivedSession({ root: root5, mode: 'android', log: () => {} }).restored, true);
+    assert.strictEqual(guard.readGuardState(root5).consecutive401, 2, '401 budget preserved across restore');
 }
 
 // 5. index.js wiring: reconnect scheduled before owner notice, no unref.
@@ -108,6 +133,21 @@ const registeredFull = { ...registeredIncomplete, nextPreKeyId: 31, firstUnuploa
     const notifyAt = indexSrc.indexOf('notifyOwner(XeonBotInc', closeAt);
     assert.ok(scheduleAt > closeAt && notifyAt > scheduleAt, 'reconnect must be scheduled before owner notice');
     assert.ok(indexSrc.includes('maybeRestoreArchivedSession'), 'startup archive restore wired');
+    assert.ok(indexSrc.includes('markCredsExhausted'), 'archive marks creds exhausted');
+    assert.ok(indexSrc.includes('MAX_RESUME_FAILURES'), 'resume failure cap wired');
+    assert.ok(indexSrc.includes('__mahiruEnsurePairingSocket'), 'pairing socket ensure hook wired');
+    assert.ok(indexSrc.includes('installAndroidPairingCode'), 'android pairing hello wired');
+    assert.ok(indexSrc.includes('Math.pow(2,'), 'exponential reconnect backoff');
 }
 
-console.log('check-session-guard: OK');
+// 6. Pairing socket wait: null -> ready socket appears; ensure hook used.
+(async () => {
+    const tc = require('../lib/telegramControl');
+    let sock = null;
+    setTimeout(() => { sock = { requestPairingCode: async () => 'ABCD1234', ws: { readyState: 1 } }; }, 120);
+    const got = await tc.waitForPairingSocket({ getSock: () => sock, timeoutMs: 3000, pollMs: 30 });
+    assert.ok(got && got.requestPairingCode, 'waited for socket instead of dead-end');
+    const none = await tc.waitForPairingSocket({ getSock: () => null, ensurePairingSocket: async () => null, timeoutMs: 200, pollMs: 30 });
+    assert.strictEqual(none, null, 'bounded wait, then null');
+    console.log('check-session-guard: OK');
+})().catch(e => { console.error(e); process.exit(1); });

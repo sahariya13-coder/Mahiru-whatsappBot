@@ -281,6 +281,7 @@ let conflictRetryDelay = 30000
 let hasConnectedOnce = false
 let reconnectAttempts = 0
 let pendingSessionRestoreNotice = null
+let pendingFreshPairingNotice = false
 function scheduleReconnect(reason = 'connection closed', delayMs = 5000) {
     if (reconnectTimer) {
         console.log(chalk.yellow('[CONNECTION] Reconnect already scheduled; ignoring duplicate request.'))
@@ -292,12 +293,12 @@ function scheduleReconnect(reason = 'connection closed', delayMs = 5000) {
     // reconnect silently never fire when nothing else held the loop.
     reconnectAttempts += 1
     const attempt = reconnectAttempts
-    const effectiveDelay = Math.min(Math.max(delayMs, 1000) * (attempt > 3 ? 2 : 1), 60000)
+    const effectiveDelay = Math.min(Math.max(delayMs, 1000) * Math.pow(2, Math.min(attempt - 1, 5)), 60000)
     console.log(chalk.yellow(`[CONNECTION] ${reason}; reconnect attempt ${attempt} in ${Math.ceil(effectiveDelay / 1000)} seconds.`))
-    if (attempt === 10) {
+    if (attempt === 5) {
         try {
             require('./lib/telegramControl').sendTelegramNotice(
-                '🔴 Mahiru WhatsApp reconnect bar bar fail hocche (10 bar try hoise). Bot ekhono try kore jacche — hosting/console check koro. Session archive kora hoy nai.'
+                '🔴 Mahiru WhatsApp reconnect bar bar fail hocche (5 bar try hoise). Bot backoff diye ekhono try kore jacche; session resume na hole nije thekei fresh pairing code-er flow start hobe.'
             ).catch(() => {})
         } catch (_) {}
     }
@@ -407,7 +408,10 @@ async function createXeonBotInc() {
                 mode: require('./lib/pairingMode').getPairingMode()
             });
             if (restore.restored) pendingSessionRestoreNotice = restore.archive;
-            else console.log('[SESSION GUARD] No archive restore: ' + restore.reason);
+            else {
+                console.log('[SESSION GUARD] No archive restore: ' + restore.reason);
+                if (restore.exhausted) pendingFreshPairingNotice = true;
+            }
         } catch (guardError) {
             console.error('[SESSION GUARD] Restore check failed:', guardError?.message || guardError);
         }
@@ -448,6 +452,10 @@ async function createXeonBotInc() {
         })
 
         activeSocket = XeonBotInc
+        try {
+            const pm = require('./lib/pairingMode');
+            pm.installAndroidPairingCode(XeonBotInc, pm.getPairingMode());
+        } catch (pairInstallError) { console.error('[PAIRING] Android pairing install failed:', pairInstallError?.message || pairInstallError); }
         bootLog('WhatsApp socket created, connecting');
         invalidateActiveAuth = () => { authSessionInvalidated = true; };
         try {
@@ -459,6 +467,12 @@ async function createXeonBotInc() {
                 pendingSessionRestoreNotice = null;
                 tg.sendTelegramNotice(
                     `♻️ Archived registered WhatsApp session restore hoise (${archiveName}) — notun pairing code lagbe na, ager paired session diyei connect hocche.`
+                ).catch(() => {});
+            }
+            if (pendingFreshPairingNotice && !state.creds.registered) {
+                pendingFreshPairingNotice = false;
+                tg.sendTelegramNotice(
+                    '⚠️ Ager paired session resume fail hoise, tai oita ar restore kora hobe na. Notun text pairing code nao — code ekhanei asbe, WhatsApp > Linked Devices > Link with phone number diye dao.'
                 ).catch(() => {});
             }
             // Boot with no linked session must NEVER be silent in Telegram:
@@ -743,7 +757,16 @@ async function createXeonBotInc() {
             const sessionClass = guard.classifySession(sessionDir)
             let consecutive401 = 0
             if (isLoggedOut) consecutive401 = guard.record401(guard.readCreds(sessionDir)) - 1
-            const plan = guard.planCloseAction({ statusCode, sessionClass, consecutive401 })
+            let plan = guard.planCloseAction({ statusCode, sessionClass, consecutive401 })
+            // Resume-failure cap: a registered-incomplete session that
+            // keeps failing non-401 closes (408/428/500...) must not loop
+            // forever blocking pairing. After MAX_RESUME_FAILURES total
+            // attempts, archive + mark creds exhausted + fresh pairing.
+            if (plan.action === 'reconnect' && sessionClass === 'registered-incomplete'
+                && Number(statusCode) !== 515 && Number(statusCode) !== 440
+                && reconnectAttempts >= guard.MAX_RESUME_FAILURES) {
+                plan = { action: 'archive', delayMs: null, reason: `registered-incomplete resume failed ${reconnectAttempts}x — fresh pairing` };
+            }
             const shouldReconnect = plan.action === 'reconnect'
 
             console.log(chalk.red(
@@ -757,6 +780,15 @@ async function createXeonBotInc() {
             // post-pairing reconnect never happened.
             if (plan.action === 'archive') {
                 authSessionInvalidated = true;
+                // These creds are dead: never auto-restore them again
+                // (archive-name marker alone looped, 2026-12-13 13:00).
+                try { guard.markCredsExhausted(guard.readCreds(sessionDir)); } catch (_) {}
+                reconnectAttempts = 0;
+                try {
+                    require('./lib/telegramControl').sendTelegramNotice(
+                        '⚠️ Ager paired session resume fail hoise, tai oita ar restore kora hobe na. Notun text pairing code nao — code ekhanei asbe, WhatsApp > Linked Devices > Link with phone number diye dao.'
+                    ).catch(() => {});
+                } catch (_) {}
                 try {
                     const archivedSession = backupLoggedOutSession()
                     if (archivedSession) {
@@ -1074,6 +1106,32 @@ global.__mahiruRepairMainBot = async (targetMode) => {
     } finally {
         repairMainInProgress = false;
     }
+};
+
+// Pairing socket readiness (2026-12-13: owner tapped pair during the
+// restore/reconnect loop, activeSocket was null between attempts, and
+// Telegram dead-ended with "socket ready na"). Owner-initiated pairing
+// now waits for / recreates a socket instead of failing instantly.
+global.__mahiruEnsurePairingSocket = async (timeoutMs = 25000) => {
+    const deadline = Date.now() + timeoutMs;
+    if (activeSocket?.user) return activeSocket;
+    if (!activeSocket && reconnectTimer) {
+        // Owner is waiting now: do not sit out the backoff timer.
+        clearTimeout(reconnectTimer); reconnectTimer = null;
+    }
+    if (!activeSocket && !startPromise) {
+        startXeonBotInc().catch(error => console.error('[PAIRING] ensure socket start failed:', error?.message || error));
+    }
+    while (Date.now() < deadline) {
+        const sock = activeSocket;
+        if (sock?.user) return sock;
+        if (sock?.requestPairingCode && (sock.ws?.readyState === 1 || sock.ws?.readyState === undefined)) return sock;
+        if (!activeSocket && !startPromise && !reconnectTimer) {
+            startXeonBotInc().catch(() => {});
+        }
+        await delay(500);
+    }
+    return activeSocket;
 };
 
 // Start the bot with error handling

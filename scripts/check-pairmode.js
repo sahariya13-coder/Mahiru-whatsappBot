@@ -39,12 +39,50 @@ assert.strictEqual(pm.normalizeMode('junk'), null);
 const Browsers = { macOS: (b) => ['Mac OS', b, '14.4.1'], android: (b) => [b, 'Android', ''] };
 assert.deepStrictEqual(pm.browserForMode(Browsers, 'web'), ['Mac OS', 'Chrome', '14.4.1']);
 assert.deepStrictEqual(pm.browserForMode(Browsers, undefined), ['Mac OS', 'Chrome', '14.4.1'], 'unknown -> web default');
-// Android + unregistered: display must be canonical "Chrome (Android)".
-const pairingTuple = pm.browserForMode(Browsers, 'android', false);
-assert.deepStrictEqual(pairingTuple, ['Android', 'Chrome', '']);
-assert.strictEqual(`${pairingTuple[1]} (${pairingTuple[0]})`, 'Chrome (Android)');
-// Android + registered: phone-class identity for view-once fanout.
-assert.deepStrictEqual(pm.browserForMode(Browsers, 'android', true), ['Chrome', 'Android', '']);
+// Android identity MUST be identical pairing + resume (2026-12-13
+// restore loop: ['Android','Chrome'] pairing registered CHROME/WEB,
+// resume ['Chrome','Android'] presented ANDROID_PHONE -> 401 loop).
+assert.deepStrictEqual(pm.browserForMode(Browsers, 'android', false), ['Chrome', 'Android', '']);
+assert.deepStrictEqual(pm.browserForMode(Browsers, 'android', true), ['Chrome', 'Android', ''],
+    'pairing and resume tuples identical');
+// companion_hello carries whatsmeow fields separately: platform_id 'e'
+// (PairClientAndroid) + canonical display "Chrome (Android)".
+{
+    const node = pm.buildCompanionHelloNode({
+        jid: '8801000000000@s.whatsapp.net', tagId: 't1',
+        wrappedEphemeralPub: Buffer.alloc(80), noiseKeyPub: Buffer.alloc(32) });
+    const reg = node.content[0];
+    const byTag = Object.fromEntries(reg.content.map(c => [c.tag, c.content]));
+    assert.strictEqual(byTag.companion_platform_id, 'e');
+    assert.strictEqual(byTag.companion_platform_display, 'Chrome (Android)');
+    assert.strictEqual(byTag.link_code_pairing_wrapped_companion_ephemeral_pub.length, 80);
+}
+// installAndroidPairingCode: mock sock, code returned, creds set,
+// failure reverts creds; web mode is a no-op.
+(async () => {
+    const creds = { pairingEphemeralKeyPair: { public: Buffer.alloc(32, 1) },
+        noiseKey: { public: Buffer.alloc(32, 2) }, me: null, pairingCode: null };
+    let queried = null;
+    const mockSock = { authState: { creds }, ev: { emit: () => {} },
+        generateMessageTag: () => 'tag1',
+        query: async (node) => { queried = node; return {}; },
+        requestPairingCode: async () => 'NATIVE00' };
+    pm.installAndroidPairingCode(mockSock, 'web');
+    assert.strictEqual(await mockSock.requestPairingCode('8801000000000'), 'NATIVE00', 'web keeps native');
+    pm.installAndroidPairingCode(mockSock, 'android');
+    const code = await mockSock.requestPairingCode('8801000000000');
+    assert.strictEqual(code.length, 8);
+    assert.strictEqual(creds.pairingCode, code);
+    assert.strictEqual(creds.me.id, '8801000000000@s.whatsapp.net');
+    assert.ok(queried, 'companion_hello queried');
+    const failSock = { authState: { creds: { ...creds, me: null, pairingCode: null } },
+        ev: { emit: () => {} }, generateMessageTag: () => 't',
+        query: async () => { throw new Error('bad-request'); },
+        requestPairingCode: async () => 'NATIVE00' };
+    pm.installAndroidPairingCode(failSock, 'android');
+    await assert.rejects(() => failSock.requestPairingCode('8801000000000'), /bad-request/);
+    assert.strictEqual(failSock.authState.creds.me, null, 'creds reverted on hello failure');
+})().catch(e => { console.error(e); process.exit(1); });
 
 // 3. Confirm-flow planner.
 assert.strictEqual(pm.planPairingChange('web', 'web', false).action, 'already');
