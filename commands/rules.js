@@ -237,7 +237,7 @@ async function sendRulesList(sock, chatId, options = {}) {
     const sent = await sock.sendMessage(chatId, {
         list: {
             title: 'RULES 📜',
-            body: `📜 *${groupName} — Group Rules*\nনিচের RULES button-এ চাপ দিলেই সব rules দেখা যাবে।`,
+            body: `📜 *${groupName} — Group Rules*`,
             buttonText: 'RULES 📜',
             footer: `Powered By MSK • মাহিরু v${settings.version || '3.0.10'}`,
             sections: [{ title: '📜 Group Rules', rows }]

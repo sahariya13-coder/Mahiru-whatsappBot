@@ -42,7 +42,9 @@ def rich_card(text, step=None, total=None, chips=None):
     if not isinstance(text,str) or not text.strip(): return text
     text=text.replace("<!--ryze-rich-->","").strip()  # legacy marker: Telegram HTML rejects comments
     text=_strip_footer_lines(text)
-    text="\n".join(l for l in text.split("\n") if not __import__("re").match(r"^(Bot:\s*.*Screen:.*|Main Bot-er status niche sundor kore sajano ache\.|Category select koro, Back dile ager screen-e firbe\.)$", __import__("re").sub(r"<[^>]+>","",l).strip()))
+    # Direction filler delete (Msk 2026-12-13), full main content kept.
+    _filler=re.compile(r"^(Bot:\s*.*Screen:.*|Main Bot-er status niche sundor kore sajano ache\.|Category select koro, Back dile ager screen-e firbe\.|⬅️?\s*Back\s*=\s*আগের screen.*|✨\s*(Select an option|Choose an option below|Select Package):.*|👉\s*(Select the emoji slot|Choose which pack|Tap any emoji below|Tap Login).*|Select a preset BST time below.*|Tap Login (Again|Account|Ryze Account) below.*|💡\s*(You can tap Login|Tap Login Account below).*|➕ Add / 🗑 Delete — সব নিচের inline button দিয়ে|Please wait( a few seconds)?…|অনুগ্রহ করে (কয়েক সেকেন্ড )?অপেক্ষা করুন…|You will receive a summary when complete\.|Please wait while messages are delivered\.|Step \d+ of \d+)$")
+    text="\n".join(l for l in text.split("\n") if not _filler.match(re.sub(r"<[^>]+>","",l).strip()))
     if "<blockquote expandable>" in text or "<details" in text: return text  # collapsed, keep as-is
     lines=[l.rstrip() for l in text.strip().split("\n")]
     # drop divider lines

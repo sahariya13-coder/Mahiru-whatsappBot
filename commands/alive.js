@@ -106,8 +106,7 @@ async function aliveCommand(sock, chatId, message) {
         '│❖│ 🧠 *Dual-Gemini (AIza/AQ) + Backup AI*',
         '│❖│ 🎙️ *Crystal Human Voice v1.0*',
         '│❖│ 🛡️ *Immutable Root Lock & Group Kill-Switch*',
-        '╰━━━━━━━━━━━━━━━━━━━━━••○',
-        `💡 নিচের বাটনে ট্যাপ করো অথবা \`${prefix}menu\` লেখো।`
+        '╰━━━━━━━━━━━━━━━━━━━━━••○'
     ].join('\n');
 
     const bodyText = `${statusCard}\n\n${highlights}`;

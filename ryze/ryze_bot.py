@@ -1805,7 +1805,8 @@ def _expand_short(text):
 def _collapsed_text(text):
     if "<blockquote expandable>" in str(text) or "<details" in str(text):
         return text  # idempotent: collapse never re-collapses/nests
-    return _expand_short(text) + "\n<blockquote expandable>" + str(text) + "</blockquote>"
+    lines=[l for l in str(text).split("\n") if l.strip()]
+    return "\n".join(lines[:1]) + "\n<blockquote expandable>" + "\n".join(lines[1:]) + "</blockquote>"
 def _is_long_text(text):
     t = re.sub(r"<[^>]+>", "", str(text or ""))
     return len(t) > 700 or len([l for l in t.split("\n") if l.strip()]) > 12
@@ -3114,7 +3115,7 @@ def build_admin_report_markup(page=0, total_pages=1):
 
 def build_force_join_admin():
     chans = get_required_channels()
-    lines = [apply_flow("", step=1, total=1, title="Force Join Channels", chips={"Channels": len(chans)}) + "\n"]
+    lines = [apply_flow("", title="Force Join Channels") + "\n"]
     if chans:
         for i, c in enumerate(chans, 1):
             lines.append(f"{i}. <b>{c.get('title') or c['chat_id']}</b> — {c['chat_id']}\n{c['url']}")
@@ -3140,7 +3141,7 @@ def _refer_stats():
     return {"referrers": len(referrers), "total": total, "pending": pending, "active": active, "top": top}
 def build_refer_admin(view="main"):
     st = get_referral_settings(); chans = get_required_channels(); stats = _refer_stats()
-    lines = [apply_flow("", step=1, total=1, title="Refer Control", chips={"Target": st["target"], "Status": "ON" if st["enabled"] else "OFF", "Reward": f"{st['reward_days']}d", "Channels": len(chans)}) + "\n"]
+    lines = [apply_flow("", title="Refer Control") + "\n"]
     lines.append(f"🎯 <b>Refer Target:</b> <code>{st['target']}</code>  ·  👥 <b>Referral:</b> {'🟢 ON' if st['enabled'] else '🔴 OFF'}")
     lines.append(f"🎁 <b>Reward:</b> target পূরণে <code>{st['reward_days']} দিন</code> subscription")
     lines.append(f"📢 <b>Force Join:</b> <code>{len(chans)}</code> channel")
@@ -4531,7 +4532,7 @@ def show_referral_view(chat_id, user, message_id=None, gate_notice=False, expire
     if sub_active and not is_logged_in:
         markup.row(pbtn(L(lang, "🔑 Login Ryze Account", "🔑 Ryze অ্যাকাউন্ট লগইন"), callback_data="start_login", style="success"))
     add_footer_buttons(markup, lang=lang)
-    render_view(chat_id, apply_flow(text,1,2,chips={'Refer':f"{cycle}/{get_required_referrals()}",'Plan':'Active' if sub_active else 'Locked'}), reply_markup=markup, message_id=message_id, reply_to_message_id=reply_to_message_id)
+    render_view(chat_id, text, reply_markup=markup, message_id=message_id, reply_to_message_id=reply_to_message_id)
 
 def _render_single_login_blocked(chat_id, user, message_id=None, reply_to_message_id=None):
     lang = get_user_lang(user)
@@ -6370,7 +6371,7 @@ def show_admin_user_view(chat_id, query_str, message_id=None):
 _RESTORE_AWAIT = set(); _RESTORE_PENDING = {}  # admin_id -> {path,kind,users,sims,name}
 def build_restore_admin(step=1, info=None):
     chips = {"Users": info["users"], "SIMs": info["sims"], "File": info["name"]} if info else {"Format": "json / db"}
-    lines = [apply_flow("", step=step, total=2, title="Restore User Data", chips=chips) + "\n"]
+    lines = [apply_flow("", title="Restore User Data") + "\n"]
     markup = InlineKeyboardMarkup(row_width=2)
     if step == 1:
         lines += ["📥 <b>Backup file পাঠাও</b> — bot-এর নিজের export:",

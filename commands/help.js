@@ -318,8 +318,6 @@ async function helpCommand(sock, chatId, message) {
             const sec = buildCommandSection(`${cat.icon} ${cat.title}`, cat.commands, 1, p);
             const body = [
                 `${sec.text}`,
-                '',
-                `💡 _অন্য ক্যাটাগরি দেখতে নিচের *📋 কমান্ড মেনু* বাটনে ট্যাপ করো।_`
             ].join('\n');
 
             const sentCat = await sendInteractiveCard(sock, chatId, {
@@ -403,9 +401,7 @@ async function helpCommand(sock, chatId, message) {
                 '│ • ' + p + 'adm list — Owner/Sudo তালিকা',
                 '│ • ' + p + 'summary — ইনবক্স ও গ্রুপ অ্যাক্টিভিটি রিপোর্ট'
             ] : []),
-            '╰────────────────────╯',
-            '',
-            '👇 _সব ক্যাটাগরি দেখতে নিচের *📋 কমান্ড মেনু* বাটনে ট্যাপ করো!_'
+            '╰────────────────────╯'
         ].join('\n');
 
         const bodyText = `${homeFrame}\n\n${quickHighlights}`;
