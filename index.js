@@ -328,7 +328,7 @@ function backupLoggedOutSession() {
 global.botname = "Mahiru"
 global.themeemoji = "•"
 // Pairing-code login: ask for the number in the console.
-const pairingCode = process.argv.includes("--pairing-code") || !!settings.ownerNumber
+const pairingCode = false // NEVER auto-pair: code only after owner taps Pair + types number (lib/pairingGate.js)
 const useMobile = process.argv.includes("--mobile")
 
 // Only create readline interface if we're in an interactive environment
@@ -417,7 +417,7 @@ async function createXeonBotInc() {
         }
         const { state, saveCreds } = await useMultiFileAuthState(`./session`)
         // Never request a second pairing code from an already-linked device session.
-        const shouldRequestPairingCode = !state.creds.registered && (pairingCode || !!settings.ownerNumber)
+        const shouldRequestPairingCode = false // startup/logout/archive never auto-generate a code
         const msgRetryCounterCache = new NodeCache()
 
         const XeonBotInc = makeWASocket({
@@ -472,24 +472,19 @@ async function createXeonBotInc() {
             if (pendingFreshPairingNotice && !state.creds.registered) {
                 pendingFreshPairingNotice = false;
                 tg.sendTelegramNotice(
-                    '⚠️ Ager paired session resume fail hoise, tai oita ar restore kora hobe na. Notun text pairing code nao — code ekhanei asbe, WhatsApp > Linked Devices > Link with phone number diye dao.'
+                    '⚠️ Ager paired session resume fail hoise, tai oita ar restore kora hobe na. Pair korte chaile Telegram-e Pair button chap diye WhatsApp number-ta dao — number deyar age kono code asbe na.'
                 ).catch(() => {});
             }
-            // Boot with no linked session must NEVER be silent in Telegram:
-            // tell the owner a text pairing code is coming (saved number,
-            // no typing) or ask for the number via buttons. Throttled so
-            // reconnect loops cannot spam.
+            // Boot with no linked session: notice + Pair button ONLY.
+            // No code until owner taps Pair and types the number.
             if (!state.creds.registered && Date.now() - lastPairingBootNoticeAt > 120000) {
                 lastPairingBootNoticeAt = Date.now();
                 const mode = require('./lib/pairingMode').modeLabel(require('./lib/pairingMode').getPairingMode());
                 tg.sendTelegramNotice(
-                    `🔑 Mahiru pairing lagbe (${mode} mode) — session nai, tai text pairing code generate hocche, QR na. ` +
-                    (settings.ownerNumber
-                        ? 'Number chaoya lagbe na, saved number diye code ekhanei asbe. Phone theke WhatsApp > Linked Devices > Link with phone number diye code-ta dao.'
-                        : 'Saved number nai — niche button theke number dao, text code ekhanei asbe.'),
+                    `🔴 Mahiru WhatsApp connected na (${mode} mode) — session nai. Pair korte chaile niche Pair button chap dao, tarpor WhatsApp number-ta type kore dao. Number deyar age kono pairing code asbe na.`,
                     { inline_keyboard: [[
-                        { text: '🔁 Resend / New Code', callback_data: 'pair_resend', style: 'success' },
-                        { text: '✏️ Edit Number', callback_data: 'pair_edit', style: 'primary' }]] }
+                        { text: '🔑 Pair Koro', callback_data: 'pair', style: 'success' },
+                        { text: '📊 Status', callback_data: 'status' }]] }
                 ).catch(() => {});
             }
         } catch (tgError) { console.error('[TG CONTROL] Startup failed:', tgError?.message || tgError); }
@@ -786,7 +781,7 @@ async function createXeonBotInc() {
                 reconnectAttempts = 0;
                 try {
                     require('./lib/telegramControl').sendTelegramNotice(
-                        '⚠️ Ager paired session resume fail hoise, tai oita ar restore kora hobe na. Notun text pairing code nao — code ekhanei asbe, WhatsApp > Linked Devices > Link with phone number diye dao.'
+                        '⚠️ Ager paired session resume fail hoise, tai oita ar restore kora hobe na. Pair korte chaile Telegram-e Pair button chap diye WhatsApp number-ta dao — number deyar age kono code asbe na.'
                     ).catch(() => {});
                 } catch (_) {}
                 try {
@@ -829,62 +824,7 @@ async function createXeonBotInc() {
     })
 
 
-    // Handle pairing code
-    if (shouldRequestPairingCode && !state.creds.registered) {
-        if (useMobile) throw new Error('Cannot use pairing code with mobile api')
-
-        let phoneNumber
-        if (!!global.phoneNumber) {
-            phoneNumber = global.phoneNumber
-        } else {
-            phoneNumber = await question(chalk.bgBlack(chalk.greenBright(`Please type your WhatsApp number 😍\nPress ENTER to use default number ${settings.ownerNumber} : `)))
-            if (!phoneNumber || !phoneNumber.trim()) phoneNumber = settings.ownerNumber
-        }
-
-        // Clean the phone number - remove any non-digit characters
-        phoneNumber = require('./lib/phoneNumber').normalizeWhatsAppNumber(phoneNumber)
-
-        // Validate with the shared normalizer (BD local/international,
-        // Bangla digits, trunk-0 forms all accepted). NEVER process.exit
-        // here: on hosting that just stops the deployment and the owner
-        // gets silence. Telegram stays alive so the owner can fix the
-        // number with Edit Number.
-        if (!require('./lib/phoneNumber').isValidWhatsAppNumber(phoneNumber)) {
-            console.log(chalk.red('Invalid phone number. Please enter your full international number (e.g., 15551234567 for US, 447911123456 for UK, etc.) without + or spaces.'));
-            try { await require('./lib/telegramControl').sendPairingToTelegram({ error: 'Saved number-ta valid na. ✏️ Edit Number diye thik number dao, text code ekhanei asbe.' }); } catch (_) {}
-            return null;
-        }
-
-        // Retry: requestPairingCode can fail while the socket settles.
-        // Final failure MUST reach Telegram with a Resend button — the old
-        // console-only catch left the owner waiting in silence.
-        let lastPairingError = null;
-        for (let attempt = 1; attempt <= 3; attempt++) {
-            try {
-                if (attempt === 1) await pairingReady;
-                // Do not request a code from a socket that has already logged out or closed.
-                if (authSessionInvalidated || activeSocket !== XeonBotInc) return null;
-                // Allow the WhatsApp WebSocket handshake to settle before requesting the code.
-                await delay(attempt === 1 ? 3000 : 5000 * attempt);
-                if (authSessionInvalidated || activeSocket !== XeonBotInc) return null;
-                let code = await XeonBotInc.requestPairingCode(phoneNumber);
-                code = code?.match(/.{1,4}/g)?.join("-") || code;
-                console.log(chalk.black(chalk.bgGreen(`Your Pairing Code : `)), chalk.black(chalk.white(code)));
-                try { await require('./lib/telegramControl').sendPairingToTelegram({ code, registered: false }); } catch (_) {}
-                console.log(chalk.yellow(`\nPlease enter this code in your WhatsApp app:\n1. Open WhatsApp\n2. Go to Settings > Linked Devices\n3. Tap "Link a Device"\n4. Enter the code shown above`));
-                lastPairingError = null;
-                break;
-            } catch (error) {
-                lastPairingError = error;
-                console.error(`Error requesting pairing code (attempt ${attempt}/3):`, error);
-            }
-        }
-        if (lastPairingError) {
-            console.log(chalk.red('Failed to get pairing code. Check the connection log above; do not delete the session unless WhatsApp reports that it is logged out.'));
-            try { await require('./lib/telegramControl').sendPairingToTelegram({ error: lastPairingError.message || 'WhatsApp pairing code dilo na.' }); } catch (_) {}
-        }
-    }
-
+    // Pairing code: ONLY via Telegram explicit flow (lib/pairingGate.js).
     // Reject incoming calls and notify the caller with a message.
     const antiCallNotified = new Set();
 
@@ -1081,7 +1021,7 @@ global.__mahiruRestartMainBot = async () => {
 // would restart it — bot-hosting/Wispbyte do NOT auto-restart a clean exit,
 // so the deployment stopped and no pairing code ever came. Now: teardown
 // the socket, archive the session, save the mode, fresh socket in the same
-// process; boot pairing sends the TEXT code to Telegram automatically.
+// process; fresh socket waits; code only after owner taps Pair + types number.
 global.__mahiruRepairMainBot = async (targetMode) => {
     if (repairMainInProgress) throw new Error('Re-pair already cholche, ektu wait koro.');
     repairMainInProgress = true;
@@ -1099,7 +1039,7 @@ global.__mahiruRepairMainBot = async (targetMode) => {
         await delay(400);
         pm.setPairingMode(target);
         const archived = pm.archiveSessionDir(path.resolve('./session'), path.resolve('.'), 'session');
-        try { require('./lib/telegramControl').setPairingInfo({ code: null, qr: null, registered: false, qrNoticeAt: 0, codeMessageId: null, sentCode: null }); } catch {}
+        try { require('./lib/pairingGate').clearPairing('main'); require('./lib/telegramControl').setPairingInfo({ code: null, qr: null, registered: false, qrNoticeAt: 0, codeMessageId: null, sentCode: null, number: null }); } catch {}
         lastPairingBootNoticeAt = 0; // boot notice must fire for the fresh socket
         await startXeonBotInc();
         return { archived: archived ? path.basename(archived) : null, mode: target };
@@ -1174,7 +1114,7 @@ persistentDataReady.then(async () => {
             transferStatus.status === 'source-stopped'
                 ? '⏸️ Ei host session transfer export koreche, tai ekhan theke WhatsApp connect bondho. Notun host start koro, ba rollback-e marker delete kore restart dao.'
                 : transferStatus.status === 'pairing-hold'
-                ? '⏸️ Mahiru pairing hold-e ache — data import sesh, kintu WhatsApp pairing ekhono bondho (account restriction). Restriction uthle MAHIRU_PAIRING_HOLD remove kore restart dilei Android pairing code asbe.'
+                ? '⏸️ Mahiru pairing hold-e ache — data import sesh, kintu WhatsApp pairing ekhono bondho (account restriction). Restriction uthle MAHIRU_PAIRING_HOLD remove kore restart dao, tarpor Pair button chap diye number dile code asbe.'
                 : '❌ Session transfer import fail hoise — fresh pairing-e jawa hoy nai. Env/key check kore restart dao.'
         ).catch(() => {}); } catch {}
         return null;

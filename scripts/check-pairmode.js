@@ -120,7 +120,7 @@ const deps = {
     createBackup: async () => { backupCalls++; if (backupFails) throw new Error('backup boom'); return { buffer: Buffer.from('x'), fileName: 'Mahiru-Backup-test.json.gz' }; },
     exitProcess: () => { exits++; },
     subBots: {
-        repairSubBot: async (slot, mode) => ({ slot, code: 'ABCD-EFGH', mode, archived: 'session-sub1-archive-test' }),
+        repairSubBot: async (slot, mode) => ({ slot, code: null, needsNumber: true, mode, archived: 'session-sub1-archive-test' }),
         listSubBots: () => [{ slot: 1, number: '8801000000000' }]
     }
 };
@@ -174,7 +174,8 @@ const lastKb = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup ||
     assert.strictEqual(r.action, 'pairmode-confirm');
     r = await tc.handleTelegramUpdate(cb('subpairmode:1:confirm:android'), deps);
     assert.strictEqual(r.action, 'subpairmode-repairing');
-    assert.ok(sent.some(s => String(s.body.text || '').includes('ABCD-EFGH')), 'sub pairing code sent');
+    assert.ok(!sent.some(s => String(s.body.text || '').includes('ABCD-EFGH')), 'no sub code before number');
+    assert.ok(lastText().includes('number-ta type'), 'sub repair asks number first');
 
     // Sub-admin allowlist: own slot only.
     assert.strictEqual(tc.isSubAdminActionAllowed('subpairmode:1:android', [1]), true);
@@ -194,8 +195,8 @@ const lastKb = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup ||
     assert.strictEqual(r.action, 'pairmode-repairing');
     assert.deepStrictEqual(hookCalls, ['web'], 'repair hook called with target mode');
     assert.strictEqual(exits, exitsBefore, 'no process.exit when hook exists');
-    assert.ok(sent.some(s => String(s.body.text || '').includes('text pairing code')), 'owner told text code is coming');
-    assert.ok(lastKb().includes('pair_resend'), 'final message has Resend button, never silent');
+    assert.ok(lastText().includes('number-ta type'), 'owner asked number before code');
+    assert.ok(lastKb().includes('pair_cancel'), 'final message has Cancel, no Resend before code');
     hookFails = true;
     r = await tc.handleTelegramUpdate(cb('pairmode:confirm:web'), depsHook);
     assert.strictEqual(r.action, 'pairmode-failed');
@@ -214,14 +215,17 @@ const lastKb = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup ||
     try {
         tc.setPairingInfo({ qr: 'stale-qr', code: null, qrNoticeAt: 0, codeMessageId: null, sentCode: null });
         await tc.sendPairingToTelegram({ code: 'ABCD-EFGH', registered: false });
+        assert.ok(!tgSent.some(s => String(s.body.text || '').includes('ABCD-EFGH')), 'auto code before number never sent');
+        require('../lib/pairingGate').authorizePairing('main', '8801700000000');
+        await tc.sendPairingToTelegram({ code: 'ABCD-EFGH', registered: false, number: '8801700000000' });
         assert.ok(tgSent.some(s => s.method === 'sendMessage' && String(s.body.text || '').includes('ABCD-EFGH')),
             'text pairing code sent despite stale QR');
         assert.ok(!tgSent.some(s => s.method === 'sendPhoto'), 'no QR photo when code exists');
         // Same code again: deduped, no new message. New code: edit in place.
         tgSent.length = 0;
-        await tc.sendPairingToTelegram({ code: 'ABCD-EFGH', registered: false });
+        await tc.sendPairingToTelegram({ code: 'ABCD-EFGH', registered: false, number: '8801700000000' });
         assert.strictEqual(tgSent.length, 0, 'same code not re-sent');
-        await tc.sendPairingToTelegram({ code: 'WXYZ-1234', registered: false, force: true });
+        await tc.sendPairingToTelegram({ code: 'WXYZ-1234', registered: false, force: true, number: '8801700000000' });
         assert.ok(tgSent.some(s => s.method === 'editMessageText' && String(s.body.text || '').includes('WXYZ-1234')),
             'resend edits the one code message');
         assert.ok(!tgSent.some(s => s.method === 'sendMessage'), 'resend sends no new message');
@@ -229,7 +233,7 @@ const lastKb = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup ||
         tc.setPairingInfo({ qr: 'fresh-qr', code: null, qrNoticeAt: 0, codeMessageId: null, sentCode: null });
         await tc.sendPairingToTelegram({ qr: 'fresh-qr', registered: false });
         assert.ok(!tgSent.some(s => s.method === 'sendPhoto'), 'QR photo never sent');
-        assert.ok(tgSent.some(s => String(s.body.text || '').includes('text pairing code')), 'progress notice instead of QR');
+        assert.ok(tgSent.some(s => String(s.body.text || '').includes('number deyar age')), 'pair-button notice instead of QR/code');
         // QR spam debounce: repeated qr events inside 5 min send nothing.
         tgSent.length = 0;
         for (let i = 0; i < 5; i++) await tc.sendPairingToTelegram({ qr: 'qr-' + i, registered: false });
@@ -237,7 +241,7 @@ const lastKb = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup ||
         tgSent.length = 0;
         await tc.sendPairingToTelegram({ error: 'boom' });
         assert.ok(tgSent.some(s => String(s.body.text || '').includes('Pairing code generate hoy nai')), 'error notice sent');
-        assert.ok(JSON.stringify(tgSent[0].body.reply_markup || {}).includes('pair_resend'), 'error has Resend button');
+        assert.ok(JSON.stringify(tgSent[0].body.reply_markup || {}).includes('pair'), 'error has Pair button');
     } finally { globalThis.fetch = realFetch; }
 
     fs.rmSync(tmp, { recursive: true, force: true });
