@@ -143,7 +143,7 @@ const newsCommand = require('./commands/news');
 const kickCommand = require('./commands/kick');
 const simageCommand = require('./commands/simage');
 const attpCommand = require('./commands/attp');
-const { startHangman, guessLetter } = require('./commands/hangman');
+const { hangmanCommand, guessLetter } = require('./commands/hangman');
 const { startTrivia, answerTrivia } = require('./commands/trivia');
 const { complimentCommand } = require('./commands/compliment');
 const { insultCommand } = require('./commands/insult');
@@ -2017,20 +2017,20 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 await savestatusCommand(sock, chatId, message, senderId);
                 break;
 
-            case userMessage === '.meme':
-                await memeCommand(sock, chatId, message);
+            case userMessage.startsWith('.meme'):
+                await memeCommand(sock, chatId, message, { args: userMessage.trim().split(/\s+/).slice(1) });
                 break;
 
-            case userMessage === '.joke':
-                await jokeCommand(sock, chatId, message);
+            case userMessage.startsWith('.joke'):
+                await jokeCommand(sock, chatId, message, { args: userMessage.trim().split(/\s+/).slice(1) });
                 break;
 
-            case userMessage === '.quote':
-                await quoteCommand(sock, chatId, message);
+            case userMessage.startsWith('.quote'):
+                await quoteCommand(sock, chatId, message, { args: userMessage.trim().split(/\s+/).slice(1) });
                 break;
 
-            case userMessage === '.fact':
-                await factCommand(sock, chatId, message, message);
+            case userMessage.startsWith('.fact'):
+                await factCommand(sock, chatId, message, { args: userMessage.trim().split(/\s+/).slice(1) });
                 break;
 
             case userMessage.startsWith('.weather'): {
@@ -2073,17 +2073,19 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 topMembers(sock, chatId, isGroup);
                 break;
 
-            case userMessage.startsWith('.hangman'):
-                startHangman(sock, chatId);
+            case userMessage.startsWith('.hangman'): {
+                const hangArgs = userMessage.trim().split(/\s+/).slice(1);
+                await hangmanCommand(sock, chatId, hangArgs, { senderJid: senderId, quoted: message });
                 break;
+            }
 
             case userMessage.startsWith('.guess'): {
-                const guessedLetter = userMessage.split(' ')[1];
+                const guessedLetter = userMessage.trim().split(/\s+/)[1];
                 if (guessedLetter) {
-                    guessLetter(sock, chatId, guessedLetter);
+                    await guessLetter(sock, chatId, guessedLetter, { senderJid: senderId, quoted: message });
                 } else {
-                    sock.sendMessage(chatId, {
-                        text: 'Please guess a letter using .guess <letter>',
+                    await sock.sendMessage(chatId, {
+                        text: 'অনুমান দাও: .guess <অক্ষর> বা পুরা শব্দ .guess <শব্দ>\nHint: .hangman hint | বন্ধ: .hangman stop',
                         ...channelInfo
                     }, { quoted: message });
                 }
@@ -2091,7 +2093,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             }
 
             case userMessage.startsWith('.trivia'):
-                startTrivia(sock, chatId);
+                await startTrivia(sock, chatId, { args: userMessage.trim().split(/\s+/).slice(1), message });
                 break;
 
             case userMessage.startsWith('.answer'): {
@@ -2108,11 +2110,11 @@ async function handleMessages(sock, messageUpdate, printLog) {
             }
 
             case userMessage.startsWith('.compliment'):
-                await complimentCommand(sock, chatId, message);
+                await complimentCommand(sock, chatId, message, { args: userMessage.trim().split(/\s+/).slice(1) });
                 break;
 
             case userMessage.startsWith('.insult'):
-                await insultCommand(sock, chatId, message);
+                await insultCommand(sock, chatId, message, { args: userMessage.trim().split(/\s+/).slice(1) });
                 break;
 
             case userMessage.startsWith('.8ball'): {
@@ -2140,12 +2142,12 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 await stupidCommand(sock, chatId, stupidQuotedMsg, stupidMentionedJid, senderId, stupidArgs);                break;
             }
 
-            case userMessage === '.dare':
-                await dareCommand(sock, chatId, message);
+            case userMessage.startsWith('.dare'):
+                await dareCommand(sock, chatId, message, { args: userMessage.trim().split(/\s+/).slice(1) });
                 break;
 
-            case userMessage === '.truth':
-                await truthCommand(sock, chatId, message);
+            case userMessage.startsWith('.truth'):
+                await truthCommand(sock, chatId, message, { args: userMessage.trim().split(/\s+/).slice(1) });
                 break;
 
             case userMessage === '.clear':
@@ -2355,33 +2357,33 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 break;
             }
 
-            case userMessage === '.flirt':
-                await flirtCommand(sock, chatId, message);
+            case userMessage.startsWith('.flirt'):
+                await flirtCommand(sock, chatId, message, { args: userMessage.trim().split(/\s+/).slice(1) });
                 break;
 
             case userMessage.startsWith('.character'):
-                await characterCommand(sock, chatId, message);
+                await characterCommand(sock, chatId, message, { args: userMessage.trim().split(/\s+/).slice(1) });
                 break;
 
             case userMessage.startsWith('.waste'):
                 await wastedCommand(sock, chatId, message);
                 break;
 
-            case userMessage === '.ship':
+            case userMessage.startsWith('.ship'):
                 if (!isGroup) {
                     await sock.sendMessage(chatId, {
-                        text: 'This command can only be used in groups!',
+                        text: 'এই command শুধু group-এ ব্যবহার করা যাবে!',
                         ...channelInfo
                     }, { quoted: message });
                     return;
                 }
-                await shipCommand(sock, chatId, message);
+                await shipCommand(sock, chatId, message, { args: userMessage.trim().split(/\s+/).slice(1) });
                 break;
 
             case userMessage === '.groupinfo' || userMessage === '.infogp' || userMessage === '.infogrupo':
                 if (!isGroup) {
                     await sock.sendMessage(chatId, {
-                        text: 'This command can only be used in groups!',
+                        text: 'এই command শুধু group-এ ব্যবহার করা যাবে!',
                         ...channelInfo
                     }, { quoted: message });
                     return;
@@ -2392,7 +2394,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage === '.resetlink' || userMessage === '.revoke' || userMessage === '.anularlink':
                 if (!isGroup) {
                     await sock.sendMessage(chatId, {
-                        text: 'This command can only be used in groups!',
+                        text: 'এই command শুধু group-এ ব্যবহার করা যাবে!',
                         ...channelInfo
                     }, { quoted: message });
                     return;
@@ -2403,7 +2405,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage === '.staff' || userMessage === '.admins' || userMessage === '.listadmin':
                 if (!isGroup) {
                     await sock.sendMessage(chatId, {
-                        text: 'This command can only be used in groups!',
+                        text: 'এই command শুধু group-এ ব্যবহার করা যাবে!',
                         ...channelInfo
                     }, { quoted: message });
                     return;
@@ -2607,12 +2609,12 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 await sudoCommand(sock, chatId, message);
                 break;
 
-            case userMessage === '.goodnight' || userMessage === '.lovenight' || userMessage === '.gn':
-                await goodnightCommand(sock, chatId, message);
+            case userMessage.startsWith('.goodnight') || userMessage.startsWith('.lovenight') || userMessage.startsWith('.gn'):
+                await goodnightCommand(sock, chatId, message, { args: userMessage.trim().split(/\s+/).slice(1) });
                 break;
 
-            case userMessage === '.shayari' || userMessage === '.shayri':
-                await shayariCommand(sock, chatId, message);
+            case userMessage.startsWith('.shayari') || userMessage.startsWith('.shayri'):
+                await shayariCommand(sock, chatId, message, userMessage.trim().split(/\s+/).slice(1));
                 break;
 
             case userMessage === '.roseday':

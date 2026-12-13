@@ -1,23 +1,16 @@
-const fetch = require('node-fetch');
-
-async function goodnightCommand(sock, chatId, message) {
+'use strict';
+const { normalizeFunMode, pickFun, sendFunText, targetFromMessage } = require('../lib/funLang');
+async function goodnightCommand(sock, chatId, message, opts = {}) {
+    const mode = opts.mode || normalizeFunMode(opts.args || opts.text || '');
+    const targetJid = targetFromMessage(message, opts);
     try {
-        const shizokeys = 'shizo';
-        const res = await fetch(`https://shizoapi.onrender.com/api/texts/lovenight?apikey=${shizokeys}`);
-        
-        if (!res.ok) {
-            throw await res.text();
-        }
-        
-        const json = await res.json();
-        const goodnightMessage = json.result;
-
-        // Send the goodnight message
-        await sock.sendMessage(chatId, { text: goodnightMessage }, { quoted: message });
-    } catch (error) {
-        console.error('Error in goodnight command:', error);
-        await sock.sendMessage(chatId, { text: '❌ শুভরাত্রির মেসেজ পাওয়া যায়নি। পরে আবার চেষ্টা করুন!' }, { quoted: message });
+        return await sendFunText(sock, chatId, message, pickFun('goodnight', mode, opts.rand),
+            { ...opts, targetJid });
+    } catch (e) {
+        console.error('Error in goodnight command:', e.message);
+        if (typeof opts.sendFn === 'function') throw e;
+        await sock.sendMessage(chatId, { text: '❌ মেসেজ পাঠানো যায়নি। পরে আবার চেষ্টা করো।' }).catch(() => {});
+        return false;
     }
 }
-
-module.exports = { goodnightCommand }; 
+module.exports = { goodnightCommand };

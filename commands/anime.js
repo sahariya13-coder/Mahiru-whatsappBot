@@ -189,34 +189,19 @@ async function sendReactionGif(sock, chatId, message, type) {
 }
 
 async function sendQuote(sock, chatId, message) {
-    let quote = null;
-    try {
-        const data = await fetchJson('https://api.animechan.io/v1/quotes/random');
-        const d = data?.data || {};
-        if (d.content) {
-            quote = {
-                content: String(d.content),
-                character: String(d.character?.name || ''),
-                anime: String(d.anime?.name || '')
-            };
-        }
-    } catch {}
-    if (!quote) {
-        try {
-            const d = await fetchJson('https://dummyjson.com/quotes/random');
-            if (d?.quote) quote = { content: String(d.quote), character: String(d.author || ''), anime: '' };
-        } catch {}
-    }
-    if (!quote) quote = FALLBACK_QUOTES[Math.floor(Math.random() * FALLBACK_QUOTES.length)];
-
+    // Bangla quote only — no English reply (Msk 2026-12-13).
+    const quote = FALLBACK_QUOTES[Math.floor(Math.random() * FALLBACK_QUOTES.length)];
     const senderJid = senderJidOf(message, chatId);
     const sender = await tagFor(sock, chatId, senderJid, message?.pushName);
-    const lines = [`💬 *Anime Quote*`, '', `“${quote.content}”`];
-    if (quote.character || quote.anime) {
-        lines.push('', `— ${[quote.character, quote.anime].filter(Boolean).join(' • ')}`);
-    }
-    if (sender.tag) lines.push('', `🌸 ${sender.tag}-এর জন্য`);
-    const res = await sock.sendMessage(chatId, { text: lines.join('\n'), mentions: sender.mentions }, { quoted: message });
+    const targetJid = targetJidOf(message);
+    const mentions = [...sender.mentions];
+    const lines = [`💬 *Anime Quote*`, '', `“${quote.content}”`, '', `— ${quote.character}`];
+    if (targetJid && targetJid !== senderJid) {
+        const target = await tagFor(sock, chatId, targetJid, '');
+        mentions.push(...target.mentions);
+        lines.push('', `🌸 ${target.tag}-এর জন্য`);
+    } else if (sender.tag) lines.push('', `🌸 ${sender.tag}-এর জন্য`);
+    const res = await sock.sendMessage(chatId, { text: lines.join('\n'), mentions: [...new Set(mentions)] }, { quoted: message });
     if (!res?.key) throw new Error('WhatsApp ack key nai');
 }
 

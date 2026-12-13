@@ -1,23 +1,16 @@
-const fetch = require('node-fetch');
-
-async function flirtCommand(sock, chatId, message) {
+'use strict';
+const { normalizeFunMode, pickFun, sendFunText, targetFromMessage } = require('../lib/funLang');
+async function flirtCommand(sock, chatId, message, opts = {}) {
+    const mode = opts.mode || normalizeFunMode(opts.args || opts.text || '');
+    const targetJid = targetFromMessage(message, opts);
     try {
-        const shizokeys = 'shizo';
-        const res = await fetch(`https://shizoapi.onrender.com/api/texts/flirt?apikey=${shizokeys}`);
-        
-        if (!res.ok) {
-            throw await res.text();
-        }
-        
-        const json = await res.json();
-        const flirtMessage = json.result;
-
-        // Send the flirt message
-        await sock.sendMessage(chatId, { text: flirtMessage }, { quoted: message });
-    } catch (error) {
-        console.error('Error in flirt command:', error);
-        await sock.sendMessage(chatId, { text: '❌ ফ্লার্ট মেসেজ পাওয়া যায়নি। পরে আবার চেষ্টা করুন!' }, { quoted: message });
+        return await sendFunText(sock, chatId, message, pickFun('flirt', mode, opts.rand),
+            { ...opts, targetJid });
+    } catch (e) {
+        console.error('Error in flirt command:', e.message);
+        if (typeof opts.sendFn === 'function') throw e;
+        await sock.sendMessage(chatId, { text: '❌ মেসেজ পাঠানো যায়নি। পরে আবার চেষ্টা করো।' }).catch(() => {});
+        return false;
     }
 }
-
-module.exports = { flirtCommand }; 
+module.exports = { flirtCommand };

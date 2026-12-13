@@ -42,7 +42,7 @@ const firstDone = (async () => {
         assert.strictEqual(sent.length, 1, `${type}: exactly one send`);
         const p = sent[0].payload;
         if (type === 'quote') {
-            assert.ok(p.text.includes('Test quote.') && p.text.includes('Naruto'), 'quote content');
+            assert.ok(/[\u0980-\u09FF]/.test(p.text) && !p.text.includes('Test quote'), 'bangla quote only');
         } else {
             assert.ok(p.video?.url?.endsWith('.gif') && p.gifPlayback === true, `${type}: gif video payload`);
             assert.ok(/[\u0980-\u09FF]/.test(p.caption), `${type}: Bangla caption`);

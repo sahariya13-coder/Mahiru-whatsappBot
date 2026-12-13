@@ -5,6 +5,8 @@ const { formatUserLabel } = require('../lib/displayName');
 const games = {};
 
 async function tictactoeCommand(sock, chatId, senderId, text) {
+    const banglish = /\bbanglish\b/i.test(text || '');
+    text = String(text || '').replace(/\bbanglish\b/gi, '').trim();
     try {
         // Check if player is already in a game
         if (Object.values(games).find(room => 
@@ -12,7 +14,7 @@ async function tictactoeCommand(sock, chatId, senderId, text) {
             [room.game.playerX, room.game.playerO].includes(senderId)
         )) {
             await sock.sendMessage(chatId, { 
-                text: '❌ আপনি এখনো একটি গেমে আছেন। বের হতে *surrender* লিখুন।' 
+                text: banglish ? '❌ Tumi ekhono ekta game-e acho. Ber hote *surrender* lekho.' : '❌ তুমি এখনো একটি গেমে আছো। বের হতে *surrender* লেখো।' 
             });
             return;
         }
@@ -45,21 +47,10 @@ async function tictactoeCommand(sock, chatId, senderId, text) {
 
             const turnLabel = await formatUserLabel(sock, room.game.currentTurn, { chatId });
 
-            const str = `
-🎮 *TicTacToe Game Started!*
-
-Waiting for ${turnLabel.label} to play...
-
-${arr.slice(0, 3).join('')}
-${arr.slice(3, 6).join('')}
-${arr.slice(6).join('')}
-
-▢ *Room ID:* ${room.id}
-▢ *Rules:*
-• Make 3 rows of symbols vertically, horizontally or diagonally to win
-• Type a number (1-9) to place your symbol
-• Type *surrender* to give up
-`;
+            room.mode = banglish ? 'banglish' : (room.mode || 'bangla');
+            const str = room.mode === 'banglish'
+                ? `\n🎮 *TicTacToe Game Shuru!*\n\n${turnLabel.label}-er chaler opekkha...\n\n${arr.slice(0, 3).join('')}\n${arr.slice(3, 6).join('')}\n${arr.slice(6).join('')}\n\n• 1-9 number likhe chal dao\n• Chhere dite *surrender* lekho\n`
+                : `\n🎮 *TicTacToe গেম শুরু!*\n\n${turnLabel.label}-এর চালের অপেক্ষা...\n\n${arr.slice(0, 3).join('')}\n${arr.slice(3, 6).join('')}\n${arr.slice(6).join('')}\n\n• 1-9 নম্বর লিখে চাল দাও\n• ছেড়ে দিতে *surrender* লেখো\n`;
 
             // Send message only once to the group
             await sock.sendMessage(chatId, { 
@@ -78,9 +69,10 @@ ${arr.slice(6).join('')}
             };
 
             if (text) room.name = text;
+            room.mode = banglish ? 'banglish' : 'bangla';
 
             await sock.sendMessage(chatId, { 
-                text: `⏳ *প্রতিপক্ষের অপেক্ষায়*\nযোগ দিতে *.ttt ${text || ''}* লিখুন!`
+                text: banglish ? `⏳ *Protippokkher opekkhay*\nJog dite *.ttt* lekho!` : `⏳ *প্রতিপক্ষের অপেক্ষায়*\nযোগ দিতে *.ttt* লেখো!`
             });
 
             games[room.id] = room;
@@ -176,25 +168,12 @@ async function handleTicTacToeMove(sock, chatId, senderId, text) {
         if (winner) {
             gameStatus = `🎉 ${statusLabel.label} গেমে জয়ী হয়েছে!`;
         } else if (isTie) {
-            gameStatus = `🤝 Game ended in a draw!`;
+            gameStatus = room.mode === 'banglish' ? '🤝 Game draw hoye geche!' : '🤝 গেম ড্র হয়ে গেছে!';
         } else {
-            gameStatus = `🎲 Turn: ${statusLabel.label} (${senderId === room.game.playerX ? '❎' : '⭕'})`;
+            gameStatus = room.mode === 'banglish' ? `🎲 Chal: ${statusLabel.label}` : `🎲 চাল: ${statusLabel.label}`;
         }
 
-        const str = `
-🎮 *TicTacToe Game*
-
-${gameStatus}
-
-${arr.slice(0, 3).join('')}
-${arr.slice(3, 6).join('')}
-${arr.slice(6).join('')}
-
-▢ Player ❎: ${xLabel.label}
-▢ Player ⭕: ${oLabel.label}
-
-${!winner && !isTie ? '• Type a number (1-9) to make your move\n• Type *surrender* to give up' : ''}
-`;
+        const str = `\n🎮 *TicTacToe*\n\n${gameStatus}\n\n${arr.slice(0, 3).join('')}\n${arr.slice(3, 6).join('')}\n${arr.slice(6).join('')}\n\n▢ ❎: ${xLabel.label}\n▢ ⭕: ${oLabel.label}\n\n${!winner && !isTie ? (room.mode === 'banglish' ? '• 1-9 number likhe chal dao\n• Chhere dite *surrender* lekho' : '• 1-9 নম্বর লিখে চাল দাও\n• ছেড়ে দিতে *surrender* লেখো') : ''}\n`;
 
         const mentions = [...new Set([
             ...xLabel.mentions,
