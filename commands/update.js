@@ -325,25 +325,11 @@ async function backupBeforeUpdate(fetchImpl = fetch) {
     if (!buffer || !buffer.length) {
         throw expectedError('Update-er age backup empty asche. Update abort kora holo.');
     }
-    const form = new FormData();
-    form.append('chat_id', tgChatId);
-    form.append('caption', '🛡️ Pre-Update Backup (update-er age auto backup)\n📁 ' + fileName +
-        '\n🕒 ' + formatDhaka() +
-        '\nUpdate-e problem hole ei file diye Restore korte parba.');
-    form.append('document', new Blob([buffer], { type: 'application/gzip' }), fileName);
-    let res;
     try {
-        res = await fetchImpl(`https://api.telegram.org/bot${token}/sendDocument`, {
-            method: 'POST', body: form, signal: AbortSignal.timeout(120000)
-        });
+        await require('../lib/backupCard').sendBackupCard(fetchImpl, token, tgChatId,
+            { buffer, fileName, title: '🛡️ Pre-Update Backup' });
     } catch (e) {
         throw expectedError('Pre-update backup Telegram-e pathano failed: ' + e.message + ' — Update abort kora holo.');
-    }
-    let payload = null;
-    try { payload = await res.json(); } catch {}
-    if (!res.ok || payload?.ok !== true) {
-        throw expectedError('Pre-update backup Telegram-e pathano failed: ' +
-            (payload?.description || ('Telegram HTTP ' + res.status)) + ' — Update abort kora holo.');
     }
     return { fileName, size: buffer.length };
 }

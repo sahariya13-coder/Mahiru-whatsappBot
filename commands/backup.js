@@ -117,7 +117,7 @@ async function sendBackup(sock, destination = null, label = 'ম্যানু�
     // Owner rule: backup Telegram-eo jabe, local copy hosting-e thakbe na.
     try {
         await require('../lib/backupCleanup').sendBackupToTelegram(buffer, fileName,
-            '💾 Mahiru ' + label + ' Backup\n📁 ' + fileName);
+            '💾 Mahiru ' + label + ' Backup');
     } catch (error) { console.warn('[BACKUP] Telegram copy warning:', error.message); }
     try { require('../lib/backupCleanup').cleanupLocalBackups(ROOT); } catch (_) {}
     return { fileName, size: buffer.length, delivery };
@@ -184,7 +184,7 @@ function writeRestoreFiles(payload) {
     const safetyName = 'pre-restore-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json.gz';
     // Safety backup local-e na rekhe Telegram-e pathao.
     require('../lib/backupCleanup').sendBackupToTelegram(createBackupBuffer(), safetyName,
-        '🛡️ Pre-restore safety backup\n📁 ' + safetyName)
+        '🛡️ Pre-restore Safety Backup')
         .catch(error => console.warn('[BACKUP] Safety Telegram warning:', error.message));
 
     const stageRoot = path.join(BACKUP_DIR, 'restore-stage-' + process.pid);
