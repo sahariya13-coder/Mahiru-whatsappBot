@@ -282,7 +282,34 @@ _FORCE_SUB_CACHE = {}
 _FORCE_SUB_LOCK = threading.Lock()
 _VALID_CHAT_MEMBER_STATUSES = ("member", "administrator", "creator")
 
-REQUIRED_REFERRALS = 5
+REQUIRED_REFERRALS = 5  # default; admin can change via /refertarget
+
+# Referral target/on-off: admin-settable, persisted in DATA_DIR/referral_settings.json
+_REF_SETTINGS_LOCK = threading.Lock()
+def _ref_settings_path():
+    base = os.environ.get("DATA_DIR", "").strip() or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "ryze")
+    return os.path.join(base, "referral_settings.json")
+def get_referral_settings():
+    try:
+        with open(_ref_settings_path(), encoding="utf-8") as f:
+            d = json.load(f)
+        return {"enabled": bool(d.get("enabled", True)), "target": max(1, min(1000, int(d.get("target", 5))))}
+    except Exception:
+        return {"enabled": True, "target": 5}
+def save_referral_settings(enabled=None, target=None):
+    with _REF_SETTINGS_LOCK:
+        cur = get_referral_settings()
+        if enabled is not None: cur["enabled"] = bool(enabled)
+        if target is not None: cur["target"] = max(1, min(1000, int(target)))
+        path = _ref_settings_path(); os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f: json.dump(cur, f)
+        os.replace(tmp, path)
+        return cur
+def get_required_referrals():
+    return get_referral_settings()["target"]
+def referral_enabled():
+    return get_referral_settings()["enabled"]
 SUBSCRIPTION_DAYS = 90
 SUBSCRIPTION_SECONDS = SUBSCRIPTION_DAYS * 86400
 _BOT_USERNAME_CACHE = None
@@ -330,7 +357,7 @@ def get_referral_progress(user):
     total = _as_int((user or {}).get("referral_count"), 0)
     consumed = _as_int((user or {}).get("referrals_consumed"), 0)
     cycle = max(0, total - consumed)
-    remaining = max(0, REQUIRED_REFERRALS - cycle)
+    remaining = max(0, get_required_referrals() - cycle)
     sub_exp = _as_int((user or {}).get("sub_expires_at"), 0)
     return total, cycle, remaining, sub_exp
 
@@ -382,6 +409,8 @@ def _capture_pending_referral(user_id, raw_text, tg_user=None):
 
 def finalize_pending_referral_if_verified(user_id, tg_user=None):
     """Credits the referrer ONLY once the invited user passes channel verification."""
+    if not referral_enabled():
+        return False
     uid = int(user_id)
     ref_id = 0
     with get_user_lock(uid):
@@ -416,8 +445,8 @@ def finalize_pending_referral_if_verified(user_id, tg_user=None):
         consumed = _as_int(ref_u.get("referrals_consumed"), 0)
         new_exp = _as_int(ref_u.get("sub_expires_at"), 0)
         now_ts = int(time.time())
-        while (new_total - consumed) >= REQUIRED_REFERRALS:
-            consumed += REQUIRED_REFERRALS
+        while (new_total - consumed) >= get_required_referrals():
+            consumed += get_required_referrals()
             base_ts = max(now_ts, new_exp)
             new_exp = base_ts + SUBSCRIPTION_SECONDS
             unlocked_now = True
@@ -450,12 +479,12 @@ def finalize_pending_referral_if_verified(user_id, tg_user=None):
         mk.row(pbtn(L(ref_lang, "👥 Referral Dashboard", "👥 রেফারেল ড্যাশবোর্ড"), callback_data="refer_menu", style="primary"))
         safe_telegram_call(bot.send_message, ref_id, msg_txt, reply_markup=mk, user_id=ref_id, raise_on_other=False)
     else:
-        rem = max(0, REQUIRED_REFERRALS - cycle_refs)
+        rem = max(0, get_required_referrals() - cycle_refs)
         msg_txt = (
             f"🎉 <b>{L(ref_lang, 'New Verified Referral!', 'নতুন ভেরিফাইড রেফারেল যুক্ত হয়েছে!')}</b>\n\n"
             f"<blockquote>"
             f"👤 <b>{L(ref_lang, 'Friend', 'বন্ধু')}:</b> <b>{friend_name}</b>\n"
-            f"👥 <b>{L(ref_lang, 'Progress', 'অগ্রগতি')}:</b> <code>{cycle_refs}/{REQUIRED_REFERRALS}</code> "
+            f"👥 <b>{L(ref_lang, 'Progress', 'অগ্রগতি')}:</b> <code>{cycle_refs}/{get_required_referrals()}</code> "
             f"<i>({L(ref_lang, f'{rem} more needed', f'আরও {to_bn_digits(rem)}টি বাকি')})</i>\n"
             f"📊 <b>{L(ref_lang, 'Total Referrals', 'মোট রেফারেল')}:</b> <code>{new_total}</code>"
             f"</blockquote>"
@@ -2720,6 +2749,13 @@ def build_admin_report_markup(page=0, total_pages=1):
         pbtn("⚡ Claim All", callback_data="admin_claim_all_users", style="primary"),
         pbtn("📦 Export", callback_data="admin_export_db", style="primary")
     )
+    _rs = get_referral_settings()
+    markup.row(
+        pbtn("➖ Refer Target", callback_data="admin_ref_minus", style="primary"),
+        pbtn(f"🎯 Target: {_rs['target']}", callback_data="admin_ref_show", style="primary"),
+        pbtn("➕ Refer Target", callback_data="admin_ref_plus", style="success"),
+    )
+    markup.row(pbtn("🟢 Refer ON" if _rs["enabled"] else "🔴 Refer OFF", callback_data="admin_ref_toggle", style="success" if _rs["enabled"] else "danger"))
     markup.row(
         pbtn("🏠 Home", callback_data="main_menu", style="primary"),
         pbtn("🎡 Emoji Picker", callback_data="ep_slots_0", style="primary"),
@@ -3659,11 +3695,11 @@ def expire_overdue_subscriptions(now_ts=None):
             f"<blockquote>"
             f"📱 <b>{L(lang, 'Logged Out Number', 'লগআউট হওয়া নম্বর')}:</b> <code>{esc(old_msisdn)}</code>\n"
             f"🔒 <b>{L(lang, 'Status', 'স্ট্যাটাস')}:</b> {L(lang, f'Auto-logged out after {SUBSCRIPTION_DAYS} days', f'{days_bn} দিন পূর্ণ হওয়ায় স্বয়ংক্রিয়ভাবে লগআউট করা হয়েছে')}\n"
-            f"👥 <b>{L(lang, 'Renewal Progress', 'রিনিউ প্রোগ্রেস')}:</b> <code>{cycle}/{REQUIRED_REFERRALS}</code> "
+            f"👥 <b>{L(lang, 'Renewal Progress', 'রিনিউ প্রোগ্রেস')}:</b> <code>{cycle}/{get_required_referrals()}</code> "
             f"<i>({L(lang, f'{rem} more referrals needed', f'আরও {to_bn_digits(rem)}টি রেফার প্রয়োজন')})</i>\n\n"
             f"📌 <b>{L(lang, 'Your Referral Link', 'আপনার রেফারেল লিংক')}:</b>\n<code>{esc(ref_link)}</code>"
             f"</blockquote>\n\n"
-            f"💡 <i>{L(lang, f'Invite {REQUIRED_REFERRALS} friends (who join the channels) to unlock another {SUBSCRIPTION_DAYS} days of Login & Auto-Claim!', f'আবার {days_bn} দিনের লগইন ও অটো-ক্লেইম চালু করতে {to_bn_digits(REQUIRED_REFERRALS)} জন বন্ধুকে আপনার লিংক থেকে চ্যানেলে জয়েন করান!')}</i>"
+            f"💡 <i>{L(lang, f'Invite {get_required_referrals()} friends (who join the channels) to unlock another {SUBSCRIPTION_DAYS} days of Login & Auto-Claim!', f'আবার {days_bn} দিনের লগইন ও অটো-ক্লেইম চালু করতে {to_bn_digits(get_required_referrals())} জন বন্ধুকে আপনার লিংক থেকে চ্যানেলে জয়েন করান!')}</i>"
         )
         mk = InlineKeyboardMarkup()
         mk.row(pbtn(L(lang, "🚀 Share Invite Link", "🚀 ইনভাইট লিংক শেয়ার করুন"), url=share_url, style="success"))
@@ -3688,14 +3724,14 @@ def upgrade_existing_referral_subscriptions(old_days=30, target_days=SUBSCRIPTIO
               AND COALESCE(admin_approved, 0) = 0
               AND COALESCE(referrals_consumed, 0) >= ?
               AND COALESCE(sub_expires_at, 0) > ?
-        """, (ADMIN_ID, REQUIRED_REFERRALS, now_val))
+        """, (ADMIN_ID, get_required_referrals(), now_val))
         rows = c.fetchall()
 
     upgraded = 0
     for row in rows:
         u = _row_to_user_dict(row)
         uid = u["user_id"]
-        cycles = _as_int(u.get("referrals_consumed"), 0) // REQUIRED_REFERRALS
+        cycles = _as_int(u.get("referrals_consumed"), 0) // get_required_referrals()
         if cycles <= 0:
             continue
         cur_exp = _as_int(u.get("sub_expires_at"), 0)
@@ -4027,6 +4063,9 @@ def logout_all_non_admin_users():
 def show_referral_view(chat_id, user, message_id=None, gate_notice=False, expired_notice=False, reply_to_message_id=None):
     uid = user["user_id"] if user else chat_id
     lang = get_user_lang(user)
+    if not referral_enabled() and int(uid) != ADMIN_ID:
+        render_view(chat_id, "⛔ <b>Referral এখন বন্ধ আছে।</b>\nপরে আবার try করো।", message_id=message_id)
+        return
     total, cycle, rem, sub_exp = get_referral_progress(user)
     ref_link, share_url = _build_referral_links(uid)
     is_admin = int(uid) == ADMIN_ID
@@ -4060,19 +4099,19 @@ def show_referral_view(chat_id, user, message_id=None, gate_notice=False, expire
         )
     elif gate_notice and not sub_active:
         notice_banner = (
-            f"🔒 <b>{L(lang, f'Login requires {REQUIRED_REFERRALS} verified referrals ({cycle}/{REQUIRED_REFERRALS} done).', f'নম্বর লগইন করতে {to_bn_digits(REQUIRED_REFERRALS)}টি ভেরিফাইড রেফার লাগবে ({to_bn_digits(cycle)}/{to_bn_digits(REQUIRED_REFERRALS)} সম্পন্ন)।')}</b>\n\n"
+            f"🔒 <b>{L(lang, f'Login requires {get_required_referrals()} verified referrals ({cycle}/{get_required_referrals()} done).', f'নম্বর লগইন করতে {to_bn_digits(get_required_referrals())}টি ভেরিফাইড রেফার লাগবে ({to_bn_digits(cycle)}/{to_bn_digits(get_required_referrals())} সম্পন্ন)।')}</b>\n\n"
         )
 
     text = build_header(f"👥 <b>REFERRAL & {SUBSCRIPTION_DAYS}-DAY PLAN</b>", f"👥 <b>রেফারেল ও {days_bn}-দিনের প্ল্যান</b>", lang) + notice_banner + (
         f"<blockquote>"
         f"{plan_line}\n"
-        f"👥 <b>{L(lang, 'Current Cycle', 'বর্তমান টার্গেট')}:</b> <code>{cycle}/{REQUIRED_REFERRALS}</code> "
+        f"👥 <b>{L(lang, 'Current Cycle', 'বর্তমান টার্গেট')}:</b> <code>{cycle}/{get_required_referrals()}</code> "
         f"<i>({L(lang, f'{rem} left', f'{to_bn_digits(rem)} বাকি')})</i>\n"
         f"📊 <b>{L(lang, 'Total Verified Referrals', 'মোট ভেরিফাইড রেফার')}:</b> <code>{total}</code>\n\n"
         f"📌 <b>{L(lang, 'Your Personal Referral Link', 'আপনার ব্যক্তিগত রেফারেল লিংক')}:</b>\n"
         f"<code>{esc(ref_link)}</code>"
         f"</blockquote>\n\n"
-        f"💡 <i>{L(lang, f'Referrals count only after your friend starts the bot and joins all {len(REQUIRED_CHANNELS)} channels. Every {REQUIRED_REFERRALS} referrals unlocks {SUBSCRIPTION_DAYS} days (3 months) of Login & Auto-Claim.', f'আপনার বন্ধু বট স্টার্ট করে {to_bn_digits(len(REQUIRED_CHANNELS))}টি চ্যানেলে জয়েন করলেই রেফারেল গণ্য হবে। প্রতি {to_bn_digits(REQUIRED_REFERRALS)}টি রেফারে {days_bn} দিনের (৩ মাস) লগইন ও অটো-ক্লেইম পাবেন।')}</i>"
+        f"💡 <i>{L(lang, f'Referrals count only after your friend starts the bot and joins all {len(REQUIRED_CHANNELS)} channels. Every {get_required_referrals()} referrals unlocks {SUBSCRIPTION_DAYS} days (3 months) of Login & Auto-Claim.', f'আপনার বন্ধু বট স্টার্ট করে {to_bn_digits(len(REQUIRED_CHANNELS))}টি চ্যানেলে জয়েন করলেই রেফারেল গণ্য হবে। প্রতি {to_bn_digits(get_required_referrals())}টি রেফারে {days_bn} দিনের (৩ মাস) লগইন ও অটো-ক্লেইম পাবেন।')}</i>"
     )
 
     markup = InlineKeyboardMarkup()
@@ -4172,7 +4211,7 @@ def build_main_menu(user=None):
             style="success"
         ))
         markup.row(pbtn(
-            L(lang, f"🔄 Check Referrals ({cycle}/{REQUIRED_REFERRALS})", f"🔄 রেফারেল দেখুন ({to_bn_digits(cycle)}/{to_bn_digits(REQUIRED_REFERRALS)})"),
+            L(lang, f"🔄 Check Referrals ({cycle}/{get_required_referrals()})", f"🔄 রেফারেল দেখুন ({to_bn_digits(cycle)}/{to_bn_digits(get_required_referrals())})"),
             callback_data="refer_menu",
             style="primary"
         ))
@@ -4343,8 +4382,8 @@ def _ensure_login_flow_eligible(
         _ans(
             L(
                 lang,
-                f"Invite {rem} more friend(s) to unlock login ({cycle}/{REQUIRED_REFERRALS})!",
-                f"লগইন আনলক করতে আরও {to_bn_digits(rem)}টি রেফার প্রয়োজন ({to_bn_digits(cycle)}/{to_bn_digits(REQUIRED_REFERRALS)})!",
+                f"Invite {rem} more friend(s) to unlock login ({cycle}/{get_required_referrals()})!",
+                f"লগইন আনলক করতে আরও {to_bn_digits(rem)}টি রেফার প্রয়োজন ({to_bn_digits(cycle)}/{to_bn_digits(get_required_referrals())})!",
             )
         )
         show_referral_view(
@@ -4925,13 +4964,13 @@ def build_main_menu_text(user):
     return build_header("🤖 <b>RYZE AUTOMATION HUB</b>", "🤖 <b>RYZE অটোমেশন হাব</b>", lang) + (
         "<blockquote>"
         f"🔒 <b>{L(lang, 'Status', 'স্ট্যাটাস')}:</b> {L(lang, '5 Referrals Required to Login', 'লগইন করতে ৫টি রেফার প্রয়োজন')}\n"
-        f"👥 <b>{L(lang, 'Progress', 'অগ্রগতি')}:</b> <code>{cycle}/{REQUIRED_REFERRALS}</code> "
+        f"👥 <b>{L(lang, 'Progress', 'অগ্রগতি')}:</b> <code>{cycle}/{get_required_referrals()}</code> "
         f"<i>({L(lang, f'{rem} more needed', f'আরও {to_bn_digits(rem)}টি বাকি')})</i>\n"
         f"📊 <b>{L(lang, 'Total Referrals', 'মোট রেফার')}:</b> <code>{total}</code>\n\n"
         f"📌 <b>{L(lang, 'Your Referral Link', 'আপনার রেফারেল লিংক')}:</b>\n"
         f"<code>{esc(ref_link)}</code>"
         "</blockquote>\n\n"
-        f"💡 <i>{L(lang, f'Invite {REQUIRED_REFERRALS} friends who join all {len(REQUIRED_CHANNELS)} channels to unlock Login + {SUBSCRIPTION_DAYS} Days (3 Months) of Auto-Claim.', f'{to_bn_digits(REQUIRED_REFERRALS)} জন বন্ধুকে আপনার লিংক থেকে {to_bn_digits(len(REQUIRED_CHANNELS))}টি চ্যানেলেই জয়েন করালেই লগইন ও {to_bn_digits(SUBSCRIPTION_DAYS)} দিনের (৩ মাস) অটো-ক্লেইম চালু হবে।')}</i>"
+        f"💡 <i>{L(lang, f'Invite {get_required_referrals()} friends who join all {len(REQUIRED_CHANNELS)} channels to unlock Login + {SUBSCRIPTION_DAYS} Days (3 Months) of Auto-Claim.', f'{to_bn_digits(get_required_referrals())} জন বন্ধুকে আপনার লিংক থেকে {to_bn_digits(len(REQUIRED_CHANNELS))}টি চ্যানেলেই জয়েন করালেই লগইন ও {to_bn_digits(SUBSCRIPTION_DAYS)} দিনের (৩ মাস) অটো-ক্লেইম চালু হবে।')}</i>"
     )
 
 @bot.message_handler(commands=["start", "menu"])
@@ -5485,6 +5524,23 @@ def handle_callbacks(call):
         )
         show_admin_user_view(call.message.chat.id, str(target_uid), message_id=call.message.message_id)
 
+    elif data in ("admin_ref_plus", "admin_ref_minus", "admin_ref_toggle", "admin_ref_show"):
+        if user_id != ADMIN_ID:
+            _safe_answer("⛔ Admin only", show_alert=True)
+        else:
+            _cur = get_referral_settings()
+            if data == "admin_ref_plus":
+                _st = save_referral_settings(target=_cur["target"] + 1)
+            elif data == "admin_ref_minus":
+                _st = save_referral_settings(target=_cur["target"] - 1)
+            elif data == "admin_ref_toggle":
+                _st = save_referral_settings(enabled=not _cur["enabled"])
+            else:
+                _st = _cur
+            _safe_answer(f"🎯 Target {_st['target']} · Refer {'ON' if _st['enabled'] else 'OFF'}")
+            text, cur_pg, total_pgs = generate_admin_report_text(page=0)
+            render_view(call.message.chat.id, text, reply_markup=build_admin_report_markup(cur_pg, total_pgs), message_id=call.message.message_id)
+
     elif data == "admin_claim_all_users":
         if call.from_user.id != ADMIN_ID:
             ui_answer(call.id, "Unauthorized", show_alert=True)
@@ -5817,6 +5873,25 @@ def cmd_admin_report(message):
         return
     text, cur_pg, total_pgs = generate_admin_report_text(page=0)
     ui_send(message.chat.id, text, reply_markup=build_admin_report_markup(cur_pg, total_pgs))
+
+
+@bot.message_handler(commands=["refertarget", "referral"])
+def cmd_refer_target(message):
+    if not ensure_private_message(message) or message.from_user.id != ADMIN_ID:
+        return
+    parts = (message.text or "").split()
+    arg = parts[1].strip().lower() if len(parts) > 1 else ""
+    if arg in ("on", "off"):
+        st = save_referral_settings(enabled=(arg == "on"))
+    elif arg in ("+", "plus", "inc"):
+        st = save_referral_settings(target=get_referral_settings()["target"] + 1)
+    elif arg in ("-", "minus", "dec"):
+        st = save_referral_settings(target=get_referral_settings()["target"] - 1)
+    elif arg.isdigit():
+        st = save_referral_settings(target=int(arg))
+    else:
+        st = get_referral_settings()
+    ui_send(message.chat.id, f"🎯 <b>Refer Target:</b> <code>{st['target']}</code>\n👥 <b>Referral:</b> {'🟢 ON' if st['enabled'] else '🔴 OFF'}\n\nUsage: <code>/refertarget 10</code> · <code>/refertarget +</code> · <code>/refertarget -</code> · <code>/refertarget on/off</code>")
 
 @bot.message_handler(commands=["export", "backup"])
 def cmd_admin_export(message):
