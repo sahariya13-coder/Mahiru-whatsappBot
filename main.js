@@ -29,6 +29,7 @@ const isOwnerOrSudo = require('./lib/isOwner');
 const { suggestCommand } = require('./lib/commandSuggest');
 const groupAccess = require('./lib/groupAccess');
 const sessionGate = require('./lib/sessionGate'); // session-na-thakle WA command gate
+const privateMode = require('./lib/privateMode');
 const { formatUserLabel, ownerMentionTag } = require('./lib/displayName');
 const OWNER_CONTACT_USERNAME = String(settings.ownerUsername || 'MSKBro0').replace(/^@+/, '');
 const OWNER_CONTACT_TAG = OWNER_CONTACT_USERNAME ? '@' + OWNER_CONTACT_USERNAME : '';
@@ -434,8 +435,6 @@ async function handleMessages(sock, messageUpdate, printLog) {
             lightweightStore.scheduleSave();
         }
 
-        await handleAutoread(sock, message);
-
         if (message.message?.protocolMessage?.type === 0) {
             await handleMessageRevocation(sock, message);
             return;
@@ -457,8 +456,23 @@ async function handleMessages(sock, messageUpdate, printLog) {
         const senderIsSudo = await isSudo(senderId);
         const senderIsOwnerOrSudo = await isOwnerOrSudo(senderId, sock, chatId, message);
 
+        // Private mode (Msk 2026-12-13): normal user = pura chup.
+        // No reply/error/notice/reaction/typing/auto-reply in group
+        // or inbox; owner/sudo/fromMe only. Computed once here so
+        // EVERY path below (buttons, subpair, TG auto-reply/AFK,
+        // menu number, rules, .mode denial, inactive notice, voice
+        // error, maintenance, chatbot, commands, reaction) is gated,
+        // not just the late command gate. Inbox recording still runs
+        // so Telegram control sees the message; nothing is sent back.
+        const privateBlocked = privateMode.isPrivateBlocked({
+            data: privateMode.readAccessData(),
+            isGroup,
+            fromMe: Boolean(message.key.fromMe),
+            privileged: Boolean(senderIsOwnerOrSudo)
+        });
+
         // Handle button responses
-        if (message.message?.buttonsResponseMessage) {
+        if (!privateBlocked && message.message?.buttonsResponseMessage) {
             const buttonId = message.message.buttonsResponseMessage.selectedButtonId;
             if (buttonId === 'owner') {
                 const ownerCommand = require('./commands/owner');
@@ -500,7 +514,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
         // rules/mode/activation/session gates so it works via a connected
         // sub-bot socket while main is disconnected, and via main when
         // connected. Private owner chat only (handler enforces).
-        if (require('./lib/subPairCommand').isSubPairCommand(rawText)) {
+        if (!privateBlocked && require('./lib/subPairCommand').isSubPairCommand(rawText)) {
             const botOwner = message.key.fromMe ||
                 await isOwnerOrSudo.isBotOwner(senderId, sock, chatId, message).catch(() => false);
             await require('./lib/subPairCommand').handleSubPairCommand({
@@ -551,6 +565,9 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 if (cName) tgInbox.updateChatName(chatId, { name: cName });
             }
         } catch {}
+
+        if (privateBlocked) return;
+        await handleAutoread(sock, message);
 
         // ---- Telegram Extra hooks: media forward, alerts, auto-reply, AI, AFK, XP ----
         try {
@@ -3294,7 +3311,7 @@ async function handleGroupParticipantUpdate(sock, update) {
         }
 
         // Notify the owner if the bot itself is removed from a group.
-        if (actionName === 'remove' || actionName === 'leave') {
+        if (isPublic && (actionName === 'remove' || actionName === 'leave')) {
             const botWasRemoved = await isBotInParticipantUpdate(sock, participants);
             console.log('[GROUP ACCESS] Remove event identity check:', {
                 groupId: id,
@@ -3329,11 +3346,7 @@ async function handleGroupParticipantUpdate(sock, update) {
                 );
             }
         }
-        let isPublic = true;
-        try {
-            const modeData = JSON.parse(fs.readFileSync('./data/messageCount.json'));
-            if (typeof modeData.isPublic === 'boolean') isPublic = modeData.isPublic;
-        } catch (e) { }
+        const isPublic = privateMode.modeFromData(privateMode.readAccessData(), true) === 'public';
 
         if (actionName === 'promote') {
             if (!isPublic) return;
@@ -3346,7 +3359,7 @@ async function handleGroupParticipantUpdate(sock, update) {
             return;
         }
 
-        if ((actionName === 'add' || actionName === 'invite') && source !== 'groups.upsert') {
+        if (isPublic && (actionName === 'add' || actionName === 'invite') && source !== 'groups.upsert') {
             // groups.upsert contains the full existing member snapshot, not a list of new joiners.
             // Welcome messages must only run for real participant-join events.
             // Each step guarded separately: a transient Connection Closed in
@@ -3369,7 +3382,8 @@ async function handleGroupParticipantUpdate(sock, update) {
         try {
             const { id, participants, action, source } = update || {};
             const a = String(action || '').trim().toLowerCase();
-            if ((a === 'add' || a === 'invite') && source !== 'groups.upsert' &&
+            if (privateMode.modeFromData(privateMode.readAccessData(), true) === 'public' &&
+                (a === 'add' || a === 'invite') && source !== 'groups.upsert' &&
                 typeof id === 'string' && id.endsWith('@g.us')) {
                 await handleJoinEvent(sock, id, participants);
                 try { await require('./lib/groupHistory').sendHistoryToNewMembers(sock, id, participants); } catch {}

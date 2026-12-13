@@ -1,0 +1,35 @@
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const pm = require('../lib/privateMode');
+
+// group/inbox private: normal blocked, owner/sudo/fromMe allowed
+for (const isGroup of [true, false]) {
+    const data = { groupMode: 'private', inboxMode: 'private' };
+    assert.strictEqual(pm.isPrivateBlocked({ data, isGroup }), true);
+    assert.strictEqual(pm.isPrivateBlocked({ data, isGroup, privileged: true }), false);
+    assert.strictEqual(pm.isPrivateBlocked({ data, isGroup, fromMe: true }), false);
+}
+// split modes respected
+assert.strictEqual(pm.isPrivateBlocked({ data: { groupMode: 'private', inboxMode: 'public' }, isGroup: true }), true);
+assert.strictEqual(pm.isPrivateBlocked({ data: { groupMode: 'private', inboxMode: 'public' }, isGroup: false }), false);
+assert.strictEqual(pm.isPrivateBlocked({ data: { groupMode: 'public', inboxMode: 'private' }, isGroup: true }), false);
+assert.strictEqual(pm.isPrivateBlocked({ data: { groupMode: 'public', inboxMode: 'private' }, isGroup: false }), true);
+// legacy isPublic fallback
+assert.strictEqual(pm.isPrivateBlocked({ data: { isPublic: false }, isGroup: true }), true);
+assert.strictEqual(pm.isPrivateBlocked({ data: { isPublic: true }, isGroup: false }), false);
+assert.strictEqual(pm.isPrivateBlocked({ data: {}, isGroup: true }), false);
+
+// main.js: early gate exists before auto-reply/menu/rules/mode/chatbot paths
+const main = fs.readFileSync(require('path').join(__dirname, '..', 'main.js'), 'utf8');
+const gate = main.indexOf('if (privateBlocked) return;');
+assert(gate > 0, 'early private gate missing');
+for (const marker of ['matchAutoReply', 'resolveMenuSelection', 'isRulesViewTrigger) {', 'await handleChatbotResponse(', 'addCommandReaction(sock, message)']) {
+    assert(main.indexOf(marker) > gate, marker + ' must be after private gate');
+}
+assert(main.includes('if (!privateBlocked && message.message?.buttonsResponseMessage)'));
+assert(main.includes("if (!privateBlocked && require('./lib/subPairCommand')"));
+// welcome/goodbye gated by group mode
+assert(main.includes("if (isPublic && (actionName === 'add'"));
+assert(main.includes("if (isPublic && (actionName === 'remove'"));
+console.log('check-private-mode OK');
