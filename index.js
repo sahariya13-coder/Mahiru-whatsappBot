@@ -736,7 +736,7 @@ async function createXeonBotInc() {
             } catch (schedulerStartError) {
                 console.error('[MAHIRU 1.0.3] Scheduler startup failed:', schedulerStartError?.message || schedulerStartError);
             }
-            try { require('./lib/telegramControl').notifyConnectionEvent({ type: 'open' }); } catch (_) {}
+            try { require('./lib/telegramControl').notifyConnectionEvent({ type: 'open', number: String(XeonBotInc.user?.id || '').split(':')[0].split('@')[0] }); } catch (_) {}
             const connectionLabel = hasConnectedOnce ? 'RECONNECTED' : 'CONNECTED / LOGIN';
             hasConnectedOnce = true;
             console.log(chalk.magenta(` `))
