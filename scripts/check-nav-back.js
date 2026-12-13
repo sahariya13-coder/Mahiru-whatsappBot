@@ -1,0 +1,57 @@
+'use strict';
+// Regression (Msk 2026-12-13 08:06): toggle OFF -> Back showed ON again,
+// 2-3 Back clicks to return. Same-screen refresh must not push history;
+// one Back = previous DISTINCT screen with current real state.
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const tc = require('../lib/telegramControl');
+
+const file = path.join(__dirname, '..', 'data', 'anticall.json');
+const had = fs.existsSync(file);
+const old = had ? fs.readFileSync(file, 'utf8') : null;
+
+const sent = [];
+const fetchImpl = async (url, opts) => {
+    const body = JSON.parse(opts.body || '{}');
+    sent.push({ method: String(url).split('/').pop(), body });
+    return { ok: true, json: async () => ({ ok: true, result: { message_id: 99, entities: [{ type: 'custom_emoji' }] } }) };
+};
+const sock = { user: { name: 'Mahiru Shiina' }, groupFetchAllParticipating: async () => ({}),
+    sendMessage: async () => ({ key: { id: 'out1' } }) };
+const deps = { config: { token: 'test-token', chatId: '111', adminIds: ['111'] }, fetchImpl, getSock: () => sock };
+const cb = (data) => ({ callback_query: { id: 'cb1', from: { id: 111 }, data, message: { message_id: 5, chat: { id: 111, type: 'private' } } } });
+const lastText = () => String(sent[sent.length - 1]?.body?.text || '');
+
+(async () => {
+    try {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, JSON.stringify({ enabled: true }));
+        // Deep navigation: Main -> Control -> All Toggles -> Call & PM
+        let r = await tc.handleTelegramUpdate(cb('menu'), deps);
+        r = await tc.handleTelegramUpdate(cb('mcat:control'), deps);
+        assert.ok(lastText().includes('Control'), 'control category: ' + lastText());
+        r = await tc.handleTelegramUpdate(cb('toggles'), deps);
+        assert.strictEqual(r.action, 'toggles');
+        r = await tc.handleTelegramUpdate(cb('togcat:call'), deps);
+        assert.strictEqual(r.action, 'toggle-cat');
+        assert.ok(lastText().includes('Call & PM'), 'toggle cat screen');
+        // Toggle several times (same screen refresh each time).
+        for (let i = 0; i < 4; i++) {
+            r = await tc.handleTelegramUpdate(cb('tg:anticall:call'), deps);
+            assert.strictEqual(r.action, 'toggle-ok');
+        }
+        // ONE Back -> All Toggles list (not old ON/OFF state of same screen).
+        r = await tc.handleTelegramUpdate(cb('nav:back'), deps);
+        assert.strictEqual(r.action, 'nav-back');
+        assert.ok(lastText().includes('All On/Off Toggles'), 'one Back = previous screen, got: ' + lastText());
+        // Back chain stays correct: Control, then Main Menu.
+        r = await tc.handleTelegramUpdate(cb('nav:back'), deps);
+        assert.ok(lastText().includes('Control') && !lastText().includes('All On/Off'), 'back to Control: ' + lastText());
+        r = await tc.handleTelegramUpdate(cb('nav:back'), deps);
+        assert.ok(JSON.stringify(sent[sent.length - 1].body.reply_markup).includes('mcat:'), 'back to Main Menu');
+        console.log('check-nav-back: OK');
+    } finally {
+        if (had) fs.writeFileSync(file, old); else { try { fs.unlinkSync(file); } catch {} }
+    }
+})().catch((e) => { console.error(e); process.exit(1); });
