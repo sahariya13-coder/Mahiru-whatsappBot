@@ -2980,16 +2980,22 @@ async function handleGroupParticipantUpdate(sock, update) {
                 }
                 if (!groupName) groupName = 'নতুন Group';
 
+                // Adder label: WhatsApp notices tag them (@Name + mentions),
+                // Telegram shows name + wa.me link. Never raw LID/ID/number
+                // (Msk 2026-12-13 06:51). Unknown name -> generic label.
+                const adderLabel = author
+                    ? await formatUserLabel(sock, author, { chatId: id }).catch(() => null)
+                    : null;
+                const adderTag = adderLabel?.tag && adderLabel.tag !== 'Unknown' ? adderLabel.tag : 'একজন member';
+                const adderMentions = adderLabel?.mentions?.length ? adderLabel.mentions : undefined;
+
                 // Telegram approval notice — independent of metadata success
                 // and of the WhatsApp notice markers below.
                 try {
-                    let addedBy = '';
-                    if (author) {
-                        const label = await formatUserLabel(sock, author, { chatId: id }).catch(() => null);
-                        addedBy = label?.tag || '';
-                    }
                     await require('./lib/telegramControl').notifyNewGroupJoined({
-                        jid: id, name: groupName, memberCount, addedBy,
+                        jid: id, name: groupName, memberCount,
+                        addedByName: adderLabel?.name || '',
+                        addedByLink: adderLabel?.name ? (adderLabel?.link || '') : '',
                         active: groupAccess.isActive(id), source: source || 'group-participants.update'
                     });
                 } catch (tgError) {
@@ -3006,13 +3012,14 @@ async function handleGroupParticipantUpdate(sock, update) {
                                 '',
                                 `📛 *Group Name:* ${groupName}`,
                                 `🆔 *Group ID:* ${id}`,
-                                `👤 *যিনি Add করেছেন:* ${author || 'Unknown'}`,
+                                `👤 *যিনি Add করেছেন:* ${adderTag}`,
                                 `📌 *Status:* ${groupAccess.isActive(id) ? 'আগে থেকেই Active' : 'Pending — এখনো Active নয়'}`,
                                 OWNER_CONTACT_LINK ? `👑 *Bot Owner:* ${OWNER_CONTACT_LINK}` : '',
                                 `⏰ *সময়:* ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })}`,
                                 '',
                                 '🔒 গ্রুপটি Active করতে হলে Bot Owner-এর সাথে যোগাযোগ করুন।'
                             ].filter(Boolean).join('\n'),
+                            ...(adderMentions ? { mentions: adderMentions } : {}),
                             linkPreview: null
                         });
                         if (sent) {
@@ -3041,13 +3048,14 @@ async function handleGroupParticipantUpdate(sock, update) {
                                             '',
                                             `📛 *Group Name:* ${groupName}`,
                                             `🆔 *Group ID:* ${id}`,
-                                            `👤 *যিনি Add করেছেন:* ${author || 'Unknown'}`,
+                                            `👤 *যিনি Add করেছেন:* ${adderTag}`,
                                             `📌 *Status:* ${groupAccess.isActive(id) ? 'আগে থেকেই Active' : 'Pending — এখনো Active নয়'}`,
                                             OWNER_CONTACT_LINK ? `👑 *Bot Owner:* ${OWNER_CONTACT_LINK}` : '',
                                             `⏰ *সময়:* ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })}`,
                                             '',
                                             '🔒 গ্রুপটি Active করতে হলে Bot Owner-এর সাথে যোগাযোগ করুন।'
                                         ].filter(Boolean).join('\n'),
+                                        ...(adderMentions ? { mentions: adderMentions } : {}),
                                         linkPreview: null
                                     });
                                     break;
