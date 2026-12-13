@@ -12,7 +12,7 @@
     "start:fresh": "npm run reset-session && npm start",
     "install:panel": "npm install --legacy-peer-deps",
     "install:force": "npm install --force",
-    "test": "node scripts/validate.js && node scripts/check-no-raw-id.js && node scripts/check-group-notice.js && node scripts/check-viewonce.js && node scripts/check-reply-presets.js"
+    "test": "node scripts/validate.js && node scripts/check-no-raw-id.js && node scripts/check-group-notice.js && node scripts/check-viewonce.js && node scripts/check-reply-presets.js && node scripts/check-button-colors.js"
   },
   "keywords": [
     "whatsapp-bot"

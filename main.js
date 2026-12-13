@@ -504,6 +504,20 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 viewOnce: voFlag,
                 time: Number(message.messageTimestamp) ? Number(message.messageTimestamp) * 1000 : Date.now()
             });
+            // New chat/group auto-added above; if its real name was not
+            // known yet, resolve it now and update the list entry
+            // automatically (group subject / contact name, cached).
+            const tgInbox = require('./lib/telegramInbox');
+            if (isGroup && !(sock.store?.chats?.[chatId]?.name || sock.store?.chats?.[chatId]?.subject)) {
+                sock.groupMetadata?.(chatId).then(meta => {
+                    if (meta?.subject) tgInbox.updateChatName(chatId, { groupName: meta.subject });
+                }).catch(() => {});
+            } else if (!isGroup && !message.pushName) {
+                const contacts = { ...(sock.store?.contacts || {}), ...(sock.contacts || {}) };
+                const c = contacts[chatId] || contacts[lidCand] || contacts[pnCand];
+                const cName = c?.name || c?.notify || c?.verifiedName || c?.pushName;
+                if (cName) tgInbox.updateChatName(chatId, { name: cName });
+            }
         } catch {}
 
         // ---- Telegram Extra hooks: media forward, alerts, auto-reply, AI, AFK, XP ----
