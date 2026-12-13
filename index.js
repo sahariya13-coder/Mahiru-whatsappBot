@@ -283,6 +283,17 @@ let reconnectAttempts = 0
 let pendingSessionRestoreNotice = null
 let pendingFreshPairingNotice = false
 function scheduleReconnect(reason = 'connection closed', delayMs = 5000) {
+    // No live pairing authorization + no registered session = idle.
+    // Recreating socket here invalidates any pairing code / loops 401.
+    try {
+        const guard0 = require('./lib/sessionGuard');
+        const cls0 = guard0.classifySession(path.resolve('./session'));
+        const auth0 = !!require('./lib/pairingGate').authorizedNumber('main');
+        if (guard0.planStartupSocket(cls0, { pairingAuthorized: auth0 }).action === 'idle') {
+            console.log(chalk.yellow('[CONNECTION] Session nai (' + cls0 + ') — reconnect hobe na, Pair + number dilei socket khulbe. (' + reason + ')'));
+            return;
+        }
+    } catch (_) {}
     if (require('./lib/pairingGate').pairingHoldActive()) {
         console.log(chalk.yellow('[CONNECTION] Pairing hold ON — reconnect schedule hobe na (' + reason + ').'));
         return;
@@ -357,6 +368,32 @@ async function createXeonBotInc() {
         return null;
     }
     let authSessionInvalidated = false;
+    // Startup idle gate: dead/incomplete/unregistered session must not
+    // create socket / 401 loop before owner Pair + number. Archived
+    // registered session restore first (that may make it registered).
+    try {
+        const guardS = require('./lib/sessionGuard');
+        try {
+            const restoreS = guardS.maybeRestoreArchivedSession({ mode: require('./lib/pairingMode').getPairingMode() });
+            if (restoreS.restored) pendingSessionRestoreNotice = restoreS.archive;
+            else if (restoreS.exhausted) pendingFreshPairingNotice = true;
+        } catch (_) {}
+        const clsS = guardS.classifySession(path.resolve('./session'));
+        const authS = !!require('./lib/pairingGate').authorizedNumber('main');
+        const planS = guardS.planStartupSocket(clsS, { pairingAuthorized: authS });
+        if (planS.action === 'idle') {
+            if (planS.archive) {
+                try { guardS.markCredsExhausted(guardS.readCreds(path.resolve('./session'))); } catch (_) {}
+                try { const a = backupLoggedOutSession(); if (a) console.log(chalk.yellow('[SESSION] Dead/incomplete session archived once: ' + a)); } catch (_) {}
+            }
+            console.log(chalk.yellow('[CONNECTION] ' + planS.reason + ' — idle, Telegram control cholbe.'));
+            try { require('./lib/telegramControl').sendTelegramNotice(
+                '🔴 Mahiru WhatsApp connected na — session nai. Pair korte chaile Pair button chap diye WhatsApp number-ta dao, tobei pairing code asbe.',
+                { inline_keyboard: [[{ text: '🔑 Pair Koro', callback_data: 'pair', style: 'success' }, { text: '📊 Status', callback_data: 'status' }]] }
+            ).catch(() => {}); } catch (_) {}
+            return null;
+        }
+    } catch (gateErr) { console.error('[SESSION] Startup gate check failed:', gateErr?.message || gateErr); }
     try {
         // Prefer the live WhatsApp Web revision. In Baileys 7.0.0-rc14,
         // fetchLatestBaileysVersion() can report an outdated revision as latest,
@@ -682,7 +719,7 @@ async function createXeonBotInc() {
             XeonBotInc.__mahiruConnectionState = 'open';
             conflictRetryDelay = 30000
             reconnectAttempts = 0
-            try { require('./lib/sessionGuard').clear401(); } catch (_) {}
+            try { require('./lib/sessionGuard').clear401(); require('./lib/pairingGate').clearPairing('main'); } catch (_) {}
             startDailyBackup(XeonBotInc);
             try { require('./lib/telegramControl').startTelegramControl(() => activeSocket); }
             catch (tgError) { console.error('[TG CONTROL] Startup failed:', tgError?.message || tgError); }
@@ -811,7 +848,12 @@ async function createXeonBotInc() {
                 }
                 console.log(chalk.red('[SESSION] WhatsApp logged this device out. The old session was archived; pair again on the next start.'))
                 // Fresh pairing flow on a new socket (code to Telegram).
-                scheduleReconnect('logged out — fresh pairing', 3000)
+                // No socket until owner Pair + number (scheduleReconnect gate also blocks)
+                console.log(chalk.yellow('[SESSION] Idle — Pair + number dilei fresh pairing socket khulbe.'))
+            } else if (require('./lib/pairingGate').authorizedNumber('main') && sessionClass !== 'registered' && Number(statusCode) !== 515) {
+                // Code was live on THIS socket; recreating invalidates it.
+                try { require('./lib/telegramControl').sendTelegramNotice('⚠️ Pairing code expire hoye geche (connection closed). 30 second por Resend chap diye notun code nao — purano code ar kaj korbe na. Account restriction thakle uthar age bar bar try koro na.').catch(() => {}); } catch (_) {}
+                console.log(chalk.yellow('[PAIRING] Socket closed while pairing — code expired, no auto-recreate.'));
             } else if (isConflict) {
                 const waitMs = conflictRetryDelay
                 conflictRetryDelay = Math.min(conflictRetryDelay * 2, 5 * 60 * 1000)
