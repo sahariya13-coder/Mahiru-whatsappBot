@@ -213,7 +213,16 @@ const MENU_CATEGORIES = Object.freeze({
             { cmd: 'truth / dare / 8ball', desc: 'ট্রুথ অ্যান্ড ডেয়ার ও ম্যাজিক বল' },
             { cmd: 'meme / joke / quote / fact', desc: 'মজার মিম, জোকস ও ফ্যাক্ট' },
             { cmd: 'ship / flirt / shayari / compliment', desc: 'আড্ডা ও ফান কমান্ড' },
-            { cmd: 'animu <ধরন>', desc: 'Anime reaction GIF: 40 ধরন (nom/hug/kiss/slap/dance/quote সহ, .animu দিলে পুরা list)' }
+            { cmd: 'animu <ধরন>', desc: 'Anime reaction GIF: 40 ধরন (nom/hug/kiss/slap/dance/quote সহ, .animu দিলে পুরা list)' },
+            { cmd: 'truthdare / roast @user', desc: 'ট্রুথ-ডেয়ার ও মজার রোস্ট' },
+            { cmd: 'quiz / answer <উত্তর>', desc: 'বাংলা কুইজ, পয়েন্ট ও কয়েন' },
+            { cmd: 'wyr / wyr 1|2', desc: 'কোনটা বেছে নেবে? ভোট ও %' },
+            { cmd: 'guessgame number|word / gnum / gword', desc: 'সংখ্যা ও শব্দ অনুমান গেম' },
+            { cmd: 'slot / spin [বাজি]', desc: 'স্লট স্পিন, কয়েন জেতা-হারা' },
+            { cmd: 'fortune / pickup', desc: 'আজকের ভাগ্য ও পিকআপ লাইন' },
+            { cmd: 'voicefun <টেক্সট>', desc: 'টেক্সট থেকে মজার ভয়েস নোট' },
+            { cmd: 'birthday add @user MM-DD / list', desc: 'জন্মদিন সেভ ও অটো শুভেচ্ছা' },
+            { cmd: 'leaderboard / topmembers', desc: 'গ্রুপ লিডারবোর্ড: সক্রিয়তা + পয়েন্ট' }
         ]
     },
     all: {

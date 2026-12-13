@@ -151,6 +151,7 @@ const { eightBallCommand } = require('./commands/eightball');
 const { lyricsCommand } = require('./commands/lyrics');
 const { dareCommand } = require('./commands/dare');
 const { truthCommand } = require('./commands/truth');
+const fun15 = require('./commands/fun15');
 const { clearCommand } = require('./commands/clear');
 const pingCommand = require('./commands/ping');
 const aliveCommand = require('./commands/alive');
@@ -2092,14 +2093,14 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 break;
             }
 
-            case userMessage.startsWith('.trivia'):
+            case userMessage.startsWith('.trivia') || userMessage.startsWith('.quiz'):
                 await startTrivia(sock, chatId, { args: userMessage.trim().split(/\s+/).slice(1), message });
                 break;
 
             case userMessage.startsWith('.answer'): {
                 const answer = userMessage.split(' ').slice(1).join(' ');
                 if (answer) {
-                    answerTrivia(sock, chatId, answer);
+                    await answerTrivia(sock, chatId, answer, { message, senderJid: senderId, senderName: message.pushName || '' });
                 } else {
                     sock.sendMessage(chatId, {
                         text: 'Please provide an answer using .answer <answer>',
@@ -2148,6 +2149,57 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
             case userMessage.startsWith('.truth'):
                 await truthCommand(sock, chatId, message, { args: userMessage.trim().split(/\s+/).slice(1) });
+                break;
+
+            case userMessage.startsWith('.truthdare') || userMessage.startsWith('.tod'):
+                await fun15.truthDareCommand(sock, chatId, message, { args: userMessage.trim().split(/\s+/).slice(1) });
+                break;
+
+            case userMessage.startsWith('.roast'):
+                await insultCommand(sock, chatId, message, { args: userMessage.trim().split(/\s+/).slice(1) });
+                break;
+
+            case userMessage.startsWith('.wyr'):
+                await fun15.wyrCommand(sock, chatId, message, { args: userMessage.trim().split(/\s+/).slice(1), senderJid: senderId });
+                break;
+
+            case userMessage.startsWith('.guessgame'): {
+                const gArgs = userMessage.trim().split(/\s+/).slice(1);
+                await fun15.startGuess(sock, chatId, gArgs.includes('word') ? 'word' : 'number',
+                    { args: gArgs, message, senderJid: senderId });
+                break;
+            }
+
+            case userMessage.startsWith('.gnum') || userMessage.startsWith('.gword'): {
+                const gVal = userMessage.trim().split(/\s+/).slice(1).join(' ');
+                await fun15.guessTry(sock, chatId, gVal, { message, senderJid: senderId, senderName: message.pushName || '' });
+                break;
+            }
+
+            case userMessage.startsWith('.slot') || userMessage.startsWith('.spin'):
+                await fun15.spinSlot(sock, chatId, message, { args: userMessage.trim().split(/\s+/).slice(1), senderJid: senderId, senderName: message.pushName || '' });
+                break;
+
+            case userMessage.startsWith('.fortune') || userMessage.startsWith('.bhaggo'):
+                await fun15.fortuneCommand(sock, chatId, message, { args: userMessage.trim().split(/\s+/).slice(1), senderJid: senderId });
+                break;
+
+            case userMessage.startsWith('.pickup'):
+                await fun15.pickupCommand(sock, chatId, message, { args: userMessage.trim().split(/\s+/).slice(1) });
+                break;
+
+            case userMessage.startsWith('.voicefun'): {
+                const vText = rawText.trim().split(/\s+/).slice(1).join(' ');
+                await fun15.voiceFunCommand(sock, chatId, message, { text: vText, args: userMessage.trim().split(/\s+/).slice(1) });
+                break;
+            }
+
+            case userMessage.startsWith('.birthday'):
+                await fun15.birthdayCommand(sock, chatId, message, { args: userMessage.trim().split(/\s+/).slice(1) });
+                break;
+
+            case userMessage.startsWith('.leaderboard'):
+                await fun15.leaderboardCommand(sock, chatId, message, { args: userMessage.trim().split(/\s+/).slice(1) });
                 break;
 
             case userMessage === '.clear':

@@ -7,9 +7,11 @@ async function shipCommand(sock, chatId, msg, opts = {}) {
         const ps = metadata.participants.map(v => v.id);
         const ctx = msg?.message?.extendedTextMessage?.contextInfo;
         let firstUser = opts.targetJid || ctx?.mentionedJid?.[0] || ps[Math.floor(Math.random() * ps.length)];
-        let secondUser;
-        do { secondUser = ps[Math.floor(Math.random() * ps.length)]; } while (secondUser === firstUser && ps.length > 1);
-        let firstLabel = opts.targetTag || '', secondLabel = '';
+        let secondUser = opts.secondJid || ctx?.mentionedJid?.[1] || null;
+        if (!secondUser || secondUser === firstUser) {
+            do { secondUser = ps[Math.floor(Math.random() * ps.length)]; } while (secondUser === firstUser && ps.length > 1);
+        }
+        let firstLabel = opts.targetTag || '', secondLabel = opts.secondTag || '';
         try {
             const { formatUserLabel } = require('../lib/displayName');
             const [f, s] = await Promise.all([

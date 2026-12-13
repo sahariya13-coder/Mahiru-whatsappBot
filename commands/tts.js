@@ -12,10 +12,11 @@ async function ttsCommand(sock, chatId, text, message, language = 'en') {
     const filePath = path.join(__dirname, '..', 'assets', fileName);
 
     const gtts = new gTTS(text, language);
+    return new Promise((resolve) => {
     gtts.save(filePath, async function (err) {
         if (err) {
             await sock.sendMessage(chatId, { text: 'TTS অডিও তৈরি করতে সমস্যা হয়েছে।' });
-            return;
+            return resolve(false);
         }
 
         await sock.sendMessage(chatId, {
@@ -23,7 +24,9 @@ async function ttsCommand(sock, chatId, text, message, language = 'en') {
             mimetype: 'audio/mpeg'
         }, { quoted: message });
 
-        fs.unlinkSync(filePath);
+        try { fs.unlinkSync(filePath); } catch {}
+        resolve(true);
+    });
     });
 }
 

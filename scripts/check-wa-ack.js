@@ -58,7 +58,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     sent.length = 0;
     const pending = tc.handleTelegramUpdate(cb('inboxchatpreset:0:0'), deps);
     await sleep(60);
-    assert.ok(tgTexts().some(t => t.includes('পাঠানো হচ্ছে') && t.includes('confirm আসলেই')), 'pending state shown: '+JSON.stringify(tgTexts()));
+    assert.ok(tgTexts().some(t => t.includes('পাঠানো হচ্ছে') && t.includes('confirm হলে জানাবো')), 'pending state shown: '+JSON.stringify(tgTexts()));
     assert.ok(!tgTexts().some(t => t.includes('confirm দিছে')), 'no confirm before ack');
     releaseAck();
     let r = await pending;
