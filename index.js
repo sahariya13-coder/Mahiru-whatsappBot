@@ -665,6 +665,7 @@ async function createXeonBotInc() {
         }
         
         if (connection == "open") {
+            XeonBotInc.__mahiruConnectionState = 'open';
             conflictRetryDelay = 30000
             reconnectAttempts = 0
             try { require('./lib/sessionGuard').clear401(); } catch (_) {}
@@ -736,6 +737,7 @@ async function createXeonBotInc() {
                 console.log(chalk.gray('[CONNECTION] Ignoring close event from an inactive socket.'))
                 return
             }
+            XeonBotInc.__mahiruConnectionState = 'close';
             activeSocket = null
 
             const disconnectError = lastDisconnect?.error
