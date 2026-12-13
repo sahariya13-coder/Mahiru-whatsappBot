@@ -42,7 +42,8 @@ def rich_card(text, step=None, total=None, chips=None):
     if not isinstance(text,str) or not text.strip(): return text
     text=text.replace("<!--ryze-rich-->","").strip()  # legacy marker: Telegram HTML rejects comments
     text=_strip_footer_lines(text)
-    if "<blockquote expandable>" in text: return text  # collapsed large screen, keep as-is
+    text="\n".join(l for l in text.split("\n") if not __import__("re").match(r"^(Bot:\s*.*Screen:.*|Main Bot-er status niche sundor kore sajano ache\.|Category select koro, Back dile ager screen-e firbe\.)$", __import__("re").sub(r"<[^>]+>","",l).strip()))
+    if "<blockquote expandable>" in text or "<details" in text: return text  # collapsed, keep as-is
     lines=[l.rstrip() for l in text.strip().split("\n")]
     # drop divider lines
     lines=[l for l in lines if not re.fullmatch(r"[━─—\-=_]{6,}", l.strip())]

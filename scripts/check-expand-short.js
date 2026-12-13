@@ -1,52 +1,42 @@
-// Short->Expand + no filler (Msk 2026-12-13): /start 1-2 line summary,
-// Expand full status edit-in-place, Collapse back; no descriptive filler.
+// Details/summary + no filler (Msk 2026-12-13 screenshot): collapsed row
+// '⌄ 📜 Group Rules' is button-like, NOT a button; NO Expand/Collapse
+// inline button below. Click row expands full previous arranged tables,
+// click again collapses. Small text: no details.
 const fs=require('fs');const path=require('path');
 const tc=fs.readFileSync(path.join(__dirname,'..','lib','telegramControl.js'),'utf8');
 const ryze=fs.readFileSync(path.join(__dirname,'..','ryze','ryze_bot.py'),'utf8');
-const flow=fs.readFileSync(path.join(__dirname,'..','ryze','flow_card.py'),'utf8');
 const must=(h,n,l)=>{if(!h.includes(n))throw new Error('missing: '+l)};
-const mustNot=(h,n,l)=>{if(h.includes(n))throw new Error('filler still present: '+l)};
-must(tc,'buildShortStatusText','short status');must(tc,"expandRow('statusfull')",'expand button');
-must(tc,"action === 'statusfull'",'statusfull handler');must(tc,"collapseRow('statuscollapse')",'collapse');must(tc,'<blockquote expandable>','expandable quote');must(tc,'buildStartStatusText','start expandable');
-must(tc,'buildShortSubStatusText','short sub status');must(tc,"'substatusfull:'",'sub expand');
-for(const f of ['sajano ache','Category select koro, Back','vitore sob command','button niche ache'])mustNot(tc,f,f);
-mustNot(tc,'html += `<footer>${RICH_FOOTER}</footer>`','rich footer filler');
-must(ryze,'_EXPAND_STORE','ryze expand store');must(ryze,'"expand:" + _eid','ryze expand btn');
-must(ryze,'"collapse:" + _eid','ryze collapse btn');must(ryze,'_expand_short','ryze short');
-mustNot(flow,'out += ["", _FOOTER]','ryze footer filler');
+const mustNot=(h,n,l)=>{if(h.includes(n))throw new Error('still present: '+l)};
+must(tc,'<details','details');must(tc,'<summary>','summary');must(tc,'stripFiller','filler strip');
+must(tc,'buildStartStatusText','start status');must(tc,'buildStartSubStatusText','sub start');
+mustNot(tc,'<blockquote expandable>','blockquote expandable');
+mustNot(tc,"expandRow('statusfull')",'expand button');mustNot(tc,'⬆️ Collapse','collapse button');
+mustNot(tc,"chips: { Bot: 'Main Bot', Screen: 'Start / Main Menu' }",'bot/screen chip');
+must(ryze,'_try_rich_details','ryze rich details');must(ryze,'<details><summary>','ryze details row');
+mustNot(ryze,'⬇️ Expand / Full','ryze expand button');mustNot(ryze,'⬆️ Collapse','ryze collapse button');
 console.log('check-expand-short OK');
-
-// Functional: /start text itself collapsed (expandable blockquote with
-// FULL previous arranged status), Expand button -> full, Collapse -> short.
 (async () => {
-  const assert = require('assert');
-  const tc = require('../lib/telegramControl');
-  const sent = [];
-  const fetchImpl = async (url, opts) => { sent.push({ method: String(url).split('/').pop(), body: JSON.parse(opts.body || '{}') });
-    return { ok: true, json: async () => ({ ok: true, result: { message_id: 99 } }) }; };
-  const sock = { user: { id: '999@s.whatsapp.net', name: 'Mahiru' }, groupFetchAllParticipating: async () => ({}) };
-  const deps = { config: { token: 't', chatId: '111', adminIds: ['111'] }, fetchImpl, getSock: () => sock,
-    subBots: { listSubBots: () => [] } };
-  const msg = { message: { message_id: 1, from: { id: 111 }, chat: { id: 111, type: 'private' }, text: '/start' } };
-  const cb = (data) => ({ callback_query: { id: 'c', from: { id: 111 }, data, message: { message_id: 5, chat: { id: 111, type: 'private' } } } });
-  const SECTIONS = ['🔌 Connection','🔐 Mode','👥 Group Mode','📥 Inbox Mode','🖥️ System','⏱️ Uptime','🧠 RAM','💽 Disk','📊 Bot Info','⚙️ Version','👥 Groups','🧩 Command files','💾 Backup &amp; Data','💾 Last backup','🗄️ Data','🕒 Time'];
-  const last = () => [...sent].reverse().find(x => /sendMessage|editMessageText|sendRichMessage/.test(x.method)).body;
-  const kbText = () => JSON.stringify(last().reply_markup || {});
-  let r = await tc.handleTelegramUpdate(msg, deps);
-  let text = String(last().text || '');
-  assert.ok(text.includes('<blockquote expandable>'), '/start expandable blockquote present');
-  assert.strictEqual(last().parse_mode, 'HTML', '/start HTML parse_mode');
-  const visible = text.split('<blockquote')[0];
-  assert.ok(visible.trim().split('\n').filter(Boolean).length <= 4, 'visible short lines: ' + visible);
-  for (const sec of SECTIONS) assert.ok(text.includes(sec), 'full section inside quote: ' + sec);
-  assert.ok(!/sajano ache|Category select koro/.test(text), 'no filler');
-  assert.ok(kbText().includes('statusfull') && kbText().includes('Expand'), 'Expand button fallback');
-  r = await tc.handleTelegramUpdate(cb('statusfull'), deps);
-  text = String(last().text || JSON.stringify(last().rich_message || ''));
-  for (const sec of SECTIONS) assert.ok(text.includes(sec), 'expanded full section: ' + sec);
-  assert.ok(kbText().includes('Collapse'), 'Collapse button');
-  r = await tc.handleTelegramUpdate(cb('statuscollapse'), deps);
-  text = String(last().text || '');
-  assert.ok(text.includes('<blockquote expandable>') && kbText().includes('statusfull'), 'collapse back to short+expandable');
+  const assert=require('assert');const tc=require('../lib/telegramControl');
+  const sent=[];
+  const fetchImpl=async(url,opts)=>{sent.push({method:String(url).split('/').pop(),body:JSON.parse(opts.body||'{}')});
+    return{ok:true,json:async()=>({ok:true,result:{message_id:99}})};};
+  const sock={user:{id:'999@s.whatsapp.net',name:'Mahiru'},groupFetchAllParticipating:async()=>({})};
+  const deps={config:{token:'t',chatId:'111',adminIds:['111']},fetchImpl,getSock:()=>sock,subBots:{listSubBots:()=>[]}};
+  const msg={message:{message_id:1,from:{id:111},chat:{id:111,type:'private'},text:'/start'}};
+  const last=()=>[...sent].reverse().find(x=>/sendMessage|editMessageText|sendRichMessage/.test(x.method)).body;
+  await tc.handleTelegramUpdate(msg,deps);
+  const html=String(last().rich_message?.html||'').replace(/<tg-emoji[^>]*>([^<]*)<\/tg-emoji>/g,'$1');
+  assert.ok(html.includes('<h2>🤖 Mahiru Shiina — Status</h2><details><summary>📊 Full Status</summary>'),'heading+details row: '+html.slice(0,200));
+  for(const sec of ['🔌 Connection','🔐 Mode','👥 Group Mode','📥 Inbox Mode','🖥️ System','⏱️ Uptime','🧠 RAM','💽 Disk','📊 Bot Info','⚙️ Version','👥 Groups','🧩 Command files','💾 Backup &amp; Data','💾 Last backup','🗄️ Data','🕒 Time'])
+    assert.ok(html.includes(sec),'section in details: '+sec);
+  assert.ok(html.includes('<table'),'arranged tables kept');
+  assert.ok(!/sajano ache|Category select koro|Bot: Main Bot|Back = আগের/.test(html),'no filler');
+  const kb=JSON.stringify(last().reply_markup||{});
+  assert.ok(!/Expand|Collapse|statusfull/.test(kb),'no expand/collapse button');
+  assert.ok(kb.includes('Status & Info')&&kb.includes('WhatsApp')&&kb.includes('Control')&&kb.includes('Bots & Backup'),'category buttons kept');
+  // small text: no details
+  assert.ok(!tc.richFromText('🏓 Pong!\n📡 Ping: 5 ms').includes('<details'),'small no details');
+  // filler stripped
+  assert.ok(!/sajano|Category select/.test(tc.stripFiller('Title\nMain Bot-er status niche sundor kore sajano ache.\nCategory select koro, Back dile ager screen-e firbe.\n⬅️ Back = আগের screen · 🏠 Main Menu\nBot: Main Bot Screen: Start / Main Menu\nReal')),'filler strip');
   console.log('check-expand-short functional OK');
-})().catch(e => { console.error(e); process.exit(1); });
+})().catch(e=>{console.error(e);process.exit(1);});

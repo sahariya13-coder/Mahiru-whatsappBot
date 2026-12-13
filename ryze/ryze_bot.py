@@ -1651,6 +1651,10 @@ def ui_send(chat_id, text, **kwargs):
     """Sends a message with 429/403 safety, upgrading HTML emojis to Telegram Premium <tg-emoji>."""
     if kwargs.get("reply_markup") is not None:
         kwargs["reply_markup"] = _nav_inject(_gridify(kwargs["reply_markup"]))
+    if kwargs.get("parse_mode", "HTML") is not None:
+        _rid = _try_rich_details(chat_id, text, kwargs.get("reply_markup"))
+        if _rid is not None:
+            return _rid
     text = rich_card(text)
     parse_mode = kwargs.get("parse_mode", "HTML")
     if parse_mode is not None and isinstance(text, str):
@@ -1661,6 +1665,10 @@ def ui_edit(text, chat_id, message_id, **kwargs):
     """Edits a message with 429/403 safety, upgrading HTML emojis to Telegram Premium <tg-emoji>."""
     if kwargs.get("reply_markup") is not None:
         kwargs["reply_markup"] = _nav_inject(_gridify(kwargs["reply_markup"]))
+    if kwargs.get("parse_mode", "HTML") is not None:
+        _rid = _try_rich_details(chat_id, text, kwargs.get("reply_markup"), message_id)
+        if _rid is not None:
+            return _rid
     text = rich_card(text)
     parse_mode = kwargs.get("parse_mode", "HTML")
     if parse_mode is not None and isinstance(text, str):
@@ -1795,8 +1803,68 @@ def _expand_short(text):
     lines = [l for l in str(text).split("\n") if l.strip()]
     return "\n".join(lines[:2])
 def _collapsed_text(text):
-    # Text itself collapsed: 2 lines visible, tap to expand full inside.
+    if "<blockquote expandable>" in str(text) or "<details" in str(text):
+        return text  # idempotent: collapse never re-collapses/nests
     return _expand_short(text) + "\n<blockquote expandable>" + str(text) + "</blockquote>"
+def _is_long_text(text):
+    t = re.sub(r"<[^>]+>", "", str(text or ""))
+    return len(t) > 700 or len([l for l in t.split("\n") if l.strip()]) > 12
+def _markup_dict(markup):
+    if markup is None: return None
+    rows = []
+    for row in (getattr(markup, "keyboard", None) or []):
+        out = []
+        for b in row:
+            d = {"text": getattr(b, "text", "")}
+            for k in ("callback_data", "url", "style", "icon_custom_emoji_id"):
+                v = getattr(b, k, None)
+                if v: d[k] = v
+            out.append(d)
+        if out: rows.append(out)
+    return {"inline_keyboard": rows} if rows else None
+def _rich_details_html(text):
+    # Native details/summary (Msk screenshot): collapsed row is button-like
+    # (⌄ 📜 Group Rules) but NOT a button; click expands/collapses in place.
+    lines = [l.rstrip() for l in rich_card(str(text)).split("\n")]
+    lines = [l for l in lines if not re.fullmatch(r"[━─—\-=_]{6,}", l.strip())]
+    head = ""
+    while lines and not lines[0].strip(): lines.pop(0)
+    if lines: head = re.sub(r"</?b>", "", lines.pop(0).strip())
+    body, lst = [], []
+    def flush():
+        if lst: body.append("<ul>" + "".join(f"<li>{x}</li>" for x in lst) + "</ul>"); lst.clear()
+    for l in lines:
+        t = l.strip()
+        if not t: flush(); continue
+        if t.startswith("•"): lst.append(t[1:].strip())
+        else: flush(); body.append(f"<p>{t}</p>")
+    flush()
+    summary = "📊 Full Status" if "Status" in re.sub(r"<[^>]+>", "", head) else "📋 Full Details"
+    return (f"<h2>{head}</h2><details><summary>{summary}</summary>"
+            + "".join(body) + "</details>")[:30000]
+def _try_rich_details(chat_id, text, reply_markup=None, message_id=None):
+    """Long screen -> sendRichMessage/edit rich_message with details row.
+    Returns message_id on success, None to fall back to classic path."""
+    if not _is_long_text(text) or "<details" in str(text): return None
+    try:
+        html_body = apply_premium_emojis(_rich_details_html(text))
+        payload = {"chat_id": chat_id,
+                   "rich_message": {"html": html_body, "skip_entity_detection": True}}
+        mk = _markup_dict(reply_markup)
+        if mk: payload["reply_markup"] = mk
+        method = "sendRichMessage"
+        if message_id:
+            method = "editMessageText"; payload["message_id"] = message_id
+        r = requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/{method}",
+                          json=payload, timeout=20)
+        data = r.json()
+        if data.get("ok"):
+            res = data.get("result") or {}
+            return res.get("message_id", message_id) if isinstance(res, dict) else message_id
+        logger.warning("rich details rejected, classic fallback: %s", data.get("description"))
+    except Exception as e:
+        logger.warning("rich details failed, classic fallback: %s", e)
+    return None
 def _copy_markup(markup, top_row=None):
     mk = InlineKeyboardMarkup()
     rows = []
@@ -1811,13 +1879,15 @@ def render_view(chat_id, text, reply_markup=None, message_id=None, reply_to_mess
     """Edits the current message cleanly; sends a new message only when editing is unavailable."""
     if reply_markup is not None:
         reply_markup = _nav_inject(_gridify(reply_markup))
-    if not getattr(_EXPAND_TLS, "full", False) and isinstance(text, str) and len(re.sub(r"<[^>]+>", "", text)) > 700:
+    if not getattr(_EXPAND_TLS, "full", False) and isinstance(text, str) and _is_long_text(text):
+        _rich_id = _try_rich_details(chat_id, text, reply_markup, message_id)
+        if _rich_id is not None:
+            return _rich_id
         _EXPAND_SEQ[0] += 1
         _eid = str(_EXPAND_SEQ[0])
         if len(_EXPAND_STORE) > 200:
             _EXPAND_STORE.clear()
         _EXPAND_STORE[_eid] = (text, reply_markup)
-        reply_markup = _copy_markup(reply_markup, [pbtn("⬇️ Expand / Full", callback_data="expand:" + _eid, style="primary")])
         text = _collapsed_text(text)
     text = rich_card(text)
     text = apply_premium_emojis(text)
@@ -5412,14 +5482,18 @@ def handle_callbacks(call):
             _EXPAND_TLS.full = True
             try:
                 render_view(call.message.chat.id, _full_text,
-                            reply_markup=_copy_markup(_full_markup, [pbtn("⬆️ Collapse", callback_data="collapse:" + _eid, style="primary")]),
+                            reply_markup=_full_markup,
                             message_id=call.message.message_id)
             finally:
                 _EXPAND_TLS.full = False
         else:
-            render_view(call.message.chat.id, _collapsed_text(_full_text),
-                        reply_markup=_copy_markup(_full_markup, [pbtn("⬇️ Expand / Full", callback_data="expand:" + _eid, style="primary")]),
-                        message_id=call.message.message_id)
+            _EXPAND_TLS.full = True
+            try:
+                render_view(call.message.chat.id, _collapsed_text(_full_text),
+                            reply_markup=_full_markup,
+                            message_id=call.message.message_id)
+            finally:
+                _EXPAND_TLS.full = False
         return
 
     elif data == "verify_force_sub":
