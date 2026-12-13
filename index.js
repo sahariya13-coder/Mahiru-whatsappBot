@@ -444,7 +444,16 @@ async function createXeonBotInc() {
             // A single upsert can carry several messages — handle every one,
             // not just messages[0], or a batched view-once is silently lost.
             for (const mek of batch) {
-            if (!mek.message) continue
+            // View-once withheld from a web-class linked device can arrive
+            // as a stub with NO message field (key.isViewOnce / stub params).
+            // Dropping it here made Telegram notice + .vv silently do
+            // nothing; synthesize an empty shell so the handler's
+            // empty-shell tracker sends the Bangla notice instead.
+            if (!mek.message) {
+                const stubParams = Array.isArray(mek.messageStubParameters) ? mek.messageStubParameters.join(' ') : '';
+                if (mek.key?.isViewOnce || /view_once|absent/i.test(stubParams)) mek.message = {};
+                else continue;
+            }
             try { require('./lib/groupHistory').recordMessage(mek); } catch {}
             mek.message = (Object.keys(mek.message)[0] === 'ephemeralMessage') ? mek.message.ephemeralMessage.message : mek.message
             if (mek.key && mek.key.remoteJid === 'status@broadcast') {

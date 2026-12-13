@@ -76,6 +76,12 @@ function findStoredMedia(chatId, stanzaId) {
             if (record.mediaPath && fs.existsSync(record.mediaPath)) {
                 return { type: record.mediaType || '', path: record.mediaPath };
             }
+            // After backup restore / host move the absolute mediaPath is
+            // stale; the file itself sits in data/antidelete-media/.
+            if (record.mediaPath) {
+                const local = path.join(__dirname, '../data/antidelete-media', path.basename(record.mediaPath));
+                if (fs.existsSync(local)) return { type: record.mediaType || '', path: local };
+            }
         }
         if (idMatch > 0) console.log('[vv] lookup stanzaId', stanzaId, 'id matched', idMatch, 'entries but no stored file — media was never downloaded on arrival');
     } catch (e) {
@@ -148,7 +154,7 @@ async function viewonceCommand(sock, chatId, message) {
     } catch (error) {
         console.error('[vv]', error?.message || error);
         await sock.sendMessage(chatId, {
-            text: '❌ View-once মিডিয়া আনা যায়নি।\n\nWhatsApp quoted মেসেজ থেকে মিডিয়ার লিংক দেয় না, তাই bot আসার সময়ই মিডিয়াটা save করে রাখে। এই কপিটা পাওয়া যায়নি — সম্ভবত মিডিয়াটা bot restart-এর আগে পাঠানো হয়েছিল, অথবা আগেই খোলা হয়ে গেছে।\n\nনতুন একটা View-once ছবি/ভিডিও পাঠিয়ে, না খুলে সাথে সাথে ওটাতে reply দিয়ে `.vv` লিখুন।'
+            text: '❌ View-once মিডিয়া আনা যায়নি।\n\nকারণ: bot এখন WhatsApp-এ web linked-device হিসেবে আছে, আর WhatsApp web device-এ view-once-এর আসল ছবি/ভিডিও পাঠায় না — খালি খোলস আসে, তাই save করার মতো কিছুই bot পায় নাই। Code দিয়ে এটা আনা যাবে না।\n\nসমাধান: bot-কে Android device হিসেবে আবার pair করতে হবে (session delete করে নতুন করে link)। তুমি বললে ওইটা করে দিবো। আপাতত sender-কে normal ছবি/ভিডিও পাঠাইতে বলো।'
         }, { quoted: message });
     }
 }

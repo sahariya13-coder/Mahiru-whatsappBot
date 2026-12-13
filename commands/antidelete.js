@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
+const { downloadContentFromMessage, downloadMediaMessage } = require('@whiskeysockets/baileys');
 const isOwnerOrSudo = require('../lib/isOwner');
 const { getBotInbox, sendToBotInboxAndOwner } = require('../lib/ownerNotify');
 const { formatUserLabel } = require('../lib/displayName');
@@ -160,9 +160,21 @@ async function storeMessage(sock, message) {
     try {
         if (!loadAntideleteConfig().enabled) return;
         const key = message?.key;
-        if (!key?.id || !key?.remoteJid || key.fromMe) return;
+        if (!key?.id || !key?.remoteJid) return;
 
         const content = getMessageContent(message);
+        // Bot runs on owner's number: his own view-once must be captured
+        // too or .vv on it can never find a stored copy. Other own
+        // messages stay excluded (antidelete is for other people's).
+        const isViewOnce = Boolean(key.isViewOnce ||
+            message?.message?.viewOnceMessage || message?.message?.viewOnceMessageV2 ||
+            message?.message?.viewOnceMessageV2Extension ||
+            message?.message?.ephemeralMessage?.message?.viewOnceMessage ||
+            message?.message?.ephemeralMessage?.message?.viewOnceMessageV2 ||
+            message?.message?.ephemeralMessage?.message?.viewOnceMessageV2Extension ||
+            content.imageMessage?.viewOnce || content.videoMessage?.viewOnce ||
+            content.audioMessage?.viewOnce);
+        if (key.fromMe && !isViewOnce) return;
         const media = getMediaInfo(content);
         const messageText =
             content.conversation ||
@@ -208,9 +220,21 @@ async function storeMessage(sock, message) {
         if (media) {
             const downloadTask = (async () => {
                 try {
-                    const buffer = await streamToBuffer(
-                        await downloadContentFromMessage(media.message, media.type)
-                    );
+                    // downloadMediaMessage (not downloadContentFromMessage)
+                    // is the one that honours reuploadRequest on 404/410;
+                    // the content variant silently ignores it in Baileys 7.
+                    let buffer;
+                    try {
+                        buffer = await downloadMediaMessage(message, 'buffer', {}, {
+                            logger: { info() {}, warn() {}, error() {}, debug() {} },
+                            reuploadRequest: sock?.updateMediaMessage?.bind(sock)
+                        });
+                    } catch {
+                        buffer = await streamToBuffer(
+                            await downloadContentFromMessage(media.message, media.type)
+                        );
+                    }
+                    if (!buffer?.length) throw new Error('Empty media buffer');
                     const filename = Buffer.from(key.id).toString('hex') + '.' + media.extension;
                     const absolutePath = path.join(MEDIA_DIR, filename);
                     fs.writeFileSync(absolutePath, buffer);

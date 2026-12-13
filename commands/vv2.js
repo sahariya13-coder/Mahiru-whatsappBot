@@ -37,6 +37,12 @@ function findStoredMedia(chatId, stanzaId) {
             if (record.mediaPath && fs.existsSync(record.mediaPath)) {
                 return { type: record.mediaType || '', path: record.mediaPath };
             }
+            // After backup restore / host move the absolute mediaPath is
+            // stale; the file itself sits in data/antidelete-media/.
+            if (record.mediaPath) {
+                const local = path.join(__dirname, '../data/antidelete-media', path.basename(record.mediaPath));
+                if (fs.existsSync(local)) return { type: record.mediaType || '', path: local };
+            }
         }
         if (idMatch > 0) console.log('[vv2] lookup stanzaId', stanzaId, 'id matched', idMatch, 'entries but no stored file — media was never downloaded on arrival');
     } catch (e) {

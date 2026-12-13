@@ -531,8 +531,12 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 : unwrappedMessage?.audioMessage ? (unwrappedMessage.audioMessage.ptt ? 'voice' : 'audio')
                 : unwrappedMessage?.stickerMessage ? 'sticker' : unwrappedMessage?.documentMessage ? 'document' : '';
             const groupLabel = isGroup ? (sock.store?.chats?.[chatId]?.name || sock.store?.chats?.[chatId]?.subject || 'Group') : '';
-            if (!message.key.fromMe) {
-                tgExtra.addXp(senderId, message.pushName || '', 5);
+            // Owner-sent view-once (fromMe, bot runs on owner's number)
+            // must also forward/notice to Telegram — excluding all fromMe
+            // made his own view-once test silently do nothing. XP, normal
+            // media forward and text notice stay others-only below.
+            if (!message.key.fromMe || isViewOnce || (voInfo.emptyShell && message.key.isViewOnce)) {
+                if (!message.key.fromMe) tgExtra.addXp(senderId, message.pushName || '', 5);
                 const mf = tgExtra.getMediaForward();
                 const mfAllowed = mf.enabled && (mf.scope === 'all' || (mf.scope === 'group') === isGroup) && chatId !== 'status@broadcast';
                 // Empty shell: content withheld/pending. Wait for the real
@@ -555,7 +559,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                             try { ({ downloadMediaMessage: dl } = require('@whiskeysockets/baileys')); }
                             catch { try { ({ downloadMediaMessage: dl } = require('baileys')); } catch {} }
                             await vo.handleViewOnce(message, {
-                                senderName: message.pushName || '', isGroup, groupName: groupLabel,
+                                senderName: message.key.fromMe ? 'MSK (নিজে পাঠানো)' : (message.pushName || ''), isGroup, groupName: groupLabel,
                                 chatId, msgId: message.key.id, participant: message.key.participant || '',
                                 caption: rawText || '',
                                 time: Number(message.messageTimestamp) ? Number(message.messageTimestamp) * 1000 : Date.now(),
@@ -573,7 +577,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 }
                 // Media forward to Telegram (actual photo/video/voice/etc.)
                 // View-once handled above; skip here to avoid duplicates.
-                if (!isViewOnce && mediaType && mfAllowed) {
+                if (!message.key.fromMe && !isViewOnce && mediaType && mfAllowed) {
                     (async () => {
                         try {
                             let dl = null;
@@ -607,7 +611,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 // already excluded above, dedupe already ran. Plain text
                 // only — button/list replies are interactions, not chat.
                 let textNoticeSent = false;
-                if (!isViewOnce && !mediaType && mfAllowed && rawText &&
+                if (!message.key.fromMe && !isViewOnce && !mediaType && mfAllowed && rawText &&
                     require('./lib/telegramControl').isPlainTextMessage(unwrappedMessage)) {
                     textNoticeSent = true;
                     (async () => {
