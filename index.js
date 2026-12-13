@@ -66,7 +66,8 @@ async function notifyOwnerError(args, source = 'Console Error') {
         '🔴 Error Name: ' + info.name,
         '📍 Source: ' + source,
         '📂 File / Line: ' + info.location,
-        '🧾 Error: ' + info.message.slice(0, 700),
+        // Never leak raw JID/LID/number in owner error reports.
+        '🧾 Error: ' + info.message.replace(/\d{6,}@(lid|s\.whatsapp\.net|g\.us)/g, '[hidden]').slice(0, 700),
         '💡 সম্ভাব্য সমস্যা: ' + explainError(info),
         '⏰ সময়: ' + new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })
     ].join('\n');

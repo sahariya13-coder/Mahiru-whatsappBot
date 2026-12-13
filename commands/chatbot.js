@@ -967,7 +967,7 @@ async function handleOwnerOmniCommand(sock, chatId, message, rawOwnerText, isVoi
                         await sock.updateBlockStatus(jid, doBlock ? 'block' : 'unblock');
                         setChatDisabled(jid, phone, doBlock);
                         if (!doBlock) resetUserStrikes(phone);
-                        reports.push(doBlock ? `🚫 +${phone} কে হোয়াটসঅ্যাপে *ব্লক* করা হয়েছে।` : `✅ +${phone} কে *আনব্লক* করা হয়েছে।`);
+                        reports.push(doBlock ? `🚫 একজন member (https://wa.me/${phone}) কে হোয়াটসঅ্যাপে *ব্লক* করা হয়েছে।` : `✅ একজন member (https://wa.me/${phone}) কে *আনব্লক* করা হয়েছে।`);
                     } else {
                         hasError = true;
                         reports.push('❌ ব্লক/আনব্লকের জন্য সঠিক ফোন নম্বর দাও।');
@@ -1049,7 +1049,7 @@ async function handleOwnerOmniCommand(sock, chatId, message, rawOwnerText, isVoi
                     if (act.chatPhone && typeof act.chatEnabled === 'boolean') {
                         const jid = toJid(act.chatPhone);
                         const phone = normalizePhone(act.chatPhone);
-                        if (jid) { setChatDisabled(jid, phone, !act.chatEnabled); changed.push(`+${phone}: *${act.chatEnabled ? 'চালু' : 'বন্ধ'}*`); }
+                        if (jid) { setChatDisabled(jid, phone, !act.chatEnabled); changed.push(`একজন member (https://wa.me/${phone}): *${act.chatEnabled ? 'চালু' : 'বন্ধ'}*`); }
                     }
                     if (changed.length) { saveConfig(); reports.push(`⚙️ *সেটিংস আপডেট:* ${changed.join(' | ')}`); }
                     break;
@@ -1066,7 +1066,7 @@ async function handleOwnerOmniCommand(sock, chatId, message, rawOwnerText, isVoi
                     else {
                         const type = ['text', 'voice', 'call'].includes(act.type) ? act.type : 'text';
                         const job = addSchedule({
-                            targetJid, targetLabel: isHereTarget ? 'এই চ্যাট' : `+${normalizePhone(rawPhone)}`,
+                            targetJid, targetLabel: isHereTarget ? 'এই চ্যাট' : `একজন member (https://wa.me/${normalizePhone(rawPhone)})`,
                             targetTs: parsed.targetTs, text: (act.message || 'হ্যালো!').trim(), type, daily: Boolean(act.daily)
                         });
                         reports.push(`⏰ *শিডিউল সেট (\`${job.id}\`):* ${job.targetLabel} • \`${formatDhakaReadable(job.targetTs)}\` — "${job.text}"`);
@@ -1109,7 +1109,7 @@ async function handleOwnerOmniCommand(sock, chatId, message, rawOwnerText, isVoi
                         } else {
                             await safeSend(sock, jid, { text: act.message });
                         }
-                        reports.push(`📨 *পাঠানো হয়েছে:* ${isHereTarget ? 'এই চ্যাট' : `+${normalizePhone(rawPhone)}`} — "${act.message}"`);
+                        reports.push(`📨 *পাঠানো হয়েছে:* ${isHereTarget ? 'এই চ্যাট' : `একজন member (https://wa.me/${normalizePhone(rawPhone)})`} — "${act.message}"`);
                     } else {
                         hasError = true;
                         reports.push('❌ মেসেজ পাঠানোর জন্য সঠিক নম্বর ও কথা বলো।');
@@ -1118,7 +1118,7 @@ async function handleOwnerOmniCommand(sock, chatId, message, rawOwnerText, isVoi
                 }
                 case 'role':
                     if (act.phone) {
-                        if (act.role === 'delete') { deleteContactRole(act.phone); reports.push(`🗑️ +${normalizePhone(act.phone)}-এর রোল মুছে দিয়েছি।`); }
+                        if (act.role === 'delete') { deleteContactRole(act.phone); reports.push(`🗑️ একজন member (https://wa.me/${normalizePhone(act.phone)})-এর রোল মুছে দিয়েছি।`); }
                         else if (VALID_ROLES.includes(act.role)) { const key = setContactRole(act.phone, act.role); reports.push(`🎭 \`${key}\` ➜ *${act.role.toUpperCase()}* রোল সেট হয়েছে।`); }
                     }
                     break;
@@ -1415,7 +1415,7 @@ async function runChatProcessing(sock, chatId, batch) {
                 sendOwnerAlert(
                     sock,
                     '📞 ইনকামিং কল রিকোয়েস্ট',
-                    `• *ব্যক্তি:* ${pushName || 'Unknown'} (\`+${senderPhone}\`)\n• *মেসেজ:* _"${rawUserCombined.slice(0, 100)}"_`
+                    `• *ব্যক্তি:* ${pushName || 'একজন member'} (https://wa.me/${senderPhone})\n• *মেসেজ:* _"${rawUserCombined.slice(0, 100)}"_`
                 ).catch(() => {});
             }
             return;
@@ -1428,10 +1428,10 @@ async function runChatProcessing(sock, chatId, batch) {
                 senderKey: chatKey, isSuperOwner: isSuper, isOwner: isAuthOwner
             });
             if (fw.blocked) {
-                logActivity('security', `${pushName || 'User'} (+${senderPhone})`, `[${fw.threatCode}] ${combinedText.slice(0, 80)}`);
+                logActivity('security', `${pushName || 'একজন member'} (https://wa.me/${senderPhone})`, `[${fw.threatCode}] ${combinedText.slice(0, 80)}`);
                 await safeSend(sock, chatId, { text: fw.safeReply }, { quoted: message });
                 if (fw.shouldAlertOwner) {
-                    sendOwnerAlert(sock, 'প্রাইভেসি ফায়ারওয়াল অ্যালার্ট 🛡️', `👤 ${pushName || 'User'} (+${senderPhone})\n⚠️ থ্রেট: \`${fw.threatCode}\``).catch(() => {});
+                    sendOwnerAlert(sock, 'প্রাইভেসি ফায়ারওয়াল অ্যালার্ট 🛡️', `👤 ${pushName || 'একজন member'} (https://wa.me/${senderPhone})\n⚠️ থ্রেট: \`${fw.threatCode}\``).catch(() => {});
                 }
                 return;
             }
@@ -1453,7 +1453,7 @@ async function runChatProcessing(sock, chatId, batch) {
         if (!isGroup && !isVip && !isStickerOnly && rawUserCombined) {
             const abuseCheck = evaluateMessageAbuse(chatKey, rawUserCombined);
             if (abuseCheck.triggered) {
-                logActivity('abuse', `${pushName || 'User'} (+${senderPhone})`, `${abuseCheck.reason} -> ${abuseCheck.decision}`);
+                logActivity('abuse', `${pushName || 'একজন member'} (https://wa.me/${senderPhone})`, `${abuseCheck.reason} -> ${abuseCheck.decision}`);
                 if (abuseCheck.decision === 'warn') {
                     await safeSend(sock, chatId, { text: '⚠️ অনুগ্রহ করে *ভদ্রভাবে* কথা বলুন এবং স্প্যাম করবেন না।' }, { quoted: message });
                     return;
@@ -1559,7 +1559,7 @@ async function runChatProcessing(sock, chatId, batch) {
             if (!escalated) {
                 const activitySender = isGroup
                     ? `${pushName || 'Member'} [গ্রুপ]`
-                    : `${pushName || 'User'} (+${senderPhone})`;
+                    : `${pushName || 'একজন member'} (https://wa.me/${senderPhone})`;
                 logActivity(
                     'msg',
                     activitySender,

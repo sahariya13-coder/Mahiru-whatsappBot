@@ -140,7 +140,7 @@ async function handleTagDetection(sock, chatId, message, senderId) {
                 let tagger = null;
                 try {
                     const metadata = await sock.groupMetadata(chatId);
-                    const groupName = metadata?.subject || chatId;
+                    const groupName = metadata?.subject || 'Group';
                     tagger = await formatUserLabel(sock, senderId, { chatId, metadata, message });
                     await notifyOwner(sock,
                         '*🔰 ANTITAG REPORT 🔰*\n\n' +

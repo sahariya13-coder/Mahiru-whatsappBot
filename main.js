@@ -909,7 +909,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             if (!isGroupActivationCommand) {
                 if (isCommand || isBotMentioned) {
                     await sock.sendMessage(chatId, {
-                        text: `⏸️ *এই গ্রুপে Mahiru এখনো Active নয়।*\n\nBot Owner-কে Activation নোটিশে Reply করে *Active* লিখতে বলুন।\n\n🆔 Group ID: ${chatId}\n👤 Bot Owner: ${OWNER_CONTACT_LINK || 'Bot Owner'}`,
+                        text: `⏸️ *এই গ্রুপে Mahiru এখনো Active নয়।*\n\nBot Owner-কে Activation নোটিশে Reply করে *Active* লিখতে বলুন।\n\n👤 Bot Owner: ${OWNER_CONTACT_LINK || 'Bot Owner'}`,
                         linkPreview: null
                     }, { quoted: message });
 
@@ -933,12 +933,11 @@ async function handleMessages(sock, messageUpdate, printLog) {
                                         '🔔 *Inactive Group Activation Reminder*',
                                         '',
                                         `📛 *Group Name:* ${groupName}`,
-                                        `🆔 Group ID: ${chatId}`,
                                         `👤 Triggered by: ${senderName}`,
                                         `⚡ কারণ: ${triggerLabel}`,
                                         '',
                                         '↩️ এই নোটিশে Reply করে *Active* লিখলে গ্রুপ চালু হবে।',
-                                        `🛠️ বিকল্প: .gact ${chatId}`
+                                        '🛠️ বিকল্প: Telegram control bot থেকে Activate করো'
                                     ].join('\n'),
                                     ...(senderInfo ? { mentions: senderInfo.mentions } : {}),
                                     linkPreview: null
@@ -1277,7 +1276,8 @@ async function handleMessages(sock, messageUpdate, printLog) {
                     await sock.sendMessage(chatId, { text: `ব্যবহার: .${action} <নম্বর/@mention> অথবা মেসেজে reply দিয়ে .${action}` }, { quoted: message });
                 } else {
                     await sock.updateBlockStatus(target, action);
-                    await sock.sendMessage(chatId, { text: `${action === 'block' ? '🚫 Block' : '✅ Unblock'} সফল হয়েছে।\nTarget: ${target}` }, { quoted: message });
+                    const targetLabel = await formatUserLabel(sock, target, { chatId }).catch(() => null);
+                    await sock.sendMessage(chatId, { text: `${action === 'block' ? '🚫 Block' : '✅ Unblock'} সফল হয়েছে।\nTarget: ${targetLabel?.tag || 'একজন member'}`, ...(targetLabel?.mentions?.length ? { mentions: targetLabel.mentions } : {}) }, { quoted: message });
                 }
                 commandExecuted = true;
                 break;
@@ -1334,10 +1334,10 @@ async function handleMessages(sock, messageUpdate, printLog) {
                     } else if (['.addowner', '.grant', '.giveaccess'].includes(cmd)) {
                         const name = args.slice(1).join(' ');
                         const result = dynamicOwners.grantDynamicOwner({ phone, name });
-                        await sock.sendMessage(chatId, { text: result.ok ? '✅ +' + phone + ' Dynamic Owner হিসেবে যোগ হয়েছে।' : '❌ ' + result.error }, { quoted: message });
+                        await sock.sendMessage(chatId, { text: result.ok ? '✅ ' + (name || 'একজন member') + ' (https://wa.me/' + phone + ') Dynamic Owner হিসেবে যোগ হয়েছে।' : '❌ ' + result.error }, { quoted: message });
                     } else {
                         const result = dynamicOwners.revokeDynamicOwner(phone);
-                        await sock.sendMessage(chatId, { text: result.ok ? '🚫 +' + phone + '-এর Dynamic Owner access বাতিল হয়েছে।' : '❌ ' + result.error }, { quoted: message });
+                        await sock.sendMessage(chatId, { text: result.ok ? '🚫 একজন member (https://wa.me/' + phone + ')-এর Dynamic Owner access বাতিল হয়েছে।' : '❌ ' + result.error }, { quoted: message });
                     }
                 }
                 commandExecuted = true;
@@ -1601,7 +1601,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                         goodbye: 'Goodbye'
                     };
                     await sock.sendMessage(chatId, {
-                        text: `✅ *Remote Group Setting Updated*\n\n📛 Feature: ${featureLabels[featureName] || featureName}\n🆔 Group ID: ${targetId}\n📌 Status: ${action.toUpperCase()}`
+                        text: `✅ *Remote Group Setting Updated*\n\n📛 Feature: ${featureLabels[featureName] || featureName}\n📌 Status: ${action.toUpperCase()}`
                     }, { quoted: message });
                 } catch (error) {
                     console.error('[REMOTE GROUP SETTING] Update failed:', error);
@@ -1649,18 +1649,18 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 if (userMessage.startsWith('.gdelete')) {
                     groupAccess.setActive(targetId, false);
                     try {
-                        await sock.sendMessage(chatId, { text: `🗑️ Group থেকে Mahiru-কে Leave করানো হচ্ছে।\nGroup ID: ${targetId}` }, { quoted: message });
+                        await sock.sendMessage(chatId, { text: '🗑️ Group থেকে Mahiru-কে Leave করানো হচ্ছে।' }, { quoted: message });
                         await sock.groupLeave(targetId);
                     } catch (leaveError) {
                         console.error('[GROUP ACCESS] Could not leave group:', targetId, leaveError?.message || leaveError);
-                        await sock.sendMessage(chatId, { text: `❌ গ্রুপ থেকে Leave করা যায়নি। বটের group connection পরীক্ষা করুন।\n${targetId}` });
+                        await sock.sendMessage(chatId, { text: '❌ গ্রুপ থেকে Leave করা যায়নি। বটের group connection পরীক্ষা করুন।' });
                     }
                     break;
                 }
 
                 const activate = userMessage.startsWith('.gact');
                 groupAccess.setActive(targetId, activate);
-                await sock.sendMessage(chatId, { text: activate ? `✅ Group Active করা হয়েছে।\n${targetId}` : `⏸️ Group Deactivate করা হয়েছে।\n${targetId}` }, { quoted: message });
+                await sock.sendMessage(chatId, { text: activate ? '✅ Group Active করা হয়েছে।' : '⏸️ Group Deactivate করা হয়েছে।' }, { quoted: message });
                 break;
             }
 
@@ -3011,7 +3011,6 @@ async function handleGroupParticipantUpdate(sock, update) {
                                 '⏸️ *MAHIRU BOT নতুন GROUP-এ ADD হয়েছে*',
                                 '',
                                 `📛 *Group Name:* ${groupName}`,
-                                `🆔 *Group ID:* ${id}`,
                                 `👤 *যিনি Add করেছেন:* ${adderTag}`,
                                 `📌 *Status:* ${groupAccess.isActive(id) ? 'আগে থেকেই Active' : 'Pending — এখনো Active নয়'}`,
                                 OWNER_CONTACT_LINK ? `👑 *Bot Owner:* ${OWNER_CONTACT_LINK}` : '',
@@ -3047,7 +3046,6 @@ async function handleGroupParticipantUpdate(sock, update) {
                                             '🟢 *MAHIRU BOT নতুন GROUP-এ ADD হয়েছে*',
                                             '',
                                             `📛 *Group Name:* ${groupName}`,
-                                            `🆔 *Group ID:* ${id}`,
                                             `👤 *যিনি Add করেছেন:* ${adderTag}`,
                                             `📌 *Status:* ${groupAccess.isActive(id) ? 'আগে থেকেই Active' : 'Pending — এখনো Active নয়'}`,
                                             OWNER_CONTACT_LINK ? `👑 *Bot Owner:* ${OWNER_CONTACT_LINK}` : '',
@@ -3124,7 +3122,6 @@ async function handleGroupParticipantUpdate(sock, update) {
                 await notifyOwner(sock,
                     '🚪 *MAHIRU BOT GROUP থেকে REMOVE হয়েছে*\n\n' +
                     '📛 *Group Name:* ' + groupName + '\n' +
-                    '🆔 *Group ID:* ' + id + '\n' +
                     '👤 *যিনি Remove করেছেন:* ' + (remover ? remover.tag : 'Unknown') + '\n' +
                     '⏰ *সময়:* ' + new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' }),
                     remover ? { mentions: remover.mentions } : {}
