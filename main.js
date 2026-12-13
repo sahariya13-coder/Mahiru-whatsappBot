@@ -642,7 +642,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                                 `${mediaType === 'image' ? '📷 Photo' : mediaType === 'video' ? '🎥 Video' : mediaType === 'voice' ? '🎙️ Voice' : mediaType === 'audio' ? '🎵 Audio' : mediaType === 'sticker' ? '🏷️ Sticker' : '📄 Document'} — ${message.pushName || 'WhatsApp User'}`,
                                 isGroup ? `👥 ${groupLabel}` : '📥 Inbox',
                                 rawText ? `💬 ${String(rawText).slice(0, 500)}` : '',
-                                `🕒 ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })}`
+                                `🕒 ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true })}`
                             ].filter(Boolean).join('\n');
                             await require('./lib/telegramControl').sendMediaToTelegram({
                                 buffer, type: mediaType, caption, chatId, msgId: message.key.id,
@@ -998,7 +998,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             if (usedCommand) {
                 commandUsage.set(usedCommand, (commandUsage.get(usedCommand) || 0) + 1);
                 try {
-                    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+                    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka', hour12: true });
                     let usageData = {};
                     try { usageData = JSON.parse(fs.readFileSync('./data/commandUsage.json', 'utf8')) || {}; } catch {}
                     if (usageData.date !== today) usageData = { date: today, counts: {} };
@@ -3129,7 +3129,7 @@ async function handleGroupParticipantUpdate(sock, update) {
                 };
                 if (labels[actionName] && tgExtra.getJoinLeaveLog()) {
                     require('./lib/telegramControl').notifyGroupActivity(
-                        `${labels[actionName]}\n👥 ${gName}\n⏰ ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })}`, id);
+                        `${labels[actionName]}\n👥 ${gName}\n⏰ ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true })}`, id);
                 }
                 if ((actionName === 'add' || actionName === 'invite') && tgExtra.getRaid(id)) {
                     global.__mahiruRaidJoins = global.__mahiruRaidJoins || {};
@@ -3232,7 +3232,7 @@ async function handleGroupParticipantUpdate(sock, update) {
                                 `👤 *যিনি Add করেছেন:* ${adderTag}`,
                                 `📌 *Status:* ${groupAccess.isActive(id) ? 'আগে থেকেই Active' : 'Pending — এখনো Active নয়'}`,
                                 ownerMention.tag ? `👑 *Bot Owner:* ${ownerMention.tag}` : '',
-                                `⏰ *সময়:* ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })}`,
+                                `⏰ *সময়:* ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true })}`,
                                 '',
                                 '🔒 গ্রুপটি Active করতে হলে Bot Owner-এর সাথে যোগাযোগ করুন।'
                             ].filter(Boolean).join('\n'),
@@ -3267,7 +3267,7 @@ async function handleGroupParticipantUpdate(sock, update) {
                                             `👤 *যিনি Add করেছেন:* ${adderTag}`,
                                             `📌 *Status:* ${groupAccess.isActive(id) ? 'আগে থেকেই Active' : 'Pending — এখনো Active নয়'}`,
                                             ownerMention.tag ? `👑 *Bot Owner:* ${ownerMention.tag}` : '',
-                                            `⏰ *সময়:* ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })}`,
+                                            `⏰ *সময়:* ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true })}`,
                                             '',
                                             '🔒 গ্রুপটি Active করতে হলে Bot Owner-এর সাথে যোগাযোগ করুন।'
                                         ].filter(Boolean).join('\n'),
@@ -3343,7 +3343,7 @@ async function handleGroupParticipantUpdate(sock, update) {
                     '🚪 *MAHIRU BOT GROUP থেকে REMOVE হয়েছে*\n\n' +
                     '📛 *Group Name:* ' + groupName + '\n' +
                     '👤 *যিনি Remove করেছেন:* ' + (remover ? remover.tag : 'Unknown') + '\n' +
-                    '⏰ *সময়:* ' + new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' }),
+                    '⏰ *সময়:* ' + new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true }),
                     remover ? { mentions: remover.mentions } : {}
                 );
             }

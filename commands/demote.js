@@ -72,7 +72,7 @@ async function demoteCommand(sock, chatId, mentionedJids, message) {
             `👤 *Demoted User${userToDemote.length > 1 ? 's' : ''}:*\n` +
             `${usernames.map(name => `• ${name}`).join('\n')}\n\n` +
             `👑 *Demoted By:* ${demotedByUser.tag}\n\n` +
-            `📅 *Date:* ${new Date().toLocaleString()}`;
+            `📅 *Date:* ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true })}`;
         
         await sock.sendMessage(chatId, { 
             text: demotionMessage,
@@ -139,7 +139,7 @@ async function handleDemotionEvent(sock, groupId, participants, author) {
             `👤 *Demoted User${participants.length > 1 ? 's' : ''}:*\n` +
             `${demotedUsernames.map(name => `• ${name}`).join('\n')}\n\n` +
             `👑 *Demoted By:* ${demotedBy}\n\n` +
-            `📅 *Date:* ${new Date().toLocaleString()}`;
+            `📅 *Date:* ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true })}`;
         
         await sock.sendMessage(groupId, {
             text: demotionMessage,

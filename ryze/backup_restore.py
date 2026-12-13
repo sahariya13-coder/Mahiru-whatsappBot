@@ -2,7 +2,8 @@
 Accepts the bot's own exports: users_backup.json and ryze_users.db.
 Pure validation/count/safety-copy logic; DB apply lives in ryze_bot so it can
 reuse its encryption + column definitions."""
-import json, os, shutil, sqlite3, time
+import json, os, shutil, sqlite3
+from datetime import datetime, timezone, timedelta
 
 MAX_BYTES = 20 * 1024 * 1024  # Telegram bot download limit
 
@@ -55,7 +56,7 @@ def inspect(path, filename=""):
 
 def safety_backup(data_dir, db_file, backup_file, snapshot_fn=None):
     """Copy current DB+JSON into data_dir/safety-backups/<ts>/ before restore."""
-    ts = time.strftime("%Y%m%d-%H%M%S")
+    ts = datetime.now(timezone(timedelta(hours=6))).strftime("%Y%m%d-%I%M%S%p")
     dest = os.path.join(data_dir, "safety-backups", ts)
     os.makedirs(dest, exist_ok=True)
     made = []

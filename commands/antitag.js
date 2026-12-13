@@ -147,7 +147,7 @@ async function handleTagDetection(sock, chatId, message, senderId) {
                         '*👤 Tagall করেছেন:* ' + tagger.label + '\n' +
                         '*👥 গ্রুপ:* ' + groupName + '\n' +
                         '*⚙️ Action:* ' + (antitagSetting.action || 'delete') + '\n' +
-                        '*🕒 সময়:* ' + new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' }) + '\n\n' +
+                        '*🕒 সময়:* ' + new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true }) + '\n\n' +
                         '*📝 Message:*\n' + messageText,
                         { mentions: tagger.mentions }
                     );

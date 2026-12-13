@@ -108,7 +108,7 @@ async function warnCommand(sock, chatId, senderId, mentionedJids, message) {
                 `👤 *Warned User:* ${warnedInfo.label}\n` +
                 `⚠️ *Warning Count:* ${warnings[chatId][userToWarn]}/3\n` +
                 `👑 *Warned By:* ${senderInfo.label}\n\n` +
-                `📅 *Date:* ${new Date().toLocaleString()}`;
+                `📅 *Date:* ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true })}`;
 
             await sock.sendMessage(chatId, { 
                 text: warningMessage,

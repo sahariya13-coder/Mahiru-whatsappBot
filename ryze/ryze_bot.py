@@ -55,7 +55,7 @@ except Exception:
 logging.basicConfig(
     level=logging.INFO,
     format="[%(asctime)s] [%(levelname)s] %(message)s",
-    datefmt="%Y-%m-%d %H:%M:%S",
+    datefmt="%Y-%m-%d %I:%M:%S %p",
 )
 logger = logging.getLogger("ryze_bot")
 logging.getLogger("werkzeug").setLevel(logging.WARNING)

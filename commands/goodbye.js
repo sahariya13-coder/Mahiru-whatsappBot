@@ -8,7 +8,7 @@ const fetch = require('node-fetch');
 
 // Default goodbye message — matches the Bekar VPN screenshot format.
 // {user} = leaving member mention, {group} = group name,
-// {date} = DD/MM/YYYY, {time} = HH:MM:SS, both in Asia/Dhaka time.
+// {date} = DD/MM/YYYY, {time} = hh:MM:SS AM/PM, both in Asia/Dhaka time.
 const DEFAULT_GOODBYE_MESSAGE = `GoodBye!! {user}\nSee You Soon...... 🙂\n\nDate and Time\n----------------\n{date} | {time}`;
 
 function getDhakaDateTime() {
@@ -19,12 +19,12 @@ function getDhakaDateTime() {
         month: '2-digit',
         year: 'numeric'
     }).format(now);
-    const time = new Intl.DateTimeFormat('en-GB', {
+    const time = new Intl.DateTimeFormat('en-US', {
         timeZone: 'Asia/Dhaka',
         hour: '2-digit',
         minute: '2-digit',
         second: '2-digit',
-        hour12: false
+        hour12: true
     }).format(now);
     return { date, time };
 }

@@ -2,6 +2,7 @@
  * Mahiru Shiina WhatsApp Bot
  * Credits: MSK
  */
+process.env.TZ = 'Asia/Dhaka'; // sob time Bangladesh (Dhaka), server jekhanei hok
 const BOOT_AT = Date.now();
 const bootLog = (stage) => console.log(`[BOOT +${((Date.now()-BOOT_AT)/1000).toFixed(1)}s] ${stage}`);
 bootLog('process start');
@@ -76,7 +77,7 @@ async function notifyOwnerError(args, source = 'Console Error') {
         // Never leak raw JID/LID/number in owner error reports.
         '🧾 Error: ' + info.message.replace(/\d{6,}@(lid|s\.whatsapp\.net|g\.us)/g, '[hidden]').slice(0, 700),
         '💡 সম্ভাব্য সমস্যা: ' + explainError(info),
-        '⏰ সময়: ' + new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })
+        '⏰ সময়: ' + new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true })
     ].join('\n');
 
     try {
@@ -755,7 +756,7 @@ async function createXeonBotInc() {
                     `📱 *Login Number:* ${loginNumber}`,
                     `⚙️ *Version:* ${settings.version || 'Unknown'}`,
                     `🧠 *RAM Usage:* ${memoryMb} MB`,
-                    `🕒 *সময়:* ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })}`,
+                    `🕒 *সময়:* ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true })}`,
                     '',
                     '✅ *Status:* Online and Ready!',
                     '━━━━━━━━━━━━━━━━━━━'
@@ -874,7 +875,7 @@ async function createXeonBotInc() {
                         '🔢 Status Code: ' + (statusCode ?? 'unknown') + '\n' +
                         '🔐 Session: ' + (plan.action === 'archive' ? 'EXPIRED / Logged out — আবার Pair করতে হবে' : 'Session may still be valid') + '\n' +
                         '🔄 Reconnect: ' + (shouldReconnect ? 'স্বয়ংক্রিয়ভাবে চেষ্টা করা হবে' : 'স্বয়ংক্রিয় Reconnect হবে না') + '\n' +
-                        '⏰ সময়: ' + new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })
+                        '⏰ সময়: ' + new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true })
                     ),
                     new Promise(resolve => setTimeout(resolve, 10000))
                 ]).catch(error => console.error('[OWNER NOTICE] Disconnect notice failed:', error?.message || error));
