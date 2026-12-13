@@ -42,13 +42,13 @@ async function complimentCommand(sock,chatId,message,opts={}){
    await deliver({text:mode==='banglish'?'Proshongsha korar jonno kauke mention koro othoba tar message-e reply dao!':'প্রশংসা করার জন্য কাউকে মেনশন করো অথবা তার মেসেজে রিপ্লাই দাও!'});
    return false;}
   const compliment=pickCompliment(mode,opts.rand);
-  let text='😍 '+compliment, mentions=[];
+  let text=compliment, mentions=[];
   if(targetJid){
    let tag=opts.targetTag||'';
    if(!tag){try{const { formatUserLabel } = require('../lib/displayName'); const t=await formatUserLabel(sock,targetJid,{chatId});tag=t.tag;mentions=t.mentions||[];}
     catch{tag='@'+String(targetJid).split('@')[0].split(':')[0];}}
    if(!mentions.length)mentions=[targetJid];
-   text='😍 '+tag+', '+compliment;}
+   text=tag+', '+compliment;}
   await deliver({text,...(mentions.length?{mentions}:{})});
   return true;
  }catch(e){console.error('Error in compliment command:',e.message);

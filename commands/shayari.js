@@ -70,9 +70,9 @@ const USAGE = [
 ].join('\n');
 
 function pickShayari(mode, rand = Math.random) {
-    if (mode === 'bangla') return '🌹 বাংলা শায়রি\n\n' + BANGLA[Math.floor(rand() * BANGLA.length)];
-    if (mode === 'banglish') return '💬 Banglish Shayari\n\n' + BANGLISH[Math.floor(rand() * BANGLISH.length)];
-    return '🎭 Hinglish Shayari\n\n' + HINDI[Math.floor(rand() * HINDI.length)];
+    if (mode === 'bangla') return BANGLA[Math.floor(rand() * BANGLA.length)];
+    if (mode === 'banglish') return BANGLISH[Math.floor(rand() * BANGLISH.length)];
+    return HINDI[Math.floor(rand() * HINDI.length)];
 }
 
 async function shayariCommand(sock, chatId, message, args = [], opts = {}) {

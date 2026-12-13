@@ -25,7 +25,7 @@ const BANGLA = /[\u0980-\u09FF]/;
     assert.ok(!BANGLA.test(sent[0].text.replace('@111', '')), 'compliment banglish roman');
     sent.length = 0;
     await fact(sock, 'g@g.us', null, { args: ['banglish'] });
-    assert.ok(sent[0].text.includes('Banglish Fact'), 'fact banglish');
+    assert.ok(!sent[0].text.includes('Banglish Fact') && sent[0].text.length > 5, 'fact banglish content only, no label');
     console.log('check-fun-mention: compliment/fact language OK');
 
     const tc = require('../lib/telegramControl');
@@ -70,7 +70,7 @@ const BANGLA = /[\u0980-\u09FF]/;
     const before = waSent.length;
     r = await tc.handleTelegramUpdate(cb('x:mention:skip'), deps);
     assert.strictEqual(waSent.length, before + 1, 'fact sent after skip');
-    assert.ok(waSent[waSent.length - 1].payload.text.includes('মজার তথ্য'), 'bangla fact default');
+    assert.ok(!waSent[waSent.length - 1].payload.text.includes('মজার তথ্য') && BANGLA.test(waSent[waSent.length - 1].payload.text), 'bangla fact content only, no label');
     assert.ok(!waSent[waSent.length - 1].payload.mentions, 'skip = no mention');
 
     // Generic fun (Quote index 2): mention picker too.

@@ -18,7 +18,7 @@ async function insultCommand(sock, chatId, message, opts = {}) {
         } catch { tag = '@' + String(targetJid).split('@')[0].split(':')[0]; }
     }
     const roast = pickFun('insult', mode, opts.rand);
-    return sendFunText(sock, chatId, message, tag ? `😜 ${tag}, ${roast}` : `😜 ${roast}`,
+    return sendFunText(sock, chatId, message, tag ? `${tag}, ${roast}` : roast,
         { ...opts, targetJid, targetTag: '' });
 }
 module.exports = { insultCommand };

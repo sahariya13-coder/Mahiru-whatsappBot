@@ -45,7 +45,7 @@ const BANGLISH = [
 function normalizeMode(arg){const a=String(arg||'').trim().toLowerCase();
  if(!a||a==='bangla'||a==='bn')return 'bangla'; if(a==='banglish')return 'banglish'; return null;}
 function pickFact(mode='bangla',rand=Math.random){const l=mode==='banglish'?BANGLISH:BANGLA;
- return (mode==='banglish'?'💡 Banglish Fact\n\n':'💡 মজার তথ্য\n\n')+l[Math.floor(rand()*l.length)];}
+ return l[Math.floor(rand()*l.length)];}
 async function factCommand(sock,chatId,message,opts={}){
  const mode=normalizeMode(opts.mode ?? (Array.isArray(opts.args)?opts.args[0]:undefined));
  let text=mode?pickFact(mode,opts.rand):'💡 Fact — ভাষা বেছে নাও:\n.fact — বাংলা\n.fact banglish — Banglish';

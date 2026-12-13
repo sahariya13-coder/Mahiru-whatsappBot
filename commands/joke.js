@@ -54,8 +54,8 @@ const BANGLISH_JOKES = [
 ];
 
 function pickJoke(rand = Math.random, mode = 'bangla') {
-    if (mode === 'banglish') return '😂 Banglish Joke\n\n' + BANGLISH_JOKES[Math.floor(rand() * BANGLISH_JOKES.length)];
-    return '😂 বাংলা জোকস\n\n' + JOKES[Math.floor(rand() * JOKES.length)];
+    if (mode === 'banglish') return BANGLISH_JOKES[Math.floor(rand() * BANGLISH_JOKES.length)];
+    return JOKES[Math.floor(rand() * JOKES.length)];
 }
 
 function normalizeJokeMode(arg) {

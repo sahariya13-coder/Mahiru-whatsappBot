@@ -226,8 +226,8 @@ async function fortuneCommand(sock, chatId, message, opts = {}) {
     const mode = modeOf(opts);
     const f = fortuneFor(senderKey(message, opts), extra.dhakaDate(opts.now || new Date()), mode);
     const text = mode === 'banglish'
-        ? `🔮 Aajker bhaggo\n${f.text}\n🍀 Bhaggo meter: ${f.luck}%`
-        : `🔮 আজকের ভাগ্য\n${f.text}\n🍀 ভাগ্য মিটার: ${f.luck}%`;
+        ? `${f.text}\n🍀 Bhaggo meter: ${f.luck}%`
+        : `${f.text}\n🍀 ভাগ্য মিটার: ${f.luck}%`;
     await send(sock, chatId, message, text, opts);
     return f;
 }

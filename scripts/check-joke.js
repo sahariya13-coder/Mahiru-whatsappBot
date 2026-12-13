@@ -18,7 +18,7 @@ const BANGLA = /[\u0980-\u09FF]/g;
     for (let i = 0; i < 10; i++) {
         sent.length = 0;
         assert.strictEqual(await jokeCommand(sock, 'g@g.us', null), true);
-        assert.ok(sent[0].text.includes('বাংলা জোকস'), 'bangla header');
+        assert.ok(!sent[0].text.includes('বাংলা জোকস') && sent[0].text.length > 5, 'bangla joke content only, no label');
         assert.strictEqual((sent[0].text.match(/[A-Za-z]/g) || []).length, 0, 'no English output');
     }
     for (const j of jokeCommand.BANGLISH_JOKES) assert.ok(/^[\x00-\x7F\n]+$/.test(j), 'banglish Roman: ' + j);
@@ -26,7 +26,7 @@ const BANGLA = /[\u0980-\u09FF]/g;
     assert.strictEqual(jokeCommand.normalizeJokeMode('english'), null, 'no English mode');
     sent.length = 0;
     await jokeCommand(sock, 'g@g.us', null, { args: ['banglish'] });
-    assert.ok(sent[0].text.includes('Banglish Joke'), 'banglish header');
+    assert.ok(!sent[0].text.includes('Banglish Joke') && sent[0].text.length > 5, 'banglish joke content only, no label');
     console.log('check-joke: OK (Bangla + Banglish, zero English jokes)');
 
     const tc = require('../lib/telegramControl');
@@ -49,13 +49,13 @@ const BANGLA = /[\u0980-\u09FF]/g;
     r = await tc.handleTelegramUpdate(cb('x:chat:jokerun:0'), deps);
     assert.strictEqual(r.action, 'x-joke-ok');
     assert.strictEqual(waSent.length, 1);
-    assert.ok(waSent[0].payload.text.includes('বাংলা জোকস'), 'WA bangla joke');
+    assert.ok(!waSent[0].payload.text.includes('বাংলা জোকস'), 'WA bangla joke no label');
     assert.strictEqual((waSent[0].payload.text.match(/[A-Za-z]/g) || []).length, 0, 'WA zero English');
     assert.ok(tgSent.some(m => String(m.body.text || '').includes('পাঠানো হচ্ছে')), 'pending before confirm');
     assert.ok(lastText().includes('✅') && lastText().includes('WhatsApp confirm'), 'confirm after ack');
     r = await tc.handleTelegramUpdate(cb('x:joke:banglish'), deps);
     assert.strictEqual(r.action, 'x-joke-ok');
     assert.strictEqual(waSent.length, 2, 'banglish direct with context');
-    assert.ok(waSent[1].payload.text.includes('Banglish Joke'), 'WA banglish joke');
+    assert.ok(!waSent[1].payload.text.includes('Banglish Joke'), 'WA banglish joke no label');
     console.log('check-joke telegram: OK (Bangla joke + picker + ack)');
 })().catch((e) => { console.error(e); process.exit(1); });

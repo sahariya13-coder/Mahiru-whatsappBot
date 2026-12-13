@@ -19,7 +19,7 @@ async function memeCommand(sock, chatId, message, opts = {}) {
             await sock.sendMessage(chatId, {
                 ...(mentions.length ? { mentions } : {}),
                 image: imageBuffer,
-                caption: banglish ? '> Tomar Cheems meme! 🐕' : '> তোমার Cheems মিম! 🐕',
+                caption: '',
                 buttons: buttons,
                 headerType: 1
             },{ quoted: message});
