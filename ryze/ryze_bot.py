@@ -41,6 +41,11 @@ from werkzeug.serving import make_server
 import telebot
 from telebot.apihelper import ApiTelegramException
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton, BotCommand
+try:
+    from flow_card import apply_flow, result_card
+except Exception:
+    apply_flow = lambda text, *a, **k: text
+    result_card = lambda title, **k: title
 
 logging.basicConfig(
     level=logging.INFO,
@@ -2804,7 +2809,7 @@ def build_admin_report_markup(page=0, total_pages=1):
 
 def build_force_join_admin():
     chans = get_required_channels()
-    lines = ["📢 <b>Force Join Channels</b>\n"]
+    lines = [apply_flow("", step=1, total=1, title="Force Join Channels", chips={"Channels": len(chans)}) + "\n"]
     if chans:
         for i, c in enumerate(chans, 1):
             lines.append(f"{i}. <b>{c.get('title') or c['chat_id']}</b> — {c['chat_id']}\n{c['url']}")

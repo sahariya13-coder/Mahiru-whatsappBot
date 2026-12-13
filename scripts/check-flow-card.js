@@ -1,0 +1,13 @@
+const assert = require('assert'); const fs = require('fs');
+const f = require('../lib/flowCard');
+assert(f.applyFlow('Pick', {step:1,total:3,title:'Mood?',chips:{Mood:'Adventure',Length:'Epic'}}).includes('Step 1 of 3'));
+assert(f.chipsLine({Mood:'Adventure'}).includes('<code>Adventure</code>'));
+assert.strictEqual(f.optionGrid([{text:'A',callback_data:'a'},{text:'B',callback_data:'b'}],{selected:'b'})[0][1].style,'primary');
+assert(f.resultCard({title:'Done',match:92}).includes('92%'));
+assert.strictEqual(f.resultKeyboard({primary:{text:'Go',callback_data:'go'},tryAgain:'x',share:'y'}).length,2);
+const tg = fs.readFileSync('lib/telegramControl.js','utf8');
+assert(tg.includes("require('./flowCard')") && tg.includes('opts.flow') && tg.includes('<footer>'));
+assert((tg.match(/flow: \{/g)||[]).length >= 5, 'flow applied broadly');
+const ryze = fs.readFileSync('ryze/ryze_bot.py','utf8');
+assert(ryze.includes('flow_card') && fs.existsSync('ryze/flow_card.py'));
+console.log('check-flow-card ok');
