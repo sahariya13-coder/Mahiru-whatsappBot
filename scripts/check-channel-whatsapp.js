@@ -53,6 +53,49 @@ const cw = require('../lib/channelToWhatsApp');
     assert(sent[2][1].text.length > 0);
     const none = await cw.processChannelPost({ channel_post: { message_id: 1, chat: { id: -9, username: 'other' }, text: 'x' } }, deps);
     assert.strictEqual(none.handled, false);
+    // Album caption range split: 1023-1024 -> per-file numbers, rest same
+    assert.deepStrictEqual(cw.splitAlbumCaptions('Config : 1023-1024\nAdmin : @MSKBro0', 2),
+        ['Config : 1023\nAdmin : @MSKBro0', 'Config : 1024\nAdmin : @MSKBro0']);
+    assert.deepStrictEqual(cw.splitAlbumCaptions('Config : 1023–1024', 2), ['Config : 1023', 'Config : 1024']);
+    // No number / count mismatch -> same caption every file
+    assert.deepStrictEqual(cw.splitAlbumCaptions('Hello caption', 2), ['Hello caption', 'Hello caption']);
+    assert.deepStrictEqual(cw.splitAlbumCaptions('Config : 1023-1025', 2),
+        ['Config : 1023-1025', 'Config : 1023-1025']);
+    // AI placeholder preserved; AI drops it -> original split fallback
+    const alb = await cw.arrangeAlbumCaptions('File by MSK\nConfig : 1023-1024\nValidity 2 days high speed server',
+        2, { generateReply: async (o) => ({ ok: true, text: '*File by MSK*\nConfig : __CW_CONFIG_NUMBER__\nValidity 2 days' }) });
+    assert.deepStrictEqual(alb, ['*File by MSK*\nConfig : 1023\nValidity 2 days',
+        '*File by MSK*\nConfig : 1024\nValidity 2 days']);
+    const albFb = await cw.arrangeAlbumCaptions('Config : 1023-1024 validity two days high speed',
+        2, { generateReply: async () => ({ ok: true, text: 'AI number fele dise ekhane' }) });
+    assert(albFb[0].includes('1023') && albFb[1].includes('1024'), JSON.stringify(albFb));
+    // Album end-to-end (collect): sorted by message_id, each file own caption number
+    const before = sent.length;
+    const albumDeps = { ...deps, noAlbumCollect: false, albumDelayMs: 30,
+        generateReply: async (o) => ({ ok: true, text: o.userText }) };
+    const mkDoc = (id, name, caption) => ({ channel_post: { message_id: id, media_group_id: 'g1',
+        chat: { id: -1001, username: 'msknet0' },
+        document: { file_id: 'f' + id, file_name: name, mime_type: 'application/octet-stream', file_size: 10 },
+        ...(caption ? { caption } : {}) } });
+    await cw.processChannelPost(mkDoc(21, 'b.dark'), albumDeps);
+    await cw.processChannelPost(mkDoc(20, 'a.dark',
+        'File by MSK Apps Dark Tunnel Server VPS Validity 2 Days Config : 1023-1024 Admin @MSKBro0'), albumDeps);
+    await new Promise(res => setTimeout(res, 120));
+    assert.strictEqual(sent.length, before + 2, JSON.stringify(sent.slice(before)));
+    assert.strictEqual(sent[before][1].fileName, 'a.dark');
+    assert(sent[before][1].caption.includes('Config : 1023'), sent[before][1].caption);
+    assert.strictEqual(sent[before + 1][1].fileName, 'b.dark');
+    assert(sent[before + 1][1].caption.includes('Config : 1024'), sent[before + 1][1].caption);
+    // Multiple mappings: different channel -> different WhatsApp group
+    const r2 = cw.addMapping({ channelUsername: 'otherchan', groupJid: '222@g.us', groupName: 'Group Two' }, file);
+    assert(r2.ok);
+    assert.strictEqual(cw.listMappings(file).length, 2);
+    assert.strictEqual(cw.matchMappings({ id: -1001, username: 'msknet0' }, file)[0].groupJid, '111@g.us');
+    assert.strictEqual(cw.matchMappings({ id: -1002, username: 'otherchan' }, file)[0].groupJid, '222@g.us');
+    cw.updateMapping(r2.mapping.id, { enabled: false }, file);
+    assert.strictEqual(cw.matchMappings({ id: -1002, username: 'otherchan' }, file).length, 0);
+    assert.strictEqual(cw.matchMappings({ id: -1001, username: 'msknet0' }, file).length, 1);
+    assert(cw.deleteMapping(r2.mapping.id, file));
     assert(cw.deleteMapping(r.mapping.id, file));
     // telegramControl wiring
     const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
