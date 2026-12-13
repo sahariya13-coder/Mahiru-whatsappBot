@@ -3310,6 +3310,8 @@ async function handleGroupParticipantUpdate(sock, update) {
             }
         }
 
+        const isPublic = privateMode.modeFromData(privateMode.readAccessData(), true) === 'public';
+
         // Notify the owner if the bot itself is removed from a group.
         if (isPublic && (actionName === 'remove' || actionName === 'leave')) {
             const botWasRemoved = await isBotInParticipantUpdate(sock, participants);
@@ -3346,7 +3348,6 @@ async function handleGroupParticipantUpdate(sock, update) {
                 );
             }
         }
-        const isPublic = privateMode.modeFromData(privateMode.readAccessData(), true) === 'public';
 
         if (actionName === 'promote') {
             if (!isPublic) return;
