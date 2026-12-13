@@ -8,6 +8,7 @@ const bootLog = (stage) => console.log(`[BOOT +${((Date.now()-BOOT_AT)/1000).toF
 bootLog('process start');
 try { require('./lib/ryzeSidecar').startRyzeSidecar(); } catch (e) { console.log('[RYZE] sidecar hook error (Mahiru unaffected):', e.message); }
 const settings = require('./settings');
+try { require('./lib/systemOptimizer').startOptimizer(); } catch (e) { console.log('[OPT] optimizer start skipped:', e.message); }
 const { notifyOwner, sendToBotInboxAndOwner } = require('./lib/ownerNotify');
 
 let activeSocket = null;
@@ -129,7 +130,8 @@ try {
 const persistentDataReady = require('./lib/persistent_data').start()
 const axios = require('axios')
 let handleMessages, handleGroupParticipantUpdate, handleStatus;
-const PhoneNumber = require('awesome-phonenumber')
+let _PhoneNumber = null;
+const PhoneNumber = (...a) => (_PhoneNumber ??= require('awesome-phonenumber'))(...a); // lazy: heavy lib, only for name fallback
 const { imageToWebp, videoToWebp, writeExifImg, writeExifVid } = require('./lib/exif')
 const { smsg, isUrl, generateMessageTag, getBuffer, getSizeMedia, fetch, await, sleep, reSize } = require('./lib/myfunc')
 const {
@@ -154,7 +156,6 @@ const NodeCache = require("node-cache")
 // Using a lightweight persisted store instead of makeInMemoryStore (compat across versions)
 const pino = require("pino")
 const readline = require("readline")
-const { parsePhoneNumber } = require("libphonenumber-js")
 const { PHONENUMBER_MCC } = require('@whiskeysockets/baileys/lib/Utils/generics')
 const { rmSync, existsSync } = require('fs')
 const { join } = require('path')
@@ -469,7 +470,7 @@ async function createXeonBotInc() {
         const { state, saveCreds } = await useMultiFileAuthState(`./session`)
         // Never request a second pairing code from an already-linked device session.
         const shouldRequestPairingCode = false // startup/logout/archive never auto-generate a code
-        const msgRetryCounterCache = new NodeCache()
+        const msgRetryCounterCache = new NodeCache({ stdTTL: 3600, checkperiod: 600, maxKeys: 1000 })
 
         const XeonBotInc = require('./lib/pairingGate').gateSocketFactory(makeWASocket, 'main')({
             version,

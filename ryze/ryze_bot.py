@@ -1070,7 +1070,7 @@ class _RatePacer:
             time.sleep(delay)
 
 # Bounded worker threads for 256MB Fly.io container (uses TeleBot's per-thread session isolation)
-BOT_THREADS = max(4, min(25, int(os.environ.get("BOT_THREADS", "10").strip() or "10")))
+BOT_THREADS = max(1, min(25, int(os.environ.get("BOT_THREADS", "2").strip() or "2")))
 bot = telebot.TeleBot(BOT_TOKEN, num_threads=BOT_THREADS, parse_mode="HTML")
 app = Flask(__name__)
 
