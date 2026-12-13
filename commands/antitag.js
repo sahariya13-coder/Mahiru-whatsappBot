@@ -2,6 +2,7 @@ const { setAntitag, getAntitag, removeAntitag } = require('../lib/index');
 const isAdmin = require('../lib/isAdmin');
 const { notifyOwner } = require('../lib/ownerNotify');
 const { formatUserLabel } = require('../lib/displayName');
+const { formatDhaka, formatDhakaTime } = require('../lib/timeFormat');
 
 async function handleAntitagCommand(sock, chatId, userMessage, senderId, isSenderAdmin, message) {
     try {
@@ -147,7 +148,7 @@ async function handleTagDetection(sock, chatId, message, senderId) {
                         '*👤 Tagall করেছেন:* ' + tagger.label + '\n' +
                         '*👥 গ্রুপ:* ' + groupName + '\n' +
                         '*⚙️ Action:* ' + (antitagSetting.action || 'delete') + '\n' +
-                        '*🕒 সময়:* ' + new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true }) + '\n\n' +
+                        '*🕒 সময়:* ' + formatDhaka() + '\n\n' +
                         '*📝 Message:*\n' + messageText,
                         { mentions: tagger.mentions }
                     );

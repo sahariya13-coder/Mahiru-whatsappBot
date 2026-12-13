@@ -1,5 +1,6 @@
 const isAdmin = require('../lib/isAdmin');
 const { formatUserLabel } = require('../lib/displayName');
+const { formatDhaka, formatDhakaTime } = require('../lib/timeFormat');
 
 async function demoteCommand(sock, chatId, mentionedJids, message) {
     try {
@@ -72,7 +73,7 @@ async function demoteCommand(sock, chatId, mentionedJids, message) {
             `👤 *Demoted User${userToDemote.length > 1 ? 's' : ''}:*\n` +
             `${usernames.map(name => `• ${name}`).join('\n')}\n\n` +
             `👑 *Demoted By:* ${demotedByUser.tag}\n\n` +
-            `📅 *Date:* ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true })}`;
+            `📅 *Date:* ${formatDhaka()}`;
         
         await sock.sendMessage(chatId, { 
             text: demotionMessage,
@@ -139,7 +140,7 @@ async function handleDemotionEvent(sock, groupId, participants, author) {
             `👤 *Demoted User${participants.length > 1 ? 's' : ''}:*\n` +
             `${demotedUsernames.map(name => `• ${name}`).join('\n')}\n\n` +
             `👑 *Demoted By:* ${demotedBy}\n\n` +
-            `📅 *Date:* ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true })}`;
+            `📅 *Date:* ${formatDhaka()}`;
         
         await sock.sendMessage(groupId, {
             text: demotionMessage,

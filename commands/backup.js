@@ -28,6 +28,7 @@ async function isOwnerMessage(senderId, message, sock, chatId) {
     if (message?.key?.fromMe) return true;
     try {
         return await require('../lib/isOwner').isConfiguredOwner(senderId, sock, chatId, message);
+const { formatDhaka, formatDhakaTime } = require('../lib/timeFormat');
     } catch (error) {
         console.error('[BACKUP] Owner verification failed:', error.message);
         return false;
@@ -102,7 +103,7 @@ async function sendBackup(sock, destination = null, label = 'ম্যানু�
         mimetype: 'application/gzip',
         fileName,
         caption: 'Mahiru ' + label + ' ব্যাকআপ\nতৈরির সময়: ' +
-            new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true }) +
+            formatDhaka() +
             '\nযা রয়েছে: ব্যবহারকারী, গ্রুপ, ইনবক্স ও বটের তথ্য'
     };
     let delivery;

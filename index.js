@@ -18,6 +18,7 @@ let lastPairingBootNoticeAt = 0;
 const ownerErrorNoticeTimes = new Map();
 const { isTransientError, errorFingerprint } = require('./lib/transientError');
 const { errorRoute } = require('./lib/errorRouting');
+const { formatDhaka, formatDhakaTime } = require('./lib/timeFormat');
 const originalConsoleError = console.error.bind(console);
 
 function getErrorInfo(args) {
@@ -78,7 +79,7 @@ async function notifyOwnerError(args, source = 'Console Error') {
         // Never leak raw JID/LID/number in owner error reports.
         '🧾 Error: ' + info.message.replace(/\d{6,}@(lid|s\.whatsapp\.net|g\.us)/g, '[hidden]').slice(0, 700),
         '💡 সম্ভাব্য সমস্যা: ' + explainError(info),
-        '⏰ সময়: ' + new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true })
+        '⏰ সময়: ' + formatDhaka()
     ].join('\n');
 
     // Routing (owner 2026-12-14): Telegram bot errors ONLY to Telegram,
@@ -768,7 +769,7 @@ async function createXeonBotInc() {
                     `📱 *Login Number:* ${loginNumber}`,
                     `⚙️ *Version:* ${settings.version || 'Unknown'}`,
                     `🧠 *RAM Usage:* ${memoryMb} MB`,
-                    `🕒 *সময়:* ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true })}`,
+                    `🕒 *সময়:* ${formatDhaka()}`,
                     '',
                     '✅ *Status:* Online and Ready!',
                     '━━━━━━━━━━━━━━━━━━━'
@@ -887,7 +888,7 @@ async function createXeonBotInc() {
                         '🔢 Status Code: ' + (statusCode ?? 'unknown') + '\n' +
                         '🔐 Session: ' + (plan.action === 'archive' ? 'EXPIRED / Logged out — আবার Pair করতে হবে' : 'Session may still be valid') + '\n' +
                         '🔄 Reconnect: ' + (shouldReconnect ? 'স্বয়ংক্রিয়ভাবে চেষ্টা করা হবে' : 'স্বয়ংক্রিয় Reconnect হবে না') + '\n' +
-                        '⏰ সময়: ' + new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true })
+                        '⏰ সময়: ' + formatDhaka()
                     ),
                     new Promise(resolve => setTimeout(resolve, 10000))
                 ]).catch(error => console.error('[OWNER NOTICE] Disconnect notice failed:', error?.message || error));

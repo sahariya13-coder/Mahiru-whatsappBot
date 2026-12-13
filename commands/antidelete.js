@@ -4,6 +4,7 @@ const { downloadContentFromMessage, downloadMediaMessage } = require('@whiskeyso
 const isOwnerOrSudo = require('../lib/isOwner');
 const { getBotInbox, sendToBotInboxAndOwner } = require('../lib/ownerNotify');
 const { formatUserLabel } = require('../lib/displayName');
+const { formatDhaka, formatDhakaTime } = require('../lib/timeFormat');
 
 const DATA_DIR = path.join(__dirname, '../data');
 const CONFIG_PATH = path.join(DATA_DIR, 'antidelete.json');
@@ -308,10 +309,7 @@ async function handleMessageRevocation(sock, revocationMessage) {
             } catch {}
         }
 
-        const time = new Date(original.timestamp).toLocaleString('bn-BD', {
-            timeZone: 'Asia/Dhaka',
-            hour12: true
-        });
+        const time = formatDhaka(original.timestamp);
 
         let report = '*🔰 ANTIDELETE REPORT 🔰*\n\n' +
             '*🗑️ যিনি ডিলিট করেছেন:* ' + deleterInfo.label + '\n' +

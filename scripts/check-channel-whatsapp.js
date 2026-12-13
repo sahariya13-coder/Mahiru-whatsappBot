@@ -113,21 +113,21 @@ const cw = require('../lib/channelToWhatsApp');
     const uNone = await cw.aiArrange('Hello sobai notun file asche download kore nao ekhoni please sobai',
         { generateReply: async (o) => ({ ok: true, text: o.userText }) });
     assert(!uNone.includes('@'), uNone);
-    assert.deepStrictEqual(cw.mentionsForCaption('Hello sobai', { ownerJid: '999@s.whatsapp.net' }), []);
-    assert.deepStrictEqual(cw.mentionsForCaption('Admin @SomeOne', { ownerJid: '999@s.whatsapp.net' }), []);
-    // @MSKBro0 = real clickable mention (mentionedJid vitore, text @MSKBro0)
-    assert.deepStrictEqual(cw.mentionsForCaption('Admin : @MSKBro0', { ownerJid: '999@s.whatsapp.net' }),
-        ['999@s.whatsapp.net']);
+    assert.deepStrictEqual(cw.mentionsForCaption('Hello sobai', { ownerJid: '999@lid' }), []);
+    assert.deepStrictEqual(cw.mentionsForCaption('Admin @SomeOne', { ownerJid: '999@lid' }), []);
+    // @MSKBro0 = real clickable mention: text-e @<jid-user> same jaygay + mentions[]
+    assert.deepStrictEqual(cw.mentionsForCaption('Admin : @MSKBro0', { ownerJid: '999@lid' }),
+        ['999@lid']);
     const sentU = [];
     const sockU = { sendMessage: async (jid, payload) => { sentU.push([jid, payload]); } };
-    await cw.sendPostToGroup(sockU, '111@g.us', { media: null }, 'Admin : @MSKBro0', { ownerJid: '999@s.whatsapp.net' });
-    assert.strictEqual(sentU[0][1].text, 'Admin : @MSKBro0');
-    assert.deepStrictEqual(sentU[0][1].mentions, ['999@s.whatsapp.net']);
+    await cw.sendPostToGroup(sockU, '111@g.us', { media: null }, 'Admin : @MSKBro0', { ownerJid: '999@lid' });
+    assert.strictEqual(sentU[0][1].text, 'Admin : @999');
+    assert.deepStrictEqual(sentU[0][1].mentions, ['999@lid']);
     await cw.sendPostToGroup(sockU, '111@g.us',
         { media: { type: 'document', buffer: Buffer.from([1]), mimetype: 'application/octet-stream', fileName: 'a.dark' } },
-        'Config : 1023\nAdmin : @MSKBro0', { ownerJid: '999@s.whatsapp.net' });
-    assert.deepStrictEqual(sentU[1][1].mentions, ['999@s.whatsapp.net']);
-    assert(sentU[1][1].caption.includes('@MSKBro0'));
+        'Config : 1023\nAdmin : @MSKBro0', { ownerJid: '999@lid' });
+    assert.deepStrictEqual(sentU[1][1].mentions, ['999@lid']);
+    assert(sentU[1][1].caption.includes('@999'));
     // Album: number split + username jayga moto prottek file-e
     const albU = await cw.arrangeAlbumCaptions('Config : 1023-1024\nAdmin : @MSKBro0\nValidity 2 days high speed',
         2, { generateReply: async (o) => ({ ok: true, text: o.userText }) });

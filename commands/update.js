@@ -4,6 +4,7 @@ const path = require('path');
 const https = require('https');
 const settings = require('../settings');
 const isOwnerOrSudo = require('../lib/isOwner');
+const { formatDhaka, formatDhakaTime } = require('../lib/timeFormat');
 
 function run(cmd) {
     return new Promise((resolve, reject) => {
@@ -327,7 +328,7 @@ async function backupBeforeUpdate(fetchImpl = fetch) {
     const form = new FormData();
     form.append('chat_id', tgChatId);
     form.append('caption', '🛡️ Pre-Update Backup (update-er age auto backup)\n📁 ' + fileName +
-        '\n🕒 ' + new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true }) +
+        '\n🕒 ' + formatDhaka() +
         '\nUpdate-e problem hole ei file diye Restore korte parba.');
     form.append('document', new Blob([buffer], { type: 'application/gzip' }), fileName);
     let res;

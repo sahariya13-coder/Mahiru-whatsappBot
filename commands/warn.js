@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const isAdmin = require('../lib/isAdmin');
 const { formatUserLabel } = require('../lib/displayName');
+const { formatDhaka, formatDhakaTime } = require('../lib/timeFormat');
 
 // Define paths
 const databaseDir = path.join(process.cwd(), 'data');
@@ -108,7 +109,7 @@ async function warnCommand(sock, chatId, senderId, mentionedJids, message) {
                 `👤 *Warned User:* ${warnedInfo.label}\n` +
                 `⚠️ *Warning Count:* ${warnings[chatId][userToWarn]}/3\n` +
                 `👑 *Warned By:* ${senderInfo.label}\n\n` +
-                `📅 *Date:* ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true })}`;
+                `📅 *Date:* ${formatDhaka()}`;
 
             await sock.sendMessage(chatId, { 
                 text: warningMessage,

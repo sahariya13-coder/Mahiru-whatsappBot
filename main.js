@@ -31,6 +31,7 @@ const groupAccess = require('./lib/groupAccess');
 const sessionGate = require('./lib/sessionGate'); // session-na-thakle WA command gate
 const privateMode = require('./lib/privateMode');
 const { formatUserLabel, ownerMentionTag } = require('./lib/displayName');
+const { formatDhaka, formatDhakaTime } = require('./lib/timeFormat');
 const OWNER_CONTACT_USERNAME = String(settings.ownerUsername || 'MSKBro0').replace(/^@+/, '');
 const OWNER_CONTACT_TAG = OWNER_CONTACT_USERNAME ? '@' + OWNER_CONTACT_USERNAME : '';
 const groupOwnerNoticeInFlight = new Set();
@@ -645,7 +646,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                                 `${mediaType === 'image' ? '📷 Photo' : mediaType === 'video' ? '🎥 Video' : mediaType === 'voice' ? '🎙️ Voice' : mediaType === 'audio' ? '🎵 Audio' : mediaType === 'sticker' ? '🏷️ Sticker' : '📄 Document'} — ${message.pushName || 'WhatsApp User'}`,
                                 isGroup ? `👥 ${groupLabel}` : '📥 Inbox',
                                 rawText ? `💬 ${String(rawText).slice(0, 500)}` : '',
-                                `🕒 ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true })}`
+                                `🕒 ${formatDhaka()}`
                             ].filter(Boolean).join('\n');
                             await require('./lib/telegramControl').sendMediaToTelegram({
                                 buffer, type: mediaType, caption, chatId, msgId: message.key.id,
@@ -3134,7 +3135,7 @@ async function handleGroupParticipantUpdate(sock, update) {
                 };
                 if (labels[actionName] && tgExtra.getJoinLeaveLog()) {
                     require('./lib/telegramControl').notifyGroupActivity(
-                        `${labels[actionName]}\n👥 ${gName}\n⏰ ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true })}`, id);
+                        `${labels[actionName]}\n👥 ${gName}\n⏰ ${formatDhaka()}`, id);
                 }
                 if ((actionName === 'add' || actionName === 'invite') && tgExtra.getRaid(id)) {
                     global.__mahiruRaidJoins = global.__mahiruRaidJoins || {};
@@ -3237,7 +3238,7 @@ async function handleGroupParticipantUpdate(sock, update) {
                                 `👤 *যিনি Add করেছেন:* ${adderTag}`,
                                 `📌 *Status:* ${groupAccess.isActive(id) ? 'আগে থেকেই Active' : 'Pending — এখনো Active নয়'}`,
                                 ownerMention.tag ? `👑 *Bot Owner:* ${ownerMention.tag}` : '',
-                                `⏰ *সময়:* ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true })}`,
+                                `⏰ *সময়:* ${formatDhaka()}`,
                                 '',
                                 '🔒 গ্রুপটি Active করতে হলে Bot Owner-এর সাথে যোগাযোগ করুন।'
                             ].filter(Boolean).join('\n'),
@@ -3272,7 +3273,7 @@ async function handleGroupParticipantUpdate(sock, update) {
                                             `👤 *যিনি Add করেছেন:* ${adderTag}`,
                                             `📌 *Status:* ${groupAccess.isActive(id) ? 'আগে থেকেই Active' : 'Pending — এখনো Active নয়'}`,
                                             ownerMention.tag ? `👑 *Bot Owner:* ${ownerMention.tag}` : '',
-                                            `⏰ *সময়:* ${new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true })}`,
+                                            `⏰ *সময়:* ${formatDhaka()}`,
                                             '',
                                             '🔒 গ্রুপটি Active করতে হলে Bot Owner-এর সাথে যোগাযোগ করুন।'
                                         ].filter(Boolean).join('\n'),
@@ -3348,7 +3349,7 @@ async function handleGroupParticipantUpdate(sock, update) {
                     '🚪 *MAHIRU BOT GROUP থেকে REMOVE হয়েছে*\n\n' +
                     '📛 *Group Name:* ' + groupName + '\n' +
                     '👤 *যিনি Remove করেছেন:* ' + (remover ? remover.tag : 'Unknown') + '\n' +
-                    '⏰ *সময়:* ' + new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true }),
+                    '⏰ *সময়:* ' + formatDhaka(),
                     remover ? { mentions: remover.mentions } : {}
                 );
             }
