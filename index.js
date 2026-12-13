@@ -17,6 +17,7 @@ let repairMainInProgress = false;
 let lastPairingBootNoticeAt = 0;
 const ownerErrorNoticeTimes = new Map();
 const { isTransientError, errorFingerprint } = require('./lib/transientError');
+const { errorRoute } = require('./lib/errorRouting');
 const originalConsoleError = console.error.bind(console);
 
 function getErrorInfo(args) {
@@ -67,7 +68,6 @@ async function notifyOwnerError(args, source = 'Console Error') {
     // একই error সর্বোচ্চ প্রতি ৪ ঘণ্টায় একবার Owner-কে পাঠানো হবে।
     if (now - (ownerErrorNoticeTimes.get(fingerprint) || 0) < 4 * 60 * 60 * 1000) return false;
     ownerErrorNoticeTimes.set(fingerprint, now);
-    if (!activeSocket?.user) return false;
 
     const report = [
         '🚨 *MAHIRU ERROR REPORT*',
@@ -81,12 +81,23 @@ async function notifyOwnerError(args, source = 'Console Error') {
         '⏰ সময়: ' + new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', hour12: true })
     ].join('\n');
 
-    try {
-        return await notifyOwner(activeSocket, report);
-    } catch (sendError) {
-        originalConsoleError('[ERROR REPORT] Could not notify owner:', sendError?.message || sendError);
-        return false;
+    // Routing (owner 2026-12-14): Telegram bot errors ONLY to Telegram,
+    // never WhatsApp. WhatsApp/other errors go to Telegram AND WhatsApp.
+    const route = errorRoute(info.detail, source);
+    let delivered = false;
+    if (route.telegram) {
+        try { delivered = await require('./lib/telegramControl').sendTelegramNotice(report) || delivered; }
+        catch (e) { originalConsoleError('[ERROR REPORT] Telegram notice failed:', e?.message || e); }
     }
+    if (route.whatsapp && activeSocket?.user) {
+        try {
+            const r = await sendToBotInboxAndOwner(activeSocket, { text: report });
+            delivered = r.sent.length > 0 || delivered;
+        } catch (sendError) {
+            originalConsoleError('[ERROR REPORT] Could not notify owner:', sendError?.message || sendError);
+        }
+    }
+    return delivered;
 }
 
 // Capture errors written through console.error, including errors caught inside commands.
