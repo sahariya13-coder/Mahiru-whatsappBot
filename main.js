@@ -496,6 +496,20 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
         let userMessage = String(rawText || '').toLowerCase().replace(/\.\s+/g, '.').trim();
 
+        // Existing .subbot WhatsApp pairing/management: intercept before
+        // rules/mode/activation/session gates so it works via a connected
+        // sub-bot socket while main is disconnected, and via main when
+        // connected. Private owner chat only (handler enforces).
+        if (require('./lib/subPairCommand').isSubPairCommand(rawText)) {
+            const botOwner = message.key.fromMe ||
+                await isOwnerOrSudo.isBotOwner(senderId, sock, chatId, message).catch(() => false);
+            await require('./lib/subPairCommand').handleSubPairCommand({
+                sock, chatId, message, rawText, isGroup,
+                isOwner: Boolean(botOwner), subBots: require('./lib/subBots')
+            });
+            return;
+        }
+
         // RULES trigger from every path: button id, button display
         // label (tap body text), plain 'rules'/'RULES 📜' typed or
         // quoted-reply text, and exact '.rules' view.
@@ -1353,32 +1367,6 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 } else {
                     const handled = await handleOwnerDotCommand(sock, chatId, message, 'ai', 'reload');
                     if (!handled) await sock.sendMessage(chatId, { text: 'AI provider reload করা যায়নি।' }, { quoted: message });
-                }
-                commandExecuted = true;
-                break;
-            }
-            case userMessage === '.subbot' || userMessage.startsWith('.subbot '): {
-                const subBots = require('./lib/subBots');
-                const parts = rawText.trim().split(/\s+/);
-                const sub = (parts[1] || 'list').toLowerCase();
-                try {
-                    if (sub === 'add' && parts[2]) {
-                        await sock.sendMessage(chatId, { text: '🤖 Sub-bot pairing code generate hocche...' }, { quoted: message });
-                        const r = await subBots.addSubBot(parts[2]);
-                        await sock.sendMessage(chatId, { text: `🔑 Sub-Bot ${r.slot} Pairing Code: ${r.code}${r.warning ? '\n' + r.warning : ''}\nOi number-er WhatsApp > Linked Devices > Link a Device > code-ta dao. Code karo sathe share koro na!` }, { quoted: message });
-                    } else if (sub === 'remove' && parts[2]) {
-                        await subBots.removeSubBot(parts[2]);
-                        await sock.sendMessage(chatId, { text: `✅ Sub-Bot ${parts[2]} remove hoise.` }, { quoted: message });
-                    } else if (sub === 'resend' && parts[2]) {
-                        const r = await subBots.resendSubBotCode(parts[2]);
-                        await sock.sendMessage(chatId, { text: `🔑 Sub-Bot ${r.slot} Notun Code: ${r.code}` }, { quoted: message });
-                    } else {
-                        const list = subBots.listSubBots();
-                        const lines = list.map(b => `${b.slot}. ${b.status === 'empty' ? 'Empty slot' : `${b.masked} — ${b.connected ? 'Connected ✅' : b.status}`}`);
-                        await sock.sendMessage(chatId, { text: `🤖 *SUB-BOTS* (RAM ${subBots.ramInfo().usedMb}MB/${subBots.ramInfo().limitMb}MB, limit ${subBots.ramInfo().maxSubBots}ta, aro ${subBots.ramInfo().canAdd}ta add kora jabe)\n\n${lines.join('\n')}\n\n.subbot add <number>\n.subbot resend <slot>\n.subbot remove <slot>` }, { quoted: message });
-                    }
-                } catch (e) {
-                    await sock.sendMessage(chatId, { text: `❌ Sub-bot: ${e.message}` }, { quoted: message });
                 }
                 commandExecuted = true;
                 break;
