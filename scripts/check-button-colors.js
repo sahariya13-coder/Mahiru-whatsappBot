@@ -79,5 +79,25 @@ assert.strictEqual(inbox.getChat('8801800000000@s.whatsapp.net').name, 'Karim', 
 inbox.record({ chatId: '120365@g.us', msgId: 'm2', senderName: 'Karim', isGroup: true, groupName: 'Study Group', text: 'hello' });
 assert.strictEqual(inbox.getChat('120365@g.us').groupName, 'Study Group', 'group auto-add on first message');
 
+
+// 5. New auto-added buttons follow the same design automatically:
+//    colors are position-based, so when a new chat/group is inserted
+//    the whole list re-patterns — never random, never all-blue.
+const serialList = (names) => names.map((n, i) => [{ text: `${i + 1}. 👥 ${n}`, callback_data: 'x:chat:a:' + i }]);
+assert.deepStrictEqual(styles(serialList(['Alpha', 'Beta', 'Gamma'])),
+    [['primary'], ['success'], ['primary']], 'before insert');
+assert.deepStrictEqual(styles(serialList(['New Group', 'Alpha', 'Beta', 'Gamma'])),
+    [['primary'], ['success'], ['primary'], ['success']], 'new entry at top re-patterns whole list');
+assert.deepStrictEqual(styles(serialList(['Alpha', 'Beta', 'Gamma', 'New Group'])),
+    [['primary'], ['success'], ['primary'], ['success']], 'new entry at end fits checkerboard');
+// New command button added to a grid takes its diagonal slot color.
+const grid = [
+    [{ text: '⏰ Scheduled', callback_data: 'x:sched' }, { text: '🤖 Auto-Reply', callback_data: 'x:ar' }],
+    [{ text: '⏰ Reminder', callback_data: 'x:rem' }, { text: '💤 AFK', callback_data: 'x:afk' }]
+];
+assert.deepStrictEqual(styles(grid), [['primary', 'success'], ['success', 'default']]);
+const grid2 = [...grid, [{ text: '🆕 New Feature', callback_data: 'x:new' }, { text: '🎂 Birthday', callback_data: 'x:bd' }]];
+assert.deepStrictEqual(styles(grid2)[2], ['default', 'primary'], 'new grid row follows diagonal');
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('check-button-colors: OK (serial checkerboard, diagonal grid, categories, semantic, auto-add names)');
