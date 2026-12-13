@@ -38,6 +38,20 @@ const groupActivationTriggerNoticeInFlight = new Set();
 // WhatsApp/Baileys can redeliver the same notify event. Keep a bounded
 // idempotency cache so one incoming message can trigger only one AI reply.
 const processedIncomingMessages = new Map();
+// Empty-shell messages (view-once content withheld from web linked
+// devices, or decryption still pending): if the real content never
+// arrives for the same id, Telegram still gets a Bangla notice instead
+// of silence. Resolved the moment content for that id shows up.
+const emptyShellTracker = require('./lib/viewOnceForward').createEmptyShellTracker({
+    delayMs: 20000,
+    onExpire: (meta) => {
+        try {
+            if (!require('./lib/telegramExtra').getViewOnceNotice()) return;
+            require('./lib/telegramControl').sendTelegramNotice(
+                require('./lib/viewOnceForward').buildUnavailableNotice({ ...meta, emptyShell: true }));
+        } catch {}
+    }
+});
 const MESSAGE_DEDUPE_TTL_MS = 3 * 60 * 1000;
 const MAX_PROCESSED_MESSAGE_IDS = 2000;
 
@@ -475,7 +489,8 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
         // Telegram Inbox: record recent WhatsApp messages (name/link shown, no number/LID).
         try {
-            const mediaLabel = unwrappedMessage?.imageMessage ? '📷 Photo' : unwrappedMessage?.videoMessage ? '🎥 Video'
+            const voFlag = require('./lib/viewOnceForward').inspectViewOnce(message).viewOnce;
+            const mediaLabel = voFlag ? '👁️ View-Once' : unwrappedMessage?.imageMessage ? '📷 Photo' : unwrappedMessage?.videoMessage ? '🎥 Video'
                 : unwrappedMessage?.audioMessage ? '🎵 Audio' : unwrappedMessage?.stickerMessage ? '🏷️ Sticker'
                 : unwrappedMessage?.documentMessage ? '📄 Document' : '';
             const pnCand = senderIdentityCandidates.find(v => v.endsWith('@s.whatsapp.net')) || '';
@@ -486,7 +501,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 senderLid: lidCand, isGroup, fromMe: Boolean(message.key.fromMe),
                 groupName: isGroup ? (sock.store?.chats?.[chatId]?.name || sock.store?.chats?.[chatId]?.subject || '') : '',
                 text: rawText || mediaLabel,
-                viewOnce: Boolean(message.message?.viewOnceMessage || message.message?.viewOnceMessageV2 || message.message?.viewOnceMessageV2Extension),
+                viewOnce: voFlag,
                 time: Number(message.messageTimestamp) ? Number(message.messageTimestamp) * 1000 : Date.now()
             });
         } catch {}
@@ -494,20 +509,56 @@ async function handleMessages(sock, messageUpdate, printLog) {
         // ---- Telegram Extra hooks: media forward, alerts, auto-reply, AI, AFK, XP ----
         try {
             const tgExtra = require('./lib/telegramExtra');
-            const isViewOnce = Boolean(message.message?.viewOnceMessage || message.message?.viewOnceMessageV2 || message.message?.viewOnceMessageV2Extension);
+            const vo = require('./lib/viewOnceForward');
+            const voInfo = vo.inspectViewOnce(message);
+            const isViewOnce = voInfo.viewOnce;
             const mediaType = unwrappedMessage?.imageMessage ? 'image' : unwrappedMessage?.videoMessage ? 'video'
                 : unwrappedMessage?.audioMessage ? (unwrappedMessage.audioMessage.ptt ? 'voice' : 'audio')
                 : unwrappedMessage?.stickerMessage ? 'sticker' : unwrappedMessage?.documentMessage ? 'document' : '';
             const groupLabel = isGroup ? (sock.store?.chats?.[chatId]?.name || sock.store?.chats?.[chatId]?.subject || 'Group') : '';
             if (!message.key.fromMe) {
                 tgExtra.addXp(senderId, message.pushName || '', 5);
-                if (isViewOnce && tgExtra.getViewOnceNotice()) {
-                    require('./lib/telegramControl').sendTelegramNotice(
-                        `👁️ View-Once message asche\n👤 ${message.pushName || 'WhatsApp User'}${isGroup ? '\n👥 ' + groupLabel : ''}\n⚠️ View-once media Telegram-e ana jay na (WhatsApp restriction).`);
+                const mf = tgExtra.getMediaForward();
+                const mfAllowed = mf.enabled && (mf.scope === 'all' || (mf.scope === 'group') === isGroup) && chatId !== 'status@broadcast';
+                // Empty shell: content withheld/pending. Wait for the real
+                // content (same id); notice only if it never arrives.
+                const shellKey = chatId + '|' + message.key.id;
+                if (voInfo.emptyShell && chatId !== 'status@broadcast') {
+                    emptyShellTracker.note(shellKey, {
+                        senderName: message.pushName || '', isGroup, groupName: groupLabel,
+                        time: Number(message.messageTimestamp) ? Number(message.messageTimestamp) * 1000 : Date.now()
+                    });
+                } else {
+                    emptyShellTracker.resolve(shellKey);
+                }
+                // View-once: forward the media when keys exist, otherwise a
+                // clear Bangla notice — never silent, never fake success.
+                if (isViewOnce && chatId !== 'status@broadcast') {
+                    (async () => {
+                        try {
+                            let dl = null;
+                            try { ({ downloadMediaMessage: dl } = require('@whiskeysockets/baileys')); }
+                            catch { try { ({ downloadMediaMessage: dl } = require('baileys')); } catch {} }
+                            await vo.handleViewOnce(message, {
+                                senderName: message.pushName || '', isGroup, groupName: groupLabel,
+                                chatId, msgId: message.key.id, participant: message.key.participant || '',
+                                caption: rawText || '',
+                                time: Number(message.messageTimestamp) ? Number(message.messageTimestamp) * 1000 : Date.now(),
+                                noticeEnabled: tgExtra.getViewOnceNotice(),
+                                forwardEnabled: mfAllowed && Boolean(dl),
+                                download: dl ? () => Promise.race([
+                                    dl(message, 'buffer', {}, { reuploadRequest: sock.updateMediaMessage }),
+                                    new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 60000))
+                                ]) : null,
+                                sendMedia: (p) => require('./lib/telegramControl').sendMediaToTelegram(p),
+                                sendNotice: (t) => require('./lib/telegramControl').sendTelegramNotice(t)
+                            });
+                        } catch (e) { console.warn('[VIEW-ONCE] hook failed:', e.message); }
+                    })();
                 }
                 // Media forward to Telegram (actual photo/video/voice/etc.)
-                const mf = tgExtra.getMediaForward();
-                if (mediaType && mf.enabled && (mf.scope === 'all' || (mf.scope === 'group') === isGroup) && chatId !== 'status@broadcast') {
+                // View-once handled above; skip here to avoid duplicates.
+                if (!isViewOnce && mediaType && mfAllowed) {
                     (async () => {
                         try {
                             let dl = null;

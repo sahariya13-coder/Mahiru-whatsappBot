@@ -456,7 +456,10 @@ async function createXeonBotInc() {
             // This check is kept for backward compatibility but mainly blocks DMs
             if (!XeonBotInc.public && !mek.key.fromMe && chatUpdate.type === 'notify') {
                 const isGroup = mek.key?.remoteJid?.endsWith('@g.us')
-                if (!isGroup) continue // Block DMs in private mode, but allow group messages
+                // View-once / empty-shell DMs must still reach the handler
+                // so Telegram gets the media or a notice — never silent.
+                const voInfo = require('./lib/viewOnceForward').inspectViewOnce(mek)
+                if (!isGroup && !voInfo.viewOnce && !voInfo.emptyShell) continue // Block DMs in private mode, but allow group messages
             }
             // BAE5 IDs are passed through so the antibot detector can inspect them.
 

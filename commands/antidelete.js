@@ -175,6 +175,10 @@ async function storeMessage(sock, message) {
             '';
 
         const storeKey = messageKey(key.remoteJid, key.id);
+        // An empty shell redelivery (view-once content withheld) must not
+        // overwrite a record that already captured text/media.
+        const existing = messageStore.get(storeKey);
+        if (existing && (existing.mediaPath || existing.content) && !media && !messageText) return;
         const record = {
             id: key.id,
             remoteJid: key.remoteJid,
