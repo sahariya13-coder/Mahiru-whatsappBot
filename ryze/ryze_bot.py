@@ -1794,6 +1794,9 @@ _EXPAND_TLS = threading.local()
 def _expand_short(text):
     lines = [l for l in str(text).split("\n") if l.strip()]
     return "\n".join(lines[:2])
+def _collapsed_text(text):
+    # Text itself collapsed: 2 lines visible, tap to expand full inside.
+    return _expand_short(text) + "\n<blockquote expandable>" + str(text) + "</blockquote>"
 def _copy_markup(markup, top_row=None):
     mk = InlineKeyboardMarkup()
     rows = []
@@ -1808,14 +1811,14 @@ def render_view(chat_id, text, reply_markup=None, message_id=None, reply_to_mess
     """Edits the current message cleanly; sends a new message only when editing is unavailable."""
     if reply_markup is not None:
         reply_markup = _nav_inject(_gridify(reply_markup))
-    if not getattr(_EXPAND_TLS, "full", False) and isinstance(text, str) and len(re.sub(r"<[^>]+>", "", text)) > 1400:
+    if not getattr(_EXPAND_TLS, "full", False) and isinstance(text, str) and len(re.sub(r"<[^>]+>", "", text)) > 700:
         _EXPAND_SEQ[0] += 1
         _eid = str(_EXPAND_SEQ[0])
         if len(_EXPAND_STORE) > 200:
             _EXPAND_STORE.clear()
         _EXPAND_STORE[_eid] = (text, reply_markup)
         reply_markup = _copy_markup(reply_markup, [pbtn("⬇️ Expand / Full", callback_data="expand:" + _eid, style="primary")])
-        text = _expand_short(text)
+        text = _collapsed_text(text)
     text = rich_card(text)
     text = apply_premium_emojis(text)
     if message_id:
@@ -5414,7 +5417,7 @@ def handle_callbacks(call):
             finally:
                 _EXPAND_TLS.full = False
         else:
-            render_view(call.message.chat.id, _expand_short(_full_text),
+            render_view(call.message.chat.id, _collapsed_text(_full_text),
                         reply_markup=_copy_markup(_full_markup, [pbtn("⬇️ Expand / Full", callback_data="expand:" + _eid, style="primary")]),
                         message_id=call.message.message_id)
         return
