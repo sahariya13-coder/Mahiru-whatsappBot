@@ -1785,10 +1785,37 @@ def build_header(title_en, title_bn, lang="en"):
     title = L(lang, title_en, title_bn)
     return f"{title}\n{HUB_DIVIDER}\n"
 
+
+# Short -> Expand (Msk 2026-12-13): long screens show 1-2 lines first,
+# Expand edits in place to full text, Collapse returns to short.
+_EXPAND_STORE = {}
+_EXPAND_SEQ = [0]
+_EXPAND_TLS = threading.local()
+def _expand_short(text):
+    lines = [l for l in str(text).split("\n") if l.strip()]
+    return "\n".join(lines[:2])
+def _copy_markup(markup, top_row=None):
+    mk = InlineKeyboardMarkup()
+    rows = []
+    if top_row:
+        rows.append(top_row)
+    if markup is not None:
+        rows += [list(r) for r in (getattr(markup, "keyboard", None) or [])]
+    mk.keyboard = rows
+    return mk
+
 def render_view(chat_id, text, reply_markup=None, message_id=None, reply_to_message_id=None):
     """Edits the current message cleanly; sends a new message only when editing is unavailable."""
     if reply_markup is not None:
         reply_markup = _nav_inject(_gridify(reply_markup))
+    if not getattr(_EXPAND_TLS, "full", False) and isinstance(text, str) and len(re.sub(r"<[^>]+>", "", text)) > 1400:
+        _EXPAND_SEQ[0] += 1
+        _eid = str(_EXPAND_SEQ[0])
+        if len(_EXPAND_STORE) > 200:
+            _EXPAND_STORE.clear()
+        _EXPAND_STORE[_eid] = (text, reply_markup)
+        reply_markup = _copy_markup(reply_markup, [pbtn("⬇️ Expand / Full", callback_data="expand:" + _eid, style="primary")])
+        text = _expand_short(text)
     text = rich_card(text)
     text = apply_premium_emojis(text)
     if message_id:
@@ -5370,6 +5397,28 @@ def handle_callbacks(call):
             pass
         return
 
+    elif data.startswith("expand:") or data.startswith("collapse:"):
+        _eid = data.split(":", 1)[1]
+        _saved = _EXPAND_STORE.get(_eid)
+        if not _saved:
+            _safe_answer("Expire hoise, abar kholo.", show_alert=True)
+            return
+        _full_text, _full_markup = _saved
+        _safe_answer()
+        if data.startswith("expand:"):
+            _EXPAND_TLS.full = True
+            try:
+                render_view(call.message.chat.id, _full_text,
+                            reply_markup=_copy_markup(_full_markup, [pbtn("⬆️ Collapse", callback_data="collapse:" + _eid, style="primary")]),
+                            message_id=call.message.message_id)
+            finally:
+                _EXPAND_TLS.full = False
+        else:
+            render_view(call.message.chat.id, _expand_short(_full_text),
+                        reply_markup=_copy_markup(_full_markup, [pbtn("⬇️ Expand / Full", callback_data="expand:" + _eid, style="primary")]),
+                        message_id=call.message.message_id)
+        return
+
     elif data == "verify_force_sub":
         joined, statuses, api_err = check_user_channel_membership(user_id, use_cache=False)
         if not joined:
@@ -5929,7 +5978,7 @@ def handle_callbacks(call):
                     render_view(call.message.chat.id, _txt, reply_markup=_m, message_id=call.message.message_id)
                     for _f in _made:
                         with open(_f, "rb") as _fh:
-                            safe_telegram_call(bot.send_document, call.message.chat.id, _fh, caption="🛟 <b>Safety Backup</b>\n• Restore-এর আগের data\n<i>⬅️ Back = আগের screen</i>", parse_mode="HTML", user_id=call.message.chat.id)
+                            safe_telegram_call(bot.send_document, call.message.chat.id, _fh, caption="🛟 <b>Safety Backup</b>\n• Restore-এর আগের data", parse_mode="HTML", user_id=call.message.chat.id)
                 except Exception as _e:
                     logger.warning("restore failed: %s", _e)
                     ui_send(call.message.chat.id, f"❌ <b>Restore fail:</b> {esc(_e)}\nCurrent data অক্ষত আছে (safety backup নেওয়া হইছে)।")

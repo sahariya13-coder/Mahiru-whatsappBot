@@ -21,7 +21,6 @@ def result_card(title, match=None, lines=(), ok=True):
     out=[f"{'✅' if ok else '❌'} <b>{esc(title)}</b>"]
     if match is not None: out.append(f"🎯 Match: <code>{esc(match)}%</code>")
     out += [f"• {esc(l)}" for l in lines]
-    out.append("<i>Back দিলে আগের screen-এ ফিরবে।</i>")
     return "\n".join(out)
 _MARK="\u2b05\ufe0f Back = \u0986\u0997\u09c7\u09b0 screen"
 _FOOTER="<i>\u2b05\ufe0f Back = \u0986\u0997\u09c7\u09b0 screen \u00b7 \U0001f3e0 Main Menu</i>"
@@ -69,5 +68,4 @@ def rich_card(text, step=None, total=None, chips=None):
     if c: out.append(c)
     out.append("")
     out += body
-    out += ["", _FOOTER]
     return "\n".join(out).strip()
