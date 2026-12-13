@@ -5,6 +5,7 @@
 const BOOT_AT = Date.now();
 const bootLog = (stage) => console.log(`[BOOT +${((Date.now()-BOOT_AT)/1000).toFixed(1)}s] ${stage}`);
 bootLog('process start');
+try { require('./lib/ryzeSidecar').startRyzeSidecar(); } catch (e) { console.log('[RYZE] sidecar hook error (Mahiru unaffected):', e.message); }
 const settings = require('./settings');
 const { notifyOwner, sendToBotInboxAndOwner } = require('./lib/ownerNotify');
 
@@ -735,7 +736,7 @@ async function createXeonBotInc() {
             } catch (schedulerStartError) {
                 console.error('[MAHIRU 1.0.3] Scheduler startup failed:', schedulerStartError?.message || schedulerStartError);
             }
-            try { require('./lib/telegramControl').notifyConnectionEvent({ type: 'open', number: require('./lib/waAuth').connectedBotNumber(XeonBotInc) }); } catch (_) {}
+            try { require('./lib/telegramControl').notifyConnectionEvent({ type: 'open' }); } catch (_) {}
             const connectionLabel = hasConnectedOnce ? 'RECONNECTED' : 'CONNECTED / LOGIN';
             hasConnectedOnce = true;
             console.log(chalk.magenta(` `))
