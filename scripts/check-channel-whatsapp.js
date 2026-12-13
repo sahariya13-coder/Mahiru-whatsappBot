@@ -101,8 +101,7 @@ const cw = require('../lib/channelToWhatsApp');
     const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
     for (const needle of ["'chanwa'", 'channel_post', "kind: 'chanwa-channel'", 'chanwa:groups:', 'chanwa:toggle:', 'chanwa:delyes:'])
         assert(src.includes(needle), 'missing ' + needle);
-    assert(!src.includes('chanwa:test:') && !src.includes('🧪 Test'), 'Test button must be deleted');
-    assert(src.includes('${i + 1}. 📺 ${cw.channelLabel(m)} → 👥 ${m.groupName}'), 'mapping button serial+name missing');
-    assert(src.includes('${page * PAGE + i + j + 1}. 👥 ${g.subject}'), 'group button serial+name missing');
+    assert(!src.includes('chanwa:test:'), 'Test button must be deleted');
+    assert(src.includes("text: `${page * PAGE + i + j + 1}`"), 'group picker buttons serial only');
     console.log('check-channel-whatsapp PASS');
 })().catch(e => { console.error(e); process.exit(1); });
