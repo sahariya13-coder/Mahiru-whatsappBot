@@ -8,6 +8,19 @@ const wa = require('../lib/waPairSystem');
   assert.strictEqual(tb[1].id, '.pairskip');
   assert.deepStrictEqual(wa.codeButtons().map(b => b.id),
     ['.pairresend', '.pairnumchange', '.paircancel']);
+  // Copy Code button shobar age, copyCode = exact code (cta_copy)
+  const cb = wa.codeButtons('ABCD1234');
+  assert.strictEqual(cb[0].text, '📋 Copy Code');
+  assert.strictEqual(cb[0].copyCode, 'ABCD1234');
+  assert.deepStrictEqual(cb.slice(1).map(b => b.id),
+    ['.pairresend', '.pairnumchange', '.paircancel']);
+  // Code boro/sposto alada line-e
+  assert.ok(wa.codeText({ number: '8801888888888' }, 'ABCD1234')
+    .includes('*Pairing Code*\n\n*ABCD1234*'), 'code alada boro line-e');
+  // Relay payload-e cta_copy name + copy_code jay
+  const src = require('fs').readFileSync('lib/waPairSystem.js', 'utf8');
+  assert.ok(src.includes("name: 'cta_copy'") && src.includes('copy_code: String(b.copyCode)'),
+    'cta_copy payload');
 
   const sent = [];
   const sock = { user: { id: '8801000000000@s.whatsapp.net' },
@@ -42,7 +55,11 @@ const wa = require('../lib/waPairSystem');
   // Number -> code group-ei + button hints
   assert.strictEqual(await wa.handleWaPair(ctx('8801888888888')), true);
   assert.ok(sent.some(t => t.includes('ABCD1234')), 'code in group');
-  assert.ok(sent.at(-1).includes('.pairresend'), 'raw button ids');
+  // Relay nai mock-e: button fail -> code alada message-e fallback
+  // (shudhu exact code, long-press copy), tar age card-e button hints
+  assert.strictEqual(sent.at(-1), 'ABCD1234', 'copy fallback alada code message');
+  assert.ok(sent.at(-2).includes('.pairresend') && sent.at(-2).includes('Copy Code'),
+    'raw button ids + copy hint');
   assert.strictEqual(calls[0][2].waOwner, '8801999999999', 'waOwner meta');
   // Resend 30s lock
   await wa.handleWaPair(ctx('.pairresend'));

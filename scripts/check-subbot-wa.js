@@ -20,9 +20,15 @@ const { handleSubPairCommand, isSubPairCommand } = require('../lib/subPairComman
   };
   const run = (rawText, o = {}) => handleSubPairCommand({ sock, chatId: 'x@s.whatsapp.net', message: {}, rawText, isGroup: false, isOwner: true, subBots, ...o });
   await run('.subbot add 01000000002');
-  assert.ok(sent.at(-1).includes('ABCD1234') && sent.at(-1).includes('+8801000000002'), 'code + number');
+  assert.ok(sent.some(t => t.includes('ABCD1234') && t.includes('+8801000000002')), 'code + number');
+  // Copy Code button: mock-e relay nai -> fallback-e code alada
+  // message-e (exact code), card-e Copy Code hint thake
+  assert.strictEqual(sent.at(-1), 'ABCD1234', 'copy fallback alada code message');
+  assert.ok(sent.at(-2).includes('📋 Copy Code'), 'copy code card');
   await run('.subbot resend');
-  assert.ok(sent.at(-1).includes('WXYZ9876'), 'resend latest pending');
+  assert.strictEqual(sent.at(-1), 'WXYZ9876', 'resend copy fallback code');
+  assert.ok(sent.at(-2).includes('WXYZ9876') && sent.at(-2).includes('📋 Copy Code'),
+    'resend latest pending + copy card');
   await run('.subbot list');
   assert.ok(sent.at(-1).includes('+8801000000001') && sent.at(-1).includes('Connected'), 'list connected number');
   await run('.subbot cancel');
