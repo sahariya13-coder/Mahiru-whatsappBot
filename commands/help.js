@@ -79,7 +79,8 @@ const MENU_CATEGORIES = Object.freeze({
         subtitle: 'গ্রুপ কিল-সুইচ, অ্যাডমিন ও শিল্ড',
         commands: [
             { cmd: 'tagall / hidetag', run: 'tagall', desc: 'সবার কাছে মেনশন/মেসেজ' },
-            { cmd: 'kick / ban / unban', desc: 'মেম্বার রিমুভ ও ব্যান' },
+            { cmd: 'kick / ban / unban', desc: 'মেম্বার রিমুভ ও ব্যান (এক group)' },
+            { cmd: 'fban / unfban / fbanlist (reply/@mention)', desc: 'Federation Ban — সব group থাইকা kick, আবার join করলে auto kick; Telegram Federation Ban-এও list/unban' },
             { cmd: 'promote / demote', desc: 'অ্যাডমিন বানানো বা সরানো' },
             { cmd: 'mute / unmute', desc: 'গ্রুপ লক বা আনলক' },
             { cmd: 'antilink / antibadword / antitag', run: 'antilink toggle', desc: 'গ্রুপ প্রোটেকশন শিল্ড' },
@@ -265,7 +266,7 @@ const CATEGORY_ALIASES = Object.freeze({
     short: 'shortcuts', shortcut: 'shortcuts', shortcuts: 'shortcuts', pro: 'shortcuts',
     group: 'group', grp: 'group', g: 'group', admin: 'group',
     ai: 'ai', mahiru: 'ai', voice: 'ai', chatbot: 'ai',
-    owner: 'owner', root: 'owner', security: 'owner', sudo: 'owner', adm: 'owner', tempadmin: 'owner', tadmin: 'owner', payverify: 'owner', paymentverify: 'owner', note: 'owner', custnote: 'owner', shadowadmin: 'owner', shadow: 'owner', inboxchatbot: 'owner', catalog: 'owner', shop: 'owner', order: 'owner', invoice: 'owner', buy: 'owner',
+    owner: 'owner', root: 'owner', security: 'owner', sudo: 'owner', adm: 'owner', tempadmin: 'owner', tadmin: 'owner', payverify: 'owner', paymentverify: 'owner', note: 'owner', custnote: 'owner', shadowadmin: 'owner', shadow: 'owner', inboxchatbot: 'owner', catalog: 'owner', shop: 'owner', order: 'owner', invoice: 'owner', buy: 'owner', fban: 'owner', unfban: 'owner', fbanlist: 'owner',
     media: 'media', dl: 'media', download: 'media', downloader: 'media', music: 'media',
     tools: 'tools', tool: 'tools', util: 'tools', general: 'tools',
     sticker: 'sticker', img: 'sticker', image: 'sticker',

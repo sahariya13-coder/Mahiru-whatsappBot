@@ -1370,7 +1370,7 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
         const adminCommands = ['.mute', '.unmute', '.ban', '.unban', '.promote', '.demote', '.kick', '.tagall', '.tagnotadmin', '.hidetag', '.antilink', '.antitag', '.setgdesc', '.setgname', '.setgpp'];
         const isAdminCommand = adminCommands.some(cmd => userMessage.startsWith(cmd));
 
-        const ownerCommands = ['.voicestudio', '.watch', '.cmd', '.cmdstats', '.topcmd', '.botstats', '.takeover', '.tk', '.fx', '.fix', '.recover', '.maint', '.reload', '.clean', '.deepclean', '.block', '.unblock', '.addowner', '.grant', '.giveaccess', '.delowner', '.rmowner', '.revokeaccess', '.takeaccess', '.ownerlist', '.owners', '.lockdown', '.unlockdown', '.owneralert', '.setpin', '.pin', '.lockpin', '.brand', '.dcmd', '.trigger', '.firewall', '.fw', '.styleinfo', '.stylereset', '.orule', '.guard', '.resetapi', '.research', '.ownerpref', '.ownerrule', '.syshealth', '.callblock', '.sch', '.schedule', '.remind', '.tasks', '.mode', '.autostatus', '.antidelete', '.antiedit', '.cleartmp', '.setpp', '.clearsession', '.pairmode', '.areact', '.autoreact', '.autotyping', '.autoread', '.pmblocker', '.gact', '.gdeact', '.gdelete', '.subbot'];
+        const ownerCommands = ['.voicestudio', '.watch', '.cmd', '.cmdstats', '.topcmd', '.botstats', '.takeover', '.tk', '.fx', '.fix', '.recover', '.maint', '.reload', '.clean', '.deepclean', '.block', '.unblock', '.addowner', '.grant', '.giveaccess', '.delowner', '.rmowner', '.revokeaccess', '.takeaccess', '.ownerlist', '.owners', '.lockdown', '.unlockdown', '.owneralert', '.setpin', '.pin', '.lockpin', '.brand', '.dcmd', '.trigger', '.firewall', '.fw', '.styleinfo', '.stylereset', '.orule', '.guard', '.resetapi', '.research', '.ownerpref', '.ownerrule', '.syshealth', '.callblock', '.sch', '.schedule', '.remind', '.tasks', '.mode', '.autostatus', '.antidelete', '.antiedit', '.cleartmp', '.setpp', '.clearsession', '.pairmode', '.areact', '.autoreact', '.autotyping', '.autoread', '.pmblocker', '.gact', '.gdeact', '.gdelete', '.subbot', '.fban', '.unfban', '.fbanlist'];
         const isOwnerCommand = ownerCommands.some(cmd => userMessage.startsWith(cmd));
 
         let isSenderAdmin = false;
@@ -2031,6 +2031,46 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
             case userMessage === '.unmute':
                 await unmuteCommand(sock, chatId, senderId);
                 break;
+
+            case userMessage.startsWith('.fbanlist'):
+            case userMessage.startsWith('.fban'):
+            case userMessage.startsWith('.unfban'): {
+                const fed = require('./lib/federationBan');
+                if (userMessage.startsWith('.fbanlist')) {
+                    await sock.sendMessage(chatId, { text: fed.listText() }, { quoted: message });
+                    break;
+                }
+                const ctx = message.message?.extendedTextMessage?.contextInfo;
+                const targetJid = ctx?.mentionedJid?.[0] || ctx?.participant || '';
+                if (!targetJid) {
+                    await sock.sendMessage(chatId, { text: 'যাকে Federation Ban দিবা তার message-এ reply দাও বা @mention করো।\nউদাহরণ: `.fban scammer`' }, { quoted: message });
+                    break;
+                }
+                const botPart = String(sock.user?.id || '').split(':')[0];
+                if (fed.userPart(targetJid) === botPart) {
+                    await sock.sendMessage(chatId, { text: 'Bot-কে Federation Ban দেওয়া যাবে না।' }, { quoted: message });
+                    break;
+                }
+                const label = await formatUserLabel(sock, targetJid, { chatId }).catch(() => null);
+                const tag = label?.tag || 'WhatsApp User';
+                if (userMessage.startsWith('.unfban')) {
+                    const ok = fed.removeBan(targetJid);
+                    await sock.sendMessage(chatId, { text: ok ? `✅ ${tag}-এর Federation Ban সরানো হইছে।` : `ℹ️ ${tag} Federation Ban-এ নাই।`,
+                        ...(label?.mentions?.length ? { mentions: label.mentions } : {}) }, { quoted: message });
+                    break;
+                }
+                const reason = userMessage.replace(/^\.fban\s*/i, '').replace(/@\d+/g, '').trim();
+                const rec = fed.addBan(targetJid, tag, reason);
+                const res = await fed.kickFromAllGroups(sock, targetJid);
+                await sock.sendMessage(chatId, { text: [
+                    `🛡️ ${tag}-কে Federation Ban দেওয়া হইছে${rec?.already ? ' (আগে থেকেই ছিল)' : ''}।`,
+                    reason ? `📌 কারণ: ${reason}` : null,
+                    `🚫 ${res.kicked}টা group থাইকা kick হইছে${res.present > res.kicked ? ` (${res.present - res.kicked}টা group-এ bot admin না, kick হয় নাই)` : ''}।`,
+                    'আবার join করলে auto kick হইবো। সাধারণ .kick আগের মতোই এক group-এ।'
+                ].filter(Boolean).join('\n'),
+                    ...(label?.mentions?.length ? { mentions: label.mentions } : {}) }, { quoted: message });
+                break;
+            }
 
             case userMessage.startsWith('.ban'):
                 if (!isGroup && !message.key.fromMe && !senderIsSudo) {
@@ -3394,6 +3434,11 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
         });
 
         if (!groupId.endsWith('@g.us')) return;
+        // Federation Ban: fbanned keu join korlei auto kick (groups.upsert
+        // snapshot-e na — bot notun group-e add hole purano member kick na).
+        if ((actionName === 'add' || actionName === 'invite') && source !== 'groups.upsert') {
+            try { await require('./lib/federationBan').enforceOnJoin(sock, groupId, participants); } catch {}
+        }
 
         // Telegram group activity notice + raid protection
         try {
