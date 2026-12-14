@@ -238,12 +238,20 @@ const cw = require('../lib/channelToWhatsApp');
         document: { file_id: 'f42', file_name: 'b.dark', mime_type: 'application/octet-stream', file_size: 10 } } }, deps2);
     assert.strictEqual(edNoText.results[0].skipped, 'no-text');
     // ---- Unofficial media edit: chobi bodle gele protocol edit-e notun image ----
-    const depsM = { ...deps2,
-        prepareMedia: async (payload) => ({ imageMessage: { caption: payload.caption,
-            url: 'https://mmg.whatsapp.net/NEW', mediaKey: 'newkey', mimetype: 'image/jpeg' } }) };
+    let mediaNotify = 0;
+    const depsM = { ...deps2, notify: async () => { mediaNotify++; },
+        prepareMedia: async (payload) => payload.document
+            ? { documentMessage: { caption: payload.caption, fileName: payload.fileName,
+                url: 'https://mmg.whatsapp.net/NEW', mediaKey: 'newkey', mimetype: payload.mimetype } }
+            : payload.video
+            ? { videoMessage: { caption: payload.caption,
+                url: 'https://mmg.whatsapp.net/NEW', mediaKey: 'newkey', mimetype: payload.mimetype } }
+            : { imageMessage: { caption: payload.caption,
+                url: 'https://mmg.whatsapp.net/NEW', mediaKey: 'newkey', mimetype: 'image/jpeg' } } };
     await cw.processChannelPost({ channel_post: { message_id: 51, chat: { id: -1001, username: 'msknet0' },
         photo: [{ file_id: 'old51', file_unique_id: 'u-old51', file_size: 100 }],
         caption: 'Offer ajke sesh dam 500 taka taratari order koro sobai mile' } }, depsM);
+    mediaNotify = 0;
     const sentBeforeM = sent2.length, relayBeforeM = relayed.length;
     const edM = await cw.processEditedChannelPost({ edited_channel_post: { message_id: 51,
         chat: { id: -1001, username: 'msknet0' },
@@ -260,12 +268,14 @@ const cw = require('../lib/channelToWhatsApp');
     const storedM = cw.load(file2).posts[cw.postKeyOf(-1001, 51, m2.id)];
     assert.strictEqual(storedM.tgFileUniqueId, 'u-new51', JSON.stringify(storedM));
     assert.strictEqual(storedM.proto.imageMessage.url, 'https://mmg.whatsapp.net/NEW');
+    assert.strictEqual(mediaNotify, 0, 'media edit-e user-facing extra message na, shudhu log');
     // same chobi abar edit (caption only) -> unofficial path na, caption edit
     const edM2 = await cw.processEditedChannelPost({ edited_channel_post: { message_id: 51,
         chat: { id: -1001, username: 'msknet0' },
         photo: [{ file_id: 'new51', file_unique_id: 'u-new51', file_size: 120 }],
         caption: 'Offer ajke sesh dam 300 taka taratari order koro sobai mile' } }, depsM);
     assert.deepStrictEqual(edM2.results[0].modes, ['protocol-edit'], JSON.stringify(edM2));
+    assert.strictEqual(mediaNotify, 1, 'caption-only edit-e ager notice-i thakbe'); mediaNotify = 0;
     // protocol media edit reject hole: post delete NA, notun post NA —
     // purano post-i thakbe, shudhu caption edit hobe (Msk correction)
     await cw.processChannelPost({ channel_post: { message_id: 52, chat: { id: -1001, username: 'msknet0' },
@@ -293,6 +303,44 @@ const cw = require('../lib/channelToWhatsApp');
     assert(!String(capEdit.editedMessage.imageMessage.url || '').includes('NEW'), 'purano chobi-i thakbe');
     const storedF = cw.load(file2).posts[cw.postKeyOf(-1001, 52, m2.id)];
     assert.strictEqual(storedF.tgFileUniqueId, 'u-old52', 'media apply na hole tg id puranotai, porer edit-e abar try');
+
+    // Album caption-char file-e shudhu media bodol: shudhu oi item edit,
+    // purano sajano caption (nijer number) thakbe, sibling caption muche na.
+    mediaNotify = 0;
+    const sentBeforeAlb = sent2.length, relayBeforeAlb = relayed.length;
+    const edAlb = await cw.processEditedChannelPost({ edited_channel_post: { message_id: 42, media_group_id: 'g1',
+        chat: { id: -1001, username: 'msknet0' },
+        document: { file_id: 'f42-new', file_unique_id: 'u-f42-new', file_name: 'b.dark',
+            mime_type: 'application/octet-stream', file_size: 10 } } }, depsM);
+    assert.deepStrictEqual(edAlb.results[0].modes, ['unofficial-media-edit'], JSON.stringify(edAlb));
+    assert.strictEqual(sent2.length, sentBeforeAlb, 'album media edit-e duplicate/delete post na');
+    assert.strictEqual(relayed.length, relayBeforeAlb + 1, 'album-e shudhu edited item, sibling-e hat na');
+    const albEdit = relayed[relayed.length - 1][1].protocolMessage.editedMessage.documentMessage;
+    assert(albEdit.caption.includes('Config : 1026') && albEdit.url.includes('NEW'),
+        'purano caption + notun media: ' + JSON.stringify(albEdit));
+    const stored42 = cw.load(file2).posts[cw.postKeyOf(-1001, 42, m2.id)];
+    assert.strictEqual(stored42.tgFileUniqueId, 'u-f42-new');
+    assert(stored42.rawText.includes('Config'), 'media-only edit-e rawText muche jabe na');
+    assert.strictEqual(mediaNotify, 0, 'album media edit-eo extra message na');
+    // Album media-only fail: purano post hubuhu, caption relay-o na, delete na.
+    let relayCalls2 = 0;
+    sock2.relayMessage = async (...a) => {
+        relayCalls2++;
+        if (relayCalls2 === 1) throw new Error('server reject media edit');
+        return origRelay(...a);
+    };
+    const relayBeforeAlbF = relayed.length;
+    const edAlbF = await cw.processEditedChannelPost({ edited_channel_post: { message_id: 42, media_group_id: 'g1',
+        chat: { id: -1001, username: 'msknet0' },
+        document: { file_id: 'f42-new2', file_unique_id: 'u-f42-new2', file_name: 'b.dark',
+            mime_type: 'application/octet-stream', file_size: 10 } } }, depsM);
+    sock2.relayMessage = origRelay;
+    assert.deepStrictEqual(edAlbF.results[0].modes, ['media-edit-failed-kept-old'], JSON.stringify(edAlbF));
+    assert.strictEqual(edAlbF.results[0].edited, 0);
+    assert.strictEqual(relayed.length, relayBeforeAlbF, 'fail hole caption relay-o na, purano post-i');
+    assert(!sent2.slice(sentBeforeAlb).some(x => x[1].delete), 'album fail-eo delete na');
+    assert.strictEqual(cw.load(file2).posts[cw.postKeyOf(-1001, 42, m2.id)].tgFileUniqueId, 'u-f42-new',
+        'media apply na hole tg id puranotai, porer edit-e abar try');
     // code-e nijer 15-minute edit limit nai: onek purano post-eo edit try hobe
     const chanSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'channelToWhatsApp.js'), 'utf8');
     assert(!/15\s*\*\s*60|900000|editWindow|EDIT_LIMIT/.test(chanSrc), '15-min limit code-e thakbe na');
