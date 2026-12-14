@@ -89,6 +89,20 @@ async function handle(sock, chatId, userMessage, senderId, message, ctx = {}) {
             const prize = (m?.[1] || '').trim() || 'Giveaway';
             const mins = m?.[2] ? parseInt(m[2]) : 0;
             const c = F.setCfg(chatId, c => F.giveawayStart(c, prize, senderId, mins));
+            if (mins > 0) { // time seshe nijei winner announce
+                const t = setTimeout(async () => {
+                    try {
+                        if (!F.getCfg(chatId).giveaway?.open) return;
+                        let out; const cc = F.setCfg(chatId, c => out = F.giveawayEnd(c));
+                        if (!out?.winner) return send(sock, chatId, '🎁 Giveaway শেষ — কেউ যোগ হয় নাই।', null);
+                        const info = await formatUserLabel(sock, out.winner, { chatId }).catch(() => null);
+                        await send(sock, chatId,
+                            `🎉 *Giveaway Winner*\n• Prize: ${cc.giveaway.prize}\n• Winner: ${info ? info.tag : 'একজন member'}\n• মোট entry: ${out.total}`,
+                            null, info ? { mentions: info.mentions } : {});
+                    } catch (e) { console.warn('[GROUP5] giveaway timer:', e.message); }
+                }, mins * 60e3);
+                if (t.unref) t.unref();
+            }
             return send(sock, chatId, gaText(c), message); }
         if (arg === 'join') {
             let r; const c = F.setCfg(chatId, c =>
