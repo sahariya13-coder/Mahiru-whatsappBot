@@ -96,6 +96,27 @@ function encryptVote(secret, pollMsgId, creator, voter, optionName) {
         assert(!grp.some(x => String(x.content.text || '').includes('SECRET-PRIZE-TEXT')), 'prize group-e na');
         assert(F.deletePrize(rec.id) && F.listPrizes().length === 0, 'vault delete');
 
+        // Prize file group-e na + caption (Msk live bug): nijer
+        // fromMe join-e entry group JID na, purano group entry
+        // thakleo prize private-e, caption file-er sathe.
+        assert.strictEqual(G.personJid(sock, chat, { key: { remoteJid: chat, fromMe: true } }),
+            '999@lid', 'fromMe entry nijer JID, group na');
+        await G.startGiveaway(sock, chat, 'Paid file', 0, 'admin', null, 1);
+        let jr; F.setCfg(chat, c => jr = F.giveawayJoin(c, chat, 'X'));
+        assert.strictEqual(jr, 'bad', 'group JID entry reject');
+        assert(!F.getCfg(chat).giveaway.entries[chat], 'group entry nai');
+        const frec = F.addPrize({ name: 'File prize', type: 'file', mime: 'image/jpeg',
+            fileName: 'p.jpg', caption: 'CAPTION-XYZ',
+            data: Buffer.from('img').toString('base64') });
+        assert.strictEqual(F.getPrize(frec.id).caption, 'CAPTION-XYZ', 'caption save');
+        const b2 = sent.length;
+        await G.deliverPrize(sock, chat, frec, 'Paid file');
+        const d2 = sent.slice(b2);
+        assert(d2.length && d2.every(x => x.jid !== chat), 'prize file group-e na');
+        assert(d2.some(x => x.jid === '999@lid' && x.content.image &&
+            String(x.content.caption || '').includes('CAPTION-XYZ')), 'caption shoho private');
+        F.deletePrize(frec.id);
+
         // Fallback: poll fail hole quick_reply card, tap silent + delete try
         const sent2 = [];
         const sock2 = { user: { id: '111@s.whatsapp.net' },
@@ -125,5 +146,6 @@ function encryptVote(secret, pollMsgId, creator, voter, optionName) {
     assert(cmd.includes('100 * 1024 * 1024') && cmd.includes('WhatsApp limit 100 MB'), 'WA prize 100MB');
     const tg = fs.readFileSync(path.join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
     assert(tg.includes('20 * 1024 * 1024') && tg.includes('Telegram bot limit 20 MB'), 'TG prize 20MB');
+    assert(tg.includes('caption: msg.caption'), 'TG prize caption save');
     console.log('check-giveaway-tap OK');
 })().catch(e => { console.error(e); process.exit(1); });
