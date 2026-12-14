@@ -1,0 +1,153 @@
+'use strict';
+// Regression: group history bundle silently never sent (Msk 2026-12-14).
+// 1. Sub-bot messages were never recorded (only main index.js did).
+// 2. Bundle sent before join propagation -> receiver ignored -> nobody.
+// 3. admin_share group + non-admin bot -> silent failure, no notice.
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+process.env.MAHIRU_GROUP_HISTORY_FILE = path.join(
+    fs.mkdtempSync(path.join(os.tmpdir(), 'gh-')), 'group-history.json');
+const gh = require('../lib/groupHistory');
+
+const G = '120363000000000001@g.us';
+const BOT = '8801000000001@s.whatsapp.net';
+const NEW = '123456789012345@lid';
+const msg = (id, text) => ({
+    key: { remoteJid: G, id, participant: '8801000000002@s.whatsapp.net' },
+    message: { conversation: text },
+    messageTimestamp: Math.floor(Date.now() / 1000),
+});
+const noSleep = async () => {};
+const bundle = (receivers) => ({
+    message: { messageHistoryBundle: { messageHistoryMetadata: { historyReceivers: receivers } } },
+});
+
+(async () => {
+    // Record: main + sub scopes separate, ephemeral unwrapped, dup skipped.
+    gh.recordMessage(msg('A1', 'hello'), { user: { id: BOT } });
+    gh.recordMessage(msg('A1', 'hello again'), { user: { id: BOT } });
+    gh.recordMessage({
+        key: { remoteJid: G, id: 'A2', participant: '8801000000002@s.whatsapp.net' },
+        message: { ephemeralMessage: { message: { conversation: 'disappearing hi' } } },
+        messageTimestamp: Math.floor(Date.now() / 1000),
+    }, { user: { id: BOT } });
+    gh.recordMessage(msg('B1', 'sub only'), { user: { id: '8801000000009@s.whatsapp.net' }, __mahiruSlot: 3 });
+
+    // 1. Normal send: main store (2 msgs, ephemeral inner), LID receiver.
+    let sent = null;
+    const sockOk = {
+        user: { id: BOT },
+        groupMetadata: async () => ({
+            subject: 'Test Group', memberShareGroupHistoryMode: 'all_member_share',
+            participants: [{ id: BOT, admin: null }, { lid: NEW }],
+        }),
+        sendGroupHistory: async (jid, receivers, messages) => {
+            sent = { jid, receivers, messages };
+            return bundle(receivers);
+        },
+    };
+    assert.strictEqual(await gh.sendHistoryToNewMembers(
+        sockOk, G, [{ lid: NEW, pn: '8801000000003@s.whatsapp.net' }],
+        { sleep: noSleep, notifyImpl: async () => { throw new Error('must not notify'); } }), true);
+    assert.deepStrictEqual(sent.receivers, [NEW]);
+    assert.strictEqual(sent.messages.length, 2, 'dup skipped, sub msg not in main store');
+    assert.strictEqual(sent.messages[1].message.conversation, 'disappearing hi', 'ephemeral unwrapped');
+
+    // 2. Sub-bot send uses only its own recorded messages.
+    let subSent = null;
+    const sockSub = {
+        user: { id: '8801000000009@s.whatsapp.net' }, __mahiruSlot: 3,
+        groupMetadata: async () => ({
+            subject: 'Test Group', memberShareGroupHistoryMode: 'all_member_share',
+            participants: [{ id: '8801000000009@s.whatsapp.net' }, { lid: NEW }],
+        }),
+        sendGroupHistory: async (jid, receivers, messages) => { subSent = messages; return bundle(receivers); },
+    };
+    assert.strictEqual(await gh.sendHistoryToNewMembers(sockSub, G, [{ lid: NEW }], { sleep: noSleep }), true);
+    assert.strictEqual(subSent.length, 1);
+    assert.strictEqual(subSent[0].message.conversation, 'sub only');
+
+    // 3. Join propagation lag: receiver absent from metadata first,
+    //    present on re-check -> bundle still sent (not to nobody).
+    let metaCalls = 0;
+    const sockLag = {
+        user: { id: BOT },
+        groupMetadata: async () => ({
+            subject: 'Test Group', memberShareGroupHistoryMode: 'all_member_share',
+            participants: ++metaCalls < 2 ? [{ id: BOT }] : [{ id: BOT }, { lid: NEW }],
+        }),
+        sendGroupHistory: async (jid, receivers) => bundle(receivers),
+    };
+    assert.strictEqual(await gh.sendHistoryToNewMembers(sockLag, G, [{ lid: NEW }], { sleep: noSleep }), true);
+    assert.ok(metaCalls >= 2, 'metadata re-checked after propagation wait');
+
+    // 4. admin_share + bot not admin: no send, ONE throttled Owner notice.
+    let notices = [];
+    let sendCalls = 0;
+    const sockNoPerm = {
+        user: { id: BOT },
+        groupMetadata: async () => ({
+            subject: 'Admin Only Group', memberShareGroupHistoryMode: 'admin_share',
+            participants: [{ id: BOT, admin: null }, { lid: NEW }],
+        }),
+        sendGroupHistory: async () => { sendCalls++; return bundle([NEW]); },
+    };
+    const opts = { sleep: noSleep, now: 1765700000000, notifyImpl: async (t) => notices.push(t) };
+    assert.strictEqual(await gh.sendHistoryToNewMembers(sockNoPerm, G, [{ lid: NEW }], opts), false);
+    assert.strictEqual(await gh.sendHistoryToNewMembers(sockNoPerm, G, [{ lid: NEW }], opts), false);
+    assert.strictEqual(sendCalls, 0, 'must not attempt send without permission');
+    assert.strictEqual(notices.length, 1, 'notice throttled, no spam');
+    assert.ok(notices[0].includes('Admin Only Group') && notices[0].includes('admin'), 'clear Bangla reason');
+    assert.ok(!notices[0].includes(G), 'no raw group JID in notice');
+
+    // 5. admin_share + bot IS admin: sends.
+    const sockAdmin = {
+        user: { id: BOT },
+        groupMetadata: async () => ({
+            subject: 'Admin Only Group', memberShareGroupHistoryMode: 'admin_share',
+            participants: [{ id: BOT, admin: 'admin' }, { lid: NEW }],
+        }),
+        sendGroupHistory: async (jid, receivers) => bundle(receivers),
+    };
+    assert.strictEqual(await gh.sendHistoryToNewMembers(sockAdmin, G, [{ lid: NEW }], { sleep: noSleep }), true);
+
+    // 6. Bundle accepted but receivers empty every time -> retry, then
+    //    throttled notice, false (never claim sent).
+    notices = [];
+    let emptyCalls = 0;
+    const sockEmpty = {
+        user: { id: BOT },
+        groupMetadata: async () => ({
+            subject: 'Test Group', memberShareGroupHistoryMode: 'all_member_share',
+            participants: [{ id: BOT }, { lid: NEW }],
+        }),
+        sendGroupHistory: async () => { emptyCalls++; return bundle([]); },
+    };
+    assert.strictEqual(await gh.sendHistoryToNewMembers(sockEmpty, G, [{ lid: NEW }],
+        { sleep: noSleep, now: 1765701000000, notifyImpl: async (t) => notices.push(t) }), false);
+    assert.strictEqual(emptyCalls, 3, 'retried before giving up');
+    assert.strictEqual(notices.length, 1);
+
+    // 7. Transient media-upload failure retries and then succeeds
+    //    (3b0ad20 behaviour kept).
+    let flaky = 0;
+    const sockFlaky = {
+        user: { id: BOT },
+        groupMetadata: async () => ({
+            subject: 'Test Group', memberShareGroupHistoryMode: 'all_member_share',
+            participants: [{ id: BOT }, { lid: NEW }],
+        }),
+        sendGroupHistory: async (jid, receivers) => {
+            if (++flaky < 2) throw new Error('Media upload failed on all hosts');
+            return bundle(receivers);
+        },
+    };
+    assert.strictEqual(await gh.sendHistoryToNewMembers(sockFlaky, G, [{ lid: NEW }],
+        { sleep: noSleep, backoffDelays: [0, 0] }), true);
+    assert.strictEqual(flaky, 2);
+
+    console.log('check-group-history: OK');
+})().catch((e) => { console.error(e); process.exit(1); });

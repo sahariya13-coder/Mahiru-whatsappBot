@@ -646,7 +646,7 @@ async function createXeonBotInc() {
                 if (mek.key?.isViewOnce || /view_once|absent/i.test(stubParams)) mek.message = {};
                 else continue;
             }
-            try { require('./lib/groupHistory').recordMessage(mek); } catch {}
+            try { require('./lib/groupHistory').recordMessage(mek, XeonBotInc); } catch {}
             mek.message = (Object.keys(mek.message)[0] === 'ephemeralMessage') ? mek.message.ephemeralMessage.message : mek.message
             if (mek.key && mek.key.remoteJid === 'status@broadcast') {
                 await handleStatus(XeonBotInc, { messages: [mek], type: chatUpdate.type });

@@ -40,3 +40,4 @@ session-sub2/
 
 # Live runtime copies of tracked data files (deploy pull must not wipe)
 data/*.local.json
+data/group-history.json
