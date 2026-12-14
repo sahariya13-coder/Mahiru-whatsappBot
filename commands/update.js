@@ -293,16 +293,18 @@ async function restartProcess(sock, chatId, message) {
     try {
         await sock.sendMessage(chatId, { text: '✅ আপডেট সম্পন্ন! বট রিস্টার্ট হচ্ছে…' }, { quoted: message });
     } catch {}
-    try {
-        // Preferred: PM2
-        await run('pm2 restart all');
-        return;
-    } catch {}
-    // Panels usually auto-restart when the process exits.
-    // Exit after a short delay to allow the above message to flush.
-    setTimeout(() => {
-        process.exit(0);
-    }, 500);
+    if (process.env.pm_id !== undefined) {
+        try {
+            // Under PM2, PM2 owns the process lifecycle.
+            await run('pm2 restart all');
+            return;
+        } catch {}
+    }
+    // Hosts do NOT auto-restart a clean exit (bot-hosting/Altare read it
+    // as Stopped), so spawn our own replacement process first, then exit.
+    // The child waits ~4s (lib/selfRestart) so lock/session/polling of
+    // this process are fully released before it connects.
+    require('../lib/selfRestart').selfRestart({ reason: 'update' });
 }
 
 /**
@@ -384,6 +386,7 @@ async function updateCommand(sock, chatId, message, zipOverride) {
 
 module.exports = updateCommand;
 module.exports.backupBeforeUpdate = backupBeforeUpdate;
+module.exports.restartProcess = restartProcess;
 module.exports.updateViaGit = updateViaGit;
 module.exports.parsePorcelain = parsePorcelain;
 module.exports.expectedError = expectedError;

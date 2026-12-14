@@ -3,6 +3,10 @@
  * Credits: MSK
  */
 process.env.TZ = 'Asia/Dhaka'; // sob time Bangladesh (Dhaka), server jekhanei hok
+// Self-restart child (after .update/restore): wait for the parent process
+// to fully exit before connecting anything, so instance lock / WhatsApp /
+// Telegram polling / Ryze never overlap with the old process.
+try { require('./lib/selfRestart').waitForSelfRestartDelay(); } catch {}
 const BOOT_AT = Date.now();
 const bootLog = (stage) => console.log(`[BOOT +${((Date.now()-BOOT_AT)/1000).toFixed(1)}s] ${stage}`);
 bootLog('process start');

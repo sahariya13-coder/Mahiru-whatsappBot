@@ -275,7 +275,8 @@ async function handleBackupMessage(sock, message, chatId, senderId, rawText) {
             text: '✅ রিস্টোর সফল হয়েছে।\nব্যাকআপের তারিখ: ' + (payload.createdAt || 'Unknown') +
                 '\nনিরাপদে Restore সম্পন্ন করতে বট Restart হচ্ছে।'
         }, { quoted: message });
-        setTimeout(() => process.exit(0), 1500);
+        // Hosts do not auto-restart a clean exit: spawn replacement first.
+        setTimeout(() => { try { require('../lib/selfRestart').selfRestart({ reason: 'backup-restore' }); } catch { process.exit(0); } }, 1000);
     } catch (error) {
         console.error('[BACKUP] Restore failed:', error);
         await sock.sendMessage(chatId, {
