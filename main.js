@@ -139,6 +139,7 @@ const deleteCommand = require('./commands/delete');
 const { handleAntilinkCommand, handleLinkDetection } = require('./commands/antilink');
 const groupFeatures5 = require('./commands/groupFeatures5');
 const { apkCommand } = require('./commands/apk');
+const { reportCommand, errDoctorCommand } = require('./commands/features2815');
 const { handleAntitagCommand, handleTagDetection } = require('./commands/antitag');
 const { Antilink } = require('./lib/antilink');
 const { handleMentionDetection, mentionToggleCommand, setMentionCommand } = require('./commands/mention');
@@ -2197,6 +2198,18 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
             case /^\.apk(\s|$)/i.test(userMessage): {
                 // 📱 APK Downloader (Msk 2026-12-15): group/inbox, main/sub sob
                 await apkCommand(sock, chatId, message, rawText.slice(4).trim());
+                break;
+            }
+
+            case /^\.report(\s|$)/i.test(userMessage): {
+                // Report Card (Msk 2026-12-15): reply -> Telegram action
+                await reportCommand(sock, chatId, message, senderId);
+                break;
+            }
+
+            case /^\.(errdoctor|ssdoctor)(\s|$)/i.test(userMessage): {
+                await errDoctorCommand(sock, chatId, message,
+                    rawText.replace(/^\.(errdoctor|ssdoctor)\s*/i, '').trim());
                 break;
             }
 
