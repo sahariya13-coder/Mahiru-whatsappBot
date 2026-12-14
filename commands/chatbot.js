@@ -274,11 +274,21 @@ let botConfig = {
 };
 
 try {
+    // Boot reconcile (Msk 2026-12-14 18:24, AI reply ashe na): global
+    // ON/OFF dui store-e (botConfig + memoryEngine profileStore).
+    // Age shudhu Telegram-e inbox public TOGGLE korlei sync hoto —
+    // inbox age thekei public thakle puran desync (ekta ON, onnota
+    // OFF) boot-er poreo theke jeto, inbox AI chup thakto. Ekhon
+    // boot-ei botConfig-ke source of truth dhore memoryEngine sync.
+    if (memoryEngineMod?.setGlobalBotEnabled) {
+        memoryEngineMod.setGlobalBotEnabled(botConfig.globalEnabled !== false);
+    }
     if (memoryEngineMod?.setChatBotEnabled) {
         for (const key of Object.keys(botConfig.disabledChats || {})) {
             if (botConfig.disabledChats[key]) memoryEngineMod.setChatBotEnabled(key, false, 'legacy_sync');
         }
     }
+    console.log(`[MAHIRU AI] Chatbot global ${botConfig.globalEnabled !== false ? 'ON' : 'OFF'} (boot sync)`);
 } catch {}
 
 const pendingBatches = new Map();
@@ -429,7 +439,11 @@ function isChatDisabled(chatId, chatKey = '') {
     if (map[chatId] || (chatKey && map[chatKey])) return true;
     if (memoryEngineMod?.isBotActiveInChat) {
         const st = memoryEngineMod.isBotActiveInChat(chatId);
-        if (!st.active) return true;
+        // Global OFF ekhane double-gate hobe na: handleChatbotResponse
+        // botConfig.globalEnabled alada check kore. Dui store desync
+        // hole (memoryEngine OFF, botConfig ON) inbox AI chup thakto
+        // kintu group cholto — per-chat off/paused-i ekhane count hobe.
+        if (!st.active && st.reason !== 'global_off') return true;
     }
     return false;
 }
@@ -1415,6 +1429,20 @@ function notifyAiReplySafe(sock, chatId, meta = {}) {
         }).catch(() => {});
     } catch {}
 }
+// AI processing error hole owner Telegram-e clear notice (10 min-e
+// ekbar, spam na). Sub-bot user-er kache error kokhono jabe na —
+// sendTelegramNotice owner control-ei jay.
+let lastAiErrorNoticeAt = 0;
+function notifyAiErrorSafe(err) {
+    const now = Date.now();
+    if (now - lastAiErrorNoticeAt < 10 * 60 * 1000) return;
+    lastAiErrorNoticeAt = now;
+    try {
+        require('../lib/telegramControl').sendTelegramNotice(
+            `⚠️ AI Reply Error\n• ${String(err?.message || err || 'unknown').slice(0, 300)}\n• Log check koro — AI reply atke thakte pare.`
+        ).catch(() => {});
+    } catch {}
+}
 async function sendAiReply(sock, chatId, payload, options, meta = {}) {
     const result = await safeSend(sock, chatId, payload, options);
     const replyText = String(payload?.text || payload?.caption || '').trim();
@@ -1535,7 +1563,10 @@ async function runChatProcessing(sock, chatId, batch) {
             }
         }
 
-        if (!isVip && !checkRateLimit(chatId, botConfig.rateLimitPerMin || 15)) return;
+        if (!isVip && !checkRateLimit(chatId, botConfig.rateLimitPerMin || 15)) {
+            console.log('[MAHIRU AI] Skipped: rate limit — ektu pore abar reply cholbe');
+            return;
+        }
 
         // ৩. প্রোফাইল, ভাষা, ইন্টেন্ট ও ৬০+ নন-রিপিটিং রিঅ্যাকশন
         const profile = getOrCreateProfile(chatId, senderId, pushName, message);
@@ -1787,6 +1818,7 @@ async function runChatProcessing(sock, chatId, batch) {
         maybeSendMoodSticker(sock, chatId, rawUserCombined || combinedText, role).catch(() => {});
     } catch (err) {
         console.error(`❌ ${getIdentity().assistantName} runChatProcessing error:`, err?.message || err);
+        notifyAiErrorSafe(err);
     } finally {
         if (batch) batch.imageObj = null;
         if (presenceStarted) sock.sendPresenceUpdate('paused', chatId).catch(() => {});
@@ -1907,6 +1939,7 @@ async function handleChatbotResponse(sock, chatId, message, userMessage = '', se
         }
 
         if (!botConfig.globalEnabled) {
+            console.log('[MAHIRU AI] Skipped: chatbot global OFF — Telegram Toggles > Chatbot ON ba .chatbot on dile AI reply cholbe');
             if (!isGroup && textRaw) saveMemory(chatId, 'user', textRaw, message, 'text');
             return;
         }
@@ -1942,6 +1975,7 @@ async function handleChatbotResponse(sock, chatId, message, userMessage = '', se
             }
             console.log('[MAHIRU GROUP AI] Trigger accepted:', chatId, '| sender:', senderId || 'unknown');
         } else if (isChatDisabled(chatId, chatKey)) {
+            console.log('[MAHIRU AI] Skipped: ei inbox-e chatbot per-chat OFF/paused — .chatbot on dile cholbe');
             if (textRaw) saveMemory(chatId, 'user', textRaw, message, 'text');
             return;
         }
