@@ -401,6 +401,21 @@ def get_reward_days():
 _ADMIN_SETTINGS_LOCK = threading.Lock()
 _ADMIN_AWAIT = {}  # admin_id -> "pause_msg" | "whitelist_add" | "whitelist_del"
 _PAUSE_MSG_DEFAULT = "⏸️ Bot এখন সাময়িকভাবে বন্ধ আছে। একটু পরে আবার try করো।"
+# Claim amount label: ONE configurable value in code — every Claim button
+# display reads from here. Admin changes it from Bot Control / /claimlabel.
+# Label only: claim logic (streak/spin/campaign/milestone) unchanged.
+_CLAIM_LABEL_DEFAULT = "1.5M"
+def _clean_claim_label(v):
+    t = str(v or "").strip()
+    t = re.sub(r"^[🎁\s]*", "", t)
+    t = re.sub(r"(?i)^claim\s+", "", t).strip()
+    if not t or len(t) > 16 or not re.fullmatch(r"[0-9][0-9.,]*\s*[KkMmBb]?", t):
+        return None
+    return t.replace(" ", "").upper()
+def get_claim_label():
+    return get_ryze_admin_settings()["claim_label"]
+def claim_button_label():
+    return f"🎁 Claim {get_claim_label()}"
 def _admin_settings_path():
     base = os.environ.get("DATA_DIR", "").strip() or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "ryze")
     return os.path.join(base, "ryze_admin_settings.json")
@@ -421,8 +436,9 @@ def get_ryze_admin_settings():
             pass
     msg = str(d.get("pause_message") or "").strip() or _PAUSE_MSG_DEFAULT
     return {"paused": bool(d.get("paused", False)), "pause_message": msg[:500],
-            "whitelist": wl[:500], "admin_alerts": bool(d.get("admin_alerts", True))}
-def save_ryze_admin_settings(paused=None, pause_message=None, whitelist=None, admin_alerts=None):
+            "whitelist": wl[:500], "admin_alerts": bool(d.get("admin_alerts", True)),
+            "claim_label": _clean_claim_label(d.get("claim_label")) or _CLAIM_LABEL_DEFAULT}
+def save_ryze_admin_settings(paused=None, pause_message=None, whitelist=None, admin_alerts=None, claim_label=None):
     with _ADMIN_SETTINGS_LOCK:
         cur = get_ryze_admin_settings()
         if paused is not None: cur["paused"] = bool(paused)
@@ -439,6 +455,8 @@ def save_ryze_admin_settings(paused=None, pause_message=None, whitelist=None, ad
                     pass
             cur["whitelist"] = wl[:500]
         if admin_alerts is not None: cur["admin_alerts"] = bool(admin_alerts)
+        if claim_label is not None:
+            cur["claim_label"] = _clean_claim_label(claim_label) or _CLAIM_LABEL_DEFAULT
         path = _admin_settings_path(); os.makedirs(os.path.dirname(path), exist_ok=True)
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f: json.dump(cur, f)
@@ -4851,7 +4869,7 @@ def show_streak_view(chat_id, user, message_id=None, reply_to_message_id=None):
         "</blockquote>"
     )
     markup = InlineKeyboardMarkup()
-    markup.row(pbtn(L(lang, "🎁 Claim 1.5M", "🎁 Claim 1.5M"), callback_data="claim_daily_coins", style="success"))
+    markup.row(pbtn(claim_button_label(), callback_data="claim_daily_coins", style="success"))
     markup.row(
         pbtn(L(lang, "📱 My SIMs", "📱 আমার SIM"), callback_data="my_sims", style="primary"),
         pbtn(L(lang, "⏰ Auto-Claim", "⏰ অটো-ক্লেইম"), callback_data="autoclaim_menu", style="primary")
@@ -4883,6 +4901,7 @@ def build_help_text(user=None):
         lines.append("• <code>/pause</code> — bot pause/resume (whitelist ছাড়া সবাই বন্ধ)")
         lines.append("• <code>/whitelist</code> — pause-এর মধ্যেও চলবে এমন user list")
         lines.append("• <code>/alerts</code> — admin instant alert ON/OFF")
+        lines.append("• <code>/claimlabel</code> — Claim button-এর সংখ্যা বদলানো (শুধু লেখা, coin একই)")
         lines.append("• <code>/claimall</code> — সবার auto-claim এখনই চালানো")
         lines.append("• <code>/refertarget</code> — refer target, reward ও force-join")
         lines.append("• <code>/backup</code> — backup file পাঠানো")
@@ -4913,8 +4932,10 @@ def build_bot_control_admin():
     lines = [apply_flow("", title="Bot Control") + "\n"]
     lines.append(f"1. Bot Pause — {'ON' if paused else 'OFF'} {'✅' if paused else '❌'}")
     lines.append(f"2. Admin Alerts — {'ON' if alerts else 'OFF'} {'✅' if alerts else '❌'}")
+    lines.append(f"3. Claim Amount Label — <code>Claim {esc(st['claim_label'])}</code> 🎁")
     lines.append(f"\n⏸️ <b>Bot:</b> {'🔴 PAUSED — শুধু Admin + Whitelist চলবে, auto-claim background-এ চলবে' if paused else '🟢 ON — সবার জন্য খোলা'}")
     lines.append(f"💬 <b>Pause Message:</b> {esc(st['pause_message'])}")
+    lines.append("🎁 <b>Claim Label:</b> এইটা শুধু button-এর লেখা — আসল coin claim logic অনুযায়ীই আসবে, label বদলাইলে coin বাড়বে/কমবে না।")
     lines.append(f"👥 <b>Whitelist:</b> <code>{len(wl)}</code> user" + (": " + ", ".join(f"<code>{x}</code>" for x in wl[:20]) if wl else ""))
     markup = InlineKeyboardMarkup(row_width=2)
     markup.row(
@@ -4924,6 +4945,10 @@ def build_bot_control_admin():
              style="success" if alerts else "danger")
     )
     markup.row(pbtn("💬 Pause Message", callback_data="admin_bot_pause_msg", style="primary"))
+    markup.row(
+        pbtn(f"🎁 Claim Label · {st['claim_label']}", callback_data="admin_bot_claim_label", style="success"),
+        pbtn("↩️ Reset Claim Label", callback_data="admin_bot_claim_label_reset", style="primary")
+    )
     markup.row(
         pbtn("➕ Whitelist Add", callback_data="admin_bot_wl_add", style="success"),
         pbtn("🗑 Whitelist Remove", callback_data="admin_bot_wl_del", style="danger")
@@ -4988,7 +5013,7 @@ def build_main_menu(user=None):
 
     if is_logged_in:
         markup.row(pbtn(
-            L(lang, "🎁 Claim 1.5M", "🎁 Claim 1.5M"),
+            claim_button_label(),
             callback_data="claim_daily_coins",
             style="success"
         ))
@@ -5404,7 +5429,7 @@ def show_coin_balance_view(chat_id, user, message_id=None):
 
     markup = InlineKeyboardMarkup()
     markup.row(pbtn(
-        L(lang, "🎁 Claim 1.5M", "🎁 Claim 1.5M"),
+        claim_button_label(),
         callback_data="claim_daily_coins",
         style="success"
     ))
@@ -5438,7 +5463,7 @@ def show_coins_menu_view(chat_id, user, message_id=None, reply_to_message_id=Non
     )
     markup = InlineKeyboardMarkup()
     markup.row(pbtn(
-        L(lang, "🎁 Claim 1.5M", "🎁 Claim 1.5M"),
+        claim_button_label(),
         callback_data="claim_daily_coins",
         style="success"
     ))
@@ -6490,14 +6515,16 @@ def handle_callbacks(call):
     elif data == "admin_bot_control" or data.startswith("admin_bot_"):
         if user_id != ADMIN_ID:
             _safe_answer("⛔ Admin only", show_alert=True)
-        elif data in ("admin_bot_pause_msg", "admin_bot_wl_add", "admin_bot_wl_del"):
+        elif data in ("admin_bot_pause_msg", "admin_bot_wl_add", "admin_bot_wl_del", "admin_bot_claim_label"):
             _ADMIN_AWAIT[user_id] = {"admin_bot_pause_msg": "pause_msg",
                                      "admin_bot_wl_add": "whitelist_add",
-                                     "admin_bot_wl_del": "whitelist_del"}[data]
+                                     "admin_bot_wl_del": "whitelist_del",
+                                     "admin_bot_claim_label": "claim_label"}[data]
             _safe_answer()
             _prompt = {"pause_msg": "💬 <b>Pause Message</b>\n\nBot pause থাকলে user যেই message দেখবে, ওইটা type করে পাঠাও:",
                        "whitelist_add": "➕ <b>Whitelist Add</b>\n\nUser-এর Telegram numeric ID type করে পাঠাও:",
-                       "whitelist_del": "🗑 <b>Whitelist Remove</b>\n\nUser-এর Telegram numeric ID type করে পাঠাও:"}[_ADMIN_AWAIT[user_id]]
+                       "whitelist_del": "🗑 <b>Whitelist Remove</b>\n\nUser-এর Telegram numeric ID type করে পাঠাও:",
+                       "claim_label": f"🎁 <b>Claim Amount Label</b>\n\nবর্তমান: <code>Claim {esc(get_claim_label())}</code>\nনতুন সংখ্যা type করে পাঠাও — যেমন <code>2M</code>, <code>500K</code>, <code>1.5M</code>।\n\n⚠️ এইটা শুধু button-এর লেখা, আসল coin claim logic অনুযায়ীই আসবে।"}[_ADMIN_AWAIT[user_id]]
             _m = InlineKeyboardMarkup(row_width=1)
             _m.row(pbtn("❌ Cancel", callback_data="admin_bot_control", style="danger"))
             render_view(call.message.chat.id, _prompt, reply_markup=_m, message_id=call.message.message_id)
@@ -6505,6 +6532,9 @@ def handle_callbacks(call):
             if data == "admin_bot_pause_toggle":
                 _st = save_ryze_admin_settings(paused=not get_ryze_admin_settings()["paused"])
                 _safe_answer("⏸️ Bot paused" if _st["paused"] else "▶️ Bot resumed", show_alert=True)
+            elif data == "admin_bot_claim_label_reset":
+                _st = save_ryze_admin_settings(claim_label=_CLAIM_LABEL_DEFAULT)
+                _safe_answer(f"↩️ Claim label reset: Claim {_st['claim_label']}", show_alert=True)
             elif data == "admin_bot_alerts_toggle":
                 _st = save_ryze_admin_settings(admin_alerts=not get_ryze_admin_settings()["admin_alerts"])
                 _safe_answer("🔔 Admin alerts ON" if _st["admin_alerts"] else "🔕 Admin alerts OFF", show_alert=True)
@@ -7158,6 +7188,26 @@ def cmd_alerts(message):
     _t, _m = build_bot_control_admin()
     ui_send(message.chat.id, _t, reply_markup=_m)
 
+@bot.message_handler(commands=["claimlabel"])
+def cmd_claimlabel(message):
+    if not ensure_private_message(message) or message.from_user.id != ADMIN_ID:
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    arg = parts[1].strip() if len(parts) > 1 else ""
+    if arg.lower() in ("reset", "default"):
+        save_ryze_admin_settings(claim_label=_CLAIM_LABEL_DEFAULT)
+        ui_send(message.chat.id, f"↩️ Claim label reset: <b>Claim {_CLAIM_LABEL_DEFAULT}</b>")
+    elif arg:
+        _lbl = _clean_claim_label(arg)
+        if _lbl:
+            save_ryze_admin_settings(claim_label=_lbl)
+            ui_send(message.chat.id, f"✅ Claim label saved: <b>Claim {esc(_lbl)}</b>\n<i>শুধু button-এর লেখা, আসল coin claim logic অনুযায়ীই আসবে।</i>")
+        else:
+            ui_send(message.chat.id, "❌ ঠিক format-এ দাও — যেমন <code>/claimlabel 2M</code>")
+            return
+    _t, _m = build_bot_control_admin()
+    ui_send(message.chat.id, _t, reply_markup=_m)
+
 @bot.message_handler(commands=["claimall"])
 def cmd_claimall(message):
     if not ensure_private_message(message):
@@ -7581,6 +7631,13 @@ def handle_text_inputs(message):
         if _what == "pause_msg":
             save_ryze_admin_settings(pause_message=text)
             ui_send(message.chat.id, "✅ Pause message saved")
+        elif _what == "claim_label":
+            _lbl = _clean_claim_label(text)
+            if _lbl:
+                save_ryze_admin_settings(claim_label=_lbl)
+                ui_send(message.chat.id, f"✅ Claim label saved: <b>Claim {esc(_lbl)}</b>\n<i>শুধু button-এর লেখা বদলাইছে, আসল coin claim logic অনুযায়ীই আসবে।</i>")
+            else:
+                ui_send(message.chat.id, "❌ ঠিক format-এ দাও — যেমন <code>2M</code>, <code>500K</code>, <code>1.5M</code> (সর্বোচ্চ 16 character)")
         elif text.isdigit() and int(text) > 0:
             wl = get_ryze_admin_settings()["whitelist"]; tid = int(text)
             if _what == "whitelist_add" and tid not in wl:

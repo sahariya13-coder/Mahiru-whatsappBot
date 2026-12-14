@@ -12,7 +12,7 @@ for frag in ["api_get_gamification_components(user)", "daily_games_data", "gamec
              "/GamificationUserService/usertransaction/activity/played",
              "/GamificationUserService/usertransaction/activity/rewardwon",
              "api_get_targeted_campaigns", "api_claim_targeted_campaign_reward",
-             "def handle_milestone_claim", "Claim 1.5M", "coins_before=before_coins",
+             "def handle_milestone_claim", "claim_button_label()", "coins_before=before_coins",
              "observed_delta"]:
     assert frag in s, frag
 # order of 4-step sequence in claim function
