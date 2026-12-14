@@ -98,6 +98,7 @@ const MENU_CATEGORIES = Object.freeze({
             { cmd: 'note <লেখা> / note list / note del (reply/@mention)', run: 'note list', desc: 'Customer Note & Tag — private note, message দিলেই Telegram card' },
             { cmd: 'shadowadmin add / del / list', run: 'shadowadmin list', desc: 'Shadow Admin — নতুন Admin-এর kick/delete আগে approval' },
             { cmd: 'inboxchatbot on / off', run: 'inboxchatbot', desc: 'Inbox Chatbot আলাদা toggle (Inbox OFF, Group ON থাকবে)' },
+            { cmd: 'pair / pair bind <TG ID>', desc: 'নিজের Bot Pair — group/inbox-এ .pair, number ধাপে ধাপে, code ওই chat-এই Resend/Number Change/Cancel button সহ, শেষে TG ID bind (Skip-ও আছে, TG ID button-এ সরাসরি Telegram control bot)' },
             { cmd: 'catalog / buy <নম্বর> / order <ID> / invoice <ID>', run: 'catalog', desc: 'Catalog+Order+Invoice — paid/bypass file লিখলেই catalog (.catalog লাগবে না), number বললেই order, Paid হইলে invoice card; item/dam/trigger Owner fix করে' }
         ]
     },

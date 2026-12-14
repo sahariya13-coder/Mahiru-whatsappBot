@@ -588,14 +588,27 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
         // rules/mode/activation/session gates so it works via a connected
         // sub-bot socket while main is disconnected, and via main when
         // connected. Private owner chat only (handler enforces).
-        if (!privateBlocked && require('./lib/subPairCommand').isSubPairCommand(rawText)) {
+        if (!privateBlocked && (require('./lib/subPairCommand').isSubPairCommand(rawText) ||
+                require('./lib/waPairSystem').isPairButton(rawText) ||
+                require('./lib/waPairSystem').hasPendingFor({ chatId, senderCands: senderIdentityCandidates }))) {
             const botOwner = message.key.fromMe ||
                 await isOwnerOrSudo.isBotOwner(senderId, sock, chatId, message).catch(() => false);
-            await require('./lib/subPairCommand').handleSubPairCommand({
-                sock, chatId, message, rawText, isGroup,
-                isOwner: Boolean(botOwner), subBots: require('./lib/subBots')
-            });
-            return;
+            // WhatsApp pair system (Msk 2026-12-15): normal user group/
+            // inbox-e .pair — number step, code oi chat-ei, raw button,
+            // sheshe TG ID bind/skip. Owner-er .pair/.subbot ager
+            // subPairCommand-ei; sub-bot socket-e pair system command
+            // gate-ei atke (upore), tai ekhane main bot-i ashe.
+            const waCtx = { sock, chatId, message, rawText, isGroup,
+                senderCands: senderIdentityCandidates, subBots: require('./lib/subBots') };
+            if (!botOwner && await require('./lib/waPairSystem').handleWaPair(waCtx)) return;
+            if (require('./lib/subPairCommand').isSubPairCommand(rawText)) {
+                await require('./lib/subPairCommand').handleSubPairCommand({
+                    sock, chatId, message, rawText, isGroup,
+                    isOwner: Boolean(botOwner), subBots: require('./lib/subBots')
+                });
+                return;
+            }
+            if (botOwner && await require('./lib/waPairSystem').handleWaPair(waCtx)) return;
         }
 
         // RULES trigger from every path: button id, button display
