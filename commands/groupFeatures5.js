@@ -116,15 +116,21 @@ async function handle(sock, chatId, userMessage, senderId, message, ctx = {}) {
         return send(sock, chatId, pollText(F.getCfg(chatId)), message);
     }
     if (cmd === '.giveaway' || cmd === '.ga') {
+        if (arg === 'prize' || arg === 'vault') { if (!await needAdmin()) return;
+            return prizeVaultCmd(sock, chatId, parts, rest, message); }
         if (arg === 'start') { if (!await needAdmin()) return;
-            // .giveaway start <prize> [minute] [w<winner count>]  e.g. start 100MB 10 w3
-            let tail = rest.slice(5).trim(), winners = 1;
+            // .giveaway start <prize> [minute] [w<winner>] [p<vault no>]
+            let tail = rest.slice(5).trim(), winners = 1, prizeId = '';
+            const pm = tail.match(/\s+p(\d+)\s*$/i);
+            if (pm) { const it = F.listPrizes()[parseInt(pm[1]) - 1];
+                if (!it) return send(sock, chatId, '🎁 Prize Vault-এ ওই নম্বর নাই। .giveaway prize list দেখো।', message);
+                prizeId = it.id; tail = tail.slice(0, pm.index).trim(); }
             const wm = tail.match(/\s+w(\d+)\s*$/i);
             if (wm) { winners = F.clampWinners(wm[1]); tail = tail.slice(0, wm.index).trim(); }
             const m = tail.match(/^(.*?)(?:\s+(\d+)\s*m?)?$/);
             const prize = (m?.[1] || '').trim() || 'Giveaway';
             const mins = m?.[2] ? parseInt(m[2]) : 0;
-            return startGiveaway(sock, chatId, prize, mins, senderId, message, winners); }
+            return startGiveaway(sock, chatId, prize, mins, senderId, message, winners, prizeId); }
         if (arg === 'winners' || arg === 'winner') { if (!await needAdmin()) return;
             let n; const c = F.setCfg(chatId, c => n = F.giveawaySetWinners(c, parts[2]));
             if (!n) return send(sock, chatId, '🎁 এখন কোনো Giveaway চলতাছে না।', message);
@@ -179,9 +185,88 @@ function clearGaTimer(chatId) {
     const t = gaTimers.get(gaKey(chatId));
     if (t) { clearTimeout(t); gaTimers.delete(gaKey(chatId)); }
 }
-async function startGiveaway(sock, chatId, prize, mins, by, message, winnerCount = 1) {
+// Prize Vault WhatsApp: .giveaway prize list / add <name> | <text/link>
+// / media-te reply diye .giveaway prize add <name> / del <n>
+async function prizeVaultCmd(sock, chatId, parts, rest, message) {
+    const sub = (parts[2] || 'list').toLowerCase();
+    const list = F.listPrizes();
+    if (sub === 'list') return send(sock, chatId, list.length
+        ? '🎁 *Prize Vault*\n' + list.map((p, i) =>
+            `${i + 1}. ${p.name} (${p.type === 'file' ? '📎 ' + (p.fileName || 'file') : p.type})`).join('\n') +
+          '\n\nStart-এ select: .giveaway start <prize> <minute> w<winner> p<নম্বর>'
+        : '🎁 Prize Vault খালি।\nAdd: .giveaway prize add <name> | <text/link>\nবা file/media-তে reply দিয়া .giveaway prize add <name>', message);
+    if (sub === 'del' || sub === 'delete') {
+        const it = list[parseInt(parts[3]) - 1];
+        if (!it) return send(sock, chatId, '🎁 ওই নম্বর নাই। .giveaway prize list দেখো।', message);
+        F.deletePrize(it.id);
+        return send(sock, chatId, `🗑️ Prize delete হইছে: ${it.name}`, message);
+    }
+    if (sub === 'add') {
+        const body = rest.replace(/^\S+\s+\S+\s*/i, '').trim();
+        const [nameRaw, ...textParts] = body.split('|');
+        const name = (nameRaw || '').trim().slice(0, 100);
+        const text = textParts.join('|').trim();
+        if (!name) return send(sock, chatId,
+            '🎁 ব্যবহার: .giveaway prize add <name> | <text/link>\nবা file/media-তে reply দিয়া .giveaway prize add <name>', message);
+        const quoted = message?.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+        const mediaMsg = quoted && (quoted.imageMessage || quoted.videoMessage ||
+            quoted.documentMessage || quoted.audioMessage || quoted.stickerMessage);
+        if (mediaMsg && !text) {
+            try {
+                const { downloadMediaMessage } = require('@whiskeysockets/baileys');
+                const qm = { key: { remoteJid: chatId,
+                    id: message.message.extendedTextMessage.contextInfo.stanzaId,
+                    participant: message.message.extendedTextMessage.contextInfo.participant },
+                    message: quoted };
+                const buf = await downloadMediaMessage(qm, 'buffer', {});
+                if (!buf?.length || buf.length > 10 * 1024 * 1024)
+                    return send(sock, chatId, '🎁 File 10 MB-এর বেশি হইলে রাখা যাইবো না।', message);
+                const mime = mediaMsg.mimetype || 'application/octet-stream';
+                const rec = F.addPrize({ name, type: 'file', mime,
+                    fileName: mediaMsg.fileName || (name + '.' + (mime.split('/')[1] || 'bin')),
+                    data: buf.toString('base64') });
+                return send(sock, chatId, `✅ Prize Vault-এ রাখা হইছে: ${rec.name} (নম্বর ${F.listPrizes().length})`, message);
+            } catch (e) { return send(sock, chatId, '❌ File রাখা যায় নাই: ' + e.message, message); }
+        }
+        if (!text) return send(sock, chatId,
+            '🎁 Text/link দাও: .giveaway prize add <name> | <text/link>', message);
+        const rec = F.addPrize({ name, type: /^https?:\/\//i.test(text) ? 'link' : 'text', text });
+        return send(sock, chatId, `✅ Prize Vault-এ রাখা হইছে: ${rec.name} (নম্বর ${F.listPrizes().length})`, message);
+    }
+    return send(sock, chatId, '🎁 .giveaway prize list / add / del <নম্বর>', message);
+}
+async function deliverPrize(sock, winnerJid, item, prizeName) {
+    const head = `🎉 অভিনন্দন! Giveaway Winner হইছো\n• Prize: ${prizeName}\n\nতোমার prize 👇`;
+    if (item.type === 'file' && item.data) {
+        const buf = Buffer.from(item.data, 'base64');
+        const mime = item.mime || 'application/octet-stream';
+        const content = mime.startsWith('image/') ? { image: buf, caption: head }
+            : mime.startsWith('video/') ? { video: buf, caption: head }
+            : mime.startsWith('audio/') ? { audio: buf, mimetype: mime }
+            : { document: buf, mimetype: mime, fileName: item.fileName || 'prize', caption: head };
+        if (mime.startsWith('audio/')) await sock.sendMessage(winnerJid, { text: head });
+        await sock.sendMessage(winnerJid, content);
+    } else {
+        await sock.sendMessage(winnerJid, { text: head + '\n\n' + (item.text || '') });
+    }
+}
+async function gaTelegramReport(sock, text) {
+    try { await require('../lib/telegramControl').sendTelegramNotice(text, null, { sock }); } catch {}
+}
+const gaEditAt = new Map();
+async function gaEditEntryCount(sock, chatId) {
+    try {
+        const c = F.getCfg(chatId), key = c.giveaway?.postKey;
+        if (!key?.id || !c.giveaway?.open) return;
+        const k = gaKey(chatId), now = Date.now();
+        if (now - (gaEditAt.get(k) || 0) < 15000) return;
+        gaEditAt.set(k, now);
+        await sock.sendMessage(chatId, { text: gaText(c), edit: key });
+    } catch {}
+}
+async function startGiveaway(sock, chatId, prize, mins, by, message, winnerCount = 1, prizeId = '') {
     clearGaTimer(chatId);
-    const c = F.setCfg(chatId, c => F.giveawayStart(c, prize, by, mins, winnerCount));
+    const c = F.setCfg(chatId, c => F.giveawayStart(c, prize, by, mins, winnerCount, prizeId));
     const endsAt = c.giveaway.endsAt, scope = botScope.currentScope();
     if (mins > 0) {
         const t = setTimeout(() => {
@@ -207,10 +292,11 @@ async function startGiveaway(sock, chatId, prize, mins, by, message, winnerCount
     // tap silent + tap message delete try (upore join handler).
     let pollSent = null;
     try {
-        await sendInteractiveCard(sock, chatId, {
+        const card = await sendInteractiveCard(sock, chatId, {
             body: gaText(c), headerTitle: '🎁 Giveaway',
             buttons: [], quoted: message || null,
-        }).catch(() => {});
+        }).catch(() => null);
+        if (card?.key) F.setCfg(chatId, c => { if (c.giveaway) c.giveaway.postKey = card.key; });
         pollSent = await sock.sendMessage(chatId, { poll: {
             name: `🎁 Giveaway Join — Prize: ${String(prize).slice(0, 100)}`,
             values: [GA_JOIN_OPTION, GA_NO_OPTION], selectableCount: 1,
@@ -233,12 +319,14 @@ async function startGiveaway(sock, chatId, prize, mins, by, message, winnerCount
     });
     return F.setCfg(chatId, c => { if (c.giveaway?.open) c.giveaway.joinMode = 'button'; });
 }
-async function endGiveaway(sock, chatId, message) {
+async function endGiveaway(sock, chatId, message, opts = {}) {
     clearGaTimer(chatId);
     let out; const c = F.setCfg(chatId, c => out = F.giveawayEnd(c));
     if (!out?.winners?.length) {
         await send(sock, chatId, '🎁 Giveaway শেষ — কেউ যোগ হয় নাই।', message);
-        return { out, cfg: c, winnerNames: [] };
+        if (opts.telegramReport !== false) await gaTelegramReport(sock,
+            `🎁 Giveaway শেষ — কেউ যোগ হয় নাই।\n• Prize: ${c.giveaway?.prize || ''}`);
+        return { out, cfg: c, winnerNames: [], prizeDelivered: 0, prizeFailed: 0 };
     }
     const tags = [], mentions = [], winnerNames = [];
     for (const w of out.winners) {
@@ -251,7 +339,19 @@ async function endGiveaway(sock, chatId, message) {
         `🎉 *Giveaway Winner (${out.winners.length} জন)*\n• Prize: ${c.giveaway.prize}\n` +
         tags.map((t, i) => `${i + 1}. ${t}`).join('\n') + `\n• মোট entry: ${out.total}`,
         message, mentions.length ? { mentions } : {});
-    return { out, cfg: c, winnerNames };
+    // Prize Vault select thakle prize shudhu winner private-e jabe,
+    // group-e na. Ekadhik winner sobar kache. Na thakle shudhu naam.
+    let prizeDelivered = 0, prizeFailed = 0;
+    const item = c.giveaway.prizeId ? F.getPrize(c.giveaway.prizeId) : null;
+    if (item) for (const w of out.winners) {
+        try { await deliverPrize(sock, w, item, c.giveaway.prize); prizeDelivered++; }
+        catch (e) { prizeFailed++; console.warn('[GROUP5] prize deliver:', e.message); }
+    }
+    if (opts.telegramReport !== false) await gaTelegramReport(sock,
+        `🎉 Giveaway Winner group-এ broadcast হইছে\n• Prize: ${c.giveaway.prize}\n` +
+        `• Winner: ${winnerNames.join(', ')}\n• মোট entry: ${out.total}` +
+        (item ? `\n• Prize private-এ পাঠানো: ${prizeDelivered} জন${prizeFailed ? `, fail ${prizeFailed} জন` : ''}` : ''));
+    return { out, cfg: c, winnerNames, prizeDelivered, prizeFailed };
 }
 async function cancelGiveaway(sock, chatId, message) {
     clearGaTimer(chatId);
@@ -327,6 +427,7 @@ async function handlePollVote(sock, message) {
         if (selected.includes(gaOptionHash(GA_JOIN_OPTION)))
             F.setCfg(chatId, c => F.giveawayJoin(c, entryId, message.pushName || ''));
         else F.setCfg(chatId, c => F.giveawayLeave(c, entryId));
+        await gaEditEntryCount(sock, chatId);
         return true;
     } catch (e) { console.warn('[GROUP5] giveaway poll vote:', e.message); return false; }
 }

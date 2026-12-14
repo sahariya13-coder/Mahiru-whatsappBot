@@ -48,6 +48,8 @@ r = sf.answer('g1@g.us', 'u1@lid', 'abc'); // bhul number -> abar jiggesh
 assert(r.reply.includes('⚠️'), r.reply);
 sf.answer('g1@g.us', 'u1@lid', '10');
 r = sf.answer('g1@g.us', 'u1@lid', '3');
+assert(r.reply.includes('Prize Vault'), r.reply);
+r = sf.answer('g1@g.us', 'u1@lid', 'Skip');
 assert(r.reply.includes('Confirm'), r.reply);
 r = sf.answer('g1@g.us', 'u1@lid', 'হ্যাঁ');
 assert.strictEqual(r.done, '.giveaway start 100MB 10 w3');

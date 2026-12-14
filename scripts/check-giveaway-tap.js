@@ -66,15 +66,30 @@ function encryptVote(secret, pollMsgId, creator, voter, optionName) {
         assert.strictEqual(await G.handlePollVote(sock, voteMsg(G.GA_JOIN_OPTION)), true);
         ga = F.getCfg(chat).giveaway;
         assert.strictEqual(ga.entries[voter], 'Voter', 'tap-e join');
-        assert.strictEqual(sent.length, before, 'join-e kono message/reply na');
+        assert(sent.slice(before).every(x => x.content.edit), 'join-e reply na, shudhu entry edit try');
         // Abar tap (already) — entry ekta-i, message nai
         await G.handlePollVote(sock, voteMsg(G.GA_JOIN_OPTION));
         assert.strictEqual(Object.keys(F.getCfg(chat).giveaway.entries).length, 1);
-        assert.strictEqual(sent.length, before);
+        assert(sent.slice(before).every(x => x.content.edit));
         // No option = leave, silent
         await G.handlePollVote(sock, voteMsg(G.GA_NO_OPTION));
         assert.strictEqual(Object.keys(F.getCfg(chat).giveaway.entries).length, 0, 'leave');
-        assert.strictEqual(sent.length, before, 'leave-eo message na');
+        assert(sent.slice(before).every(x => x.content.edit), 'leave-eo reply na');
+
+        // Prize Vault: text prize winner private-e, group-e na
+        const rec = F.addPrize({ name: 'Paid file prize', type: 'text', text: 'SECRET-PRIZE-TEXT' });
+        assert.strictEqual(F.listPrizes().length, 1);
+        await G.startGiveaway(sock, chat, 'Paid file', 0, 'admin', null, 1, rec.id);
+        F.setCfg(chat, c => F.giveawayJoin(c, '555@lid', 'Voter'));
+        const beforeEnd = sent.length;
+        const endR = await G.endGiveaway(sock, chat, null, { telegramReport: false });
+        assert.strictEqual(endR.prizeDelivered, 1, 'prize private deliver');
+        const priv = sent.slice(beforeEnd).filter(x => x.jid === '555@lid');
+        assert(priv.some(x => String(x.content.text || '').includes('SECRET-PRIZE-TEXT')), 'winner private prize');
+        const grp = sent.slice(beforeEnd).filter(x => x.jid === chat);
+        assert(grp.some(x => String(x.content.text || '').includes('Winner')), 'group winner broadcast');
+        assert(!grp.some(x => String(x.content.text || '').includes('SECRET-PRIZE-TEXT')), 'prize group-e na');
+        assert(F.deletePrize(rec.id) && F.listPrizes().length === 0, 'vault delete');
 
         // Fallback: poll fail hole quick_reply card, tap silent + delete try
         const sent2 = [];
