@@ -96,7 +96,8 @@ const MENU_CATEGORIES = Object.freeze({
             { cmd: 'payverify (payment screenshot-এ reply)', desc: 'Payment Verify — amount/TrxID format+duplicate check, Telegram-এ Approve card' },
             { cmd: 'note <লেখা> / note list / note del (reply/@mention)', run: 'note list', desc: 'Customer Note & Tag — private note, message দিলেই Telegram card' },
             { cmd: 'shadowadmin add / del / list', run: 'shadowadmin list', desc: 'Shadow Admin — নতুন Admin-এর kick/delete আগে approval' },
-            { cmd: 'inboxchatbot on / off', run: 'inboxchatbot', desc: 'Inbox Chatbot আলাদা toggle (Inbox OFF, Group ON থাকবে)' }
+            { cmd: 'inboxchatbot on / off', run: 'inboxchatbot', desc: 'Inbox Chatbot আলাদা toggle (Inbox OFF, Group ON থাকবে)' },
+            { cmd: 'catalog / buy <নম্বর> / order <ID> / invoice <ID>', run: 'catalog', desc: 'Catalog+Order+Invoice — paid/bypass file লিখলেই catalog (.catalog লাগবে না), number বললেই order, Paid হইলে invoice card; item/dam/trigger Owner fix করে' }
         ]
     },
     ai: {
@@ -124,6 +125,7 @@ const MENU_CATEGORIES = Object.freeze({
             { cmd: 'note <লেখা> / note list / note del', run: 'note list', desc: 'Customer Note & Tag — private note, Telegram card' },
             { cmd: 'shadowadmin add / del / list', run: 'shadowadmin list', desc: 'Shadow Admin — নতুন Admin-এর kick/delete আগে তোমার approval' },
             { cmd: 'inboxchatbot on / off', run: 'inboxchatbot', desc: 'Inbox Chatbot আলাদা toggle — Inbox OFF, Group Chatbot ON থাকবে; Telegram Toggles-এও আছে' },
+            { cmd: 'catalog add/edit/del, catalog trigger add/edit/del, order list/paid/delivered', run: 'catalog', desc: 'Catalog item/dam আর trigger word (কোন লেখা লিখলে catalog আসবে) তুমি fix করবা; Order Pending→Paid→Delivered, Paid-এ Invoice card; Telegram Catalog/Order-এও সব button' },
             { cmd: 'gai on / off', run: 'gai toggle', desc: 'Group AI কন্ট্রোল' },
             { cmd: 'iai on / off', run: 'iai toggle', desc: 'Inbox AI কন্ট্রোল' },
             { cmd: 'human on / off', run: 'human toggle', desc: 'Human persona কন্ট্রোল' },
@@ -263,7 +265,7 @@ const CATEGORY_ALIASES = Object.freeze({
     short: 'shortcuts', shortcut: 'shortcuts', shortcuts: 'shortcuts', pro: 'shortcuts',
     group: 'group', grp: 'group', g: 'group', admin: 'group',
     ai: 'ai', mahiru: 'ai', voice: 'ai', chatbot: 'ai',
-    owner: 'owner', root: 'owner', security: 'owner', sudo: 'owner', adm: 'owner', tempadmin: 'owner', tadmin: 'owner', payverify: 'owner', paymentverify: 'owner', note: 'owner', custnote: 'owner', shadowadmin: 'owner', shadow: 'owner', inboxchatbot: 'owner',
+    owner: 'owner', root: 'owner', security: 'owner', sudo: 'owner', adm: 'owner', tempadmin: 'owner', tadmin: 'owner', payverify: 'owner', paymentverify: 'owner', note: 'owner', custnote: 'owner', shadowadmin: 'owner', shadow: 'owner', inboxchatbot: 'owner', catalog: 'owner', shop: 'owner', order: 'owner', invoice: 'owner', buy: 'owner',
     media: 'media', dl: 'media', download: 'media', downloader: 'media', music: 'media',
     tools: 'tools', tool: 'tools', util: 'tools', general: 'tools',
     sticker: 'sticker', img: 'sticker', image: 'sticker',

@@ -141,6 +141,7 @@ const groupFeatures5 = require('./commands/groupFeatures5');
 const { apkCommand } = require('./commands/apk');
 const { reportCommand, errDoctorCommand } = require('./commands/features2815');
 const { payVerifyCommand, noteCommand, shadowCommand, shadowIntercept, inboxChatbotCommand } = require('./commands/features1215');
+const { shopAutoHandle, catalogCommand, buyCommand, orderCommand, invoiceCommand } = require('./commands/shop');
 const { sajanoCommand, logDoctorCommand, serverStatusCommand, learnCommand, handleLearnReaction, handleTeachMessage } = require('./commands/features451117');
 const { handleAntitagCommand, handleTagDetection } = require('./commands/antitag');
 const { Antilink } = require('./lib/antilink');
@@ -1332,6 +1333,11 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
             if (!isPublic && !isOwnerOrSudoCheck && !isGroup) {
                 console.log('[MAHIRU AI] Skipped: Inbox Mode private — AI reply hobe na');
             }
+            // Catalog trigger (Msk 2026-12-15): paid/bypass file likhlei
+            // .catalog charai catalog, number bollei order — AI reply na.
+            if (!message.key.fromMe) {
+                try { if (await shopAutoHandle(sock, chatId, message, senderId, rawText || userMessage)) return; } catch {}
+            }
             if (!isGroup && !message.key.fromMe) {
                 try { const f12 = require('./lib/features1215'); const note = f12.shouldNotifyNote(senderId);
                     if (note) await require('./lib/telegramControl').sendTelegramNotice(f12.noteCardText(note, rawText || userMessage), null, { sock, force: true }); } catch {}
@@ -2240,6 +2246,22 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
             case /^\.inboxchatbot(\s|$)/i.test(userMessage): {
                 if (!senderIsOwnerOrSudo && !message.key.fromMe) { await sock.sendMessage(chatId, { text: '📥 Inbox Chatbot শুধু Bot Owner/Sudo বদলাইতে পারবে।' }, { quoted: message }); break; }
                 await inboxChatbotCommand(sock, chatId, message, rawText.replace(/^\.inboxchatbot\s*/i, '').trim());
+                break;
+            }
+            case /^\.(catalog|shop)(\s|$)/i.test(userMessage): {
+                await catalogCommand(sock, chatId, message, senderId, rawText.replace(/^\.(catalog|shop)\s*/i, '').trim(), senderIsOwnerOrSudo || message.key.fromMe);
+                break;
+            }
+            case /^\.buy(\s|$)/i.test(userMessage): {
+                await buyCommand(sock, chatId, message, senderId, rawText.replace(/^\.buy\s*/i, '').trim());
+                break;
+            }
+            case /^\.order(\s|$)/i.test(userMessage): {
+                await orderCommand(sock, chatId, message, senderId, rawText.replace(/^\.order\s*/i, '').trim(), senderIsOwnerOrSudo || message.key.fromMe);
+                break;
+            }
+            case /^\.invoice(\s|$)/i.test(userMessage): {
+                await invoiceCommand(sock, chatId, message, senderId, rawText.replace(/^\.invoice\s*/i, '').trim(), senderIsOwnerOrSudo || message.key.fromMe);
                 break;
             }
             case /^\.(sajano|postsajano)(\s|$)/i.test(userMessage): {
