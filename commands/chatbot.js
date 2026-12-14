@@ -260,6 +260,7 @@ const loadedConfig = (() => { const c = loadJson(CONFIG_FILE, {}); return (c && 
 let botConfig = {
     version: getVersionClean(),
     globalEnabled: typeof loadedConfig?.globalEnabled === 'boolean' ? loadedConfig.globalEnabled : true,
+    globalEnabledExplicit: loadedConfig?.globalEnabledExplicit === true,
     disabledChats: loadedConfig?.disabledChats && typeof loadedConfig.disabledChats === 'object' ? loadedConfig.disabledChats : {},
     enabledGroups: loadedConfig?.enabledGroups && typeof loadedConfig.enabledGroups === 'object' ? loadedConfig.enabledGroups : {},
     humanMode: typeof loadedConfig?.humanMode === 'boolean' ? loadedConfig.humanMode : true,
@@ -280,6 +281,23 @@ try {
     // inbox age thekei public thakle puran desync (ekta ON, onnota
     // OFF) boot-er poreo theke jeto, inbox AI chup thakto. Ekhon
     // boot-ei botConfig-ke source of truth dhore memoryEngine sync.
+    // Inbox public = AI reply cholbe (Msk rule, Telegram toggle-eo
+    // sync hoy). Kintu inbox age thekei public thakle toggle event
+    // ashe na, ar puran desync juger globalEnabled:false live data-te
+    // theke gele default-ON fix-o ta override kore na (explicit
+    // false) — inbox AI chup-i thake. Tai boot-e: inbox public +
+    // global OFF + user nije explicit OFF kore nai (flag nai) hole
+    // stale OFF heal kore ON. Explicit OFF (Telegram toggle /
+    // .chatbot off) flag soho thakbe, boot-e ultabe na.
+    try {
+        const pm = require('../lib/privateMode');
+        const inboxPublic = pm.modeFromData(pm.readAccessData(), false) === 'public';
+        if (inboxPublic && botConfig.globalEnabled === false && !botConfig.globalEnabledExplicit) {
+            botConfig.globalEnabled = true;
+            saveConfig();
+            console.log('[MAHIRU AI] Chatbot global stale OFF heal: inbox public, tai ON (boot)');
+        }
+    } catch {}
     if (memoryEngineMod?.setGlobalBotEnabled) {
         memoryEngineMod.setGlobalBotEnabled(botConfig.globalEnabled !== false);
     }
@@ -339,6 +357,7 @@ function saveConfig() {
 // 2026-12-14 17:02. Sob global on/off ekhan diyei jabe.
 function setChatbotGlobalEnabled(enabled) {
     botConfig.globalEnabled = Boolean(enabled);
+    botConfig.globalEnabledExplicit = true;
     saveConfig();
     try { memoryEngineMod?.setGlobalBotEnabled?.(Boolean(enabled)); } catch {}
     return botConfig.globalEnabled;
@@ -461,11 +480,12 @@ function isChatDisabled(chatId, chatKey = '') {
     if (map[chatId] || (chatKey && map[chatKey])) return true;
     if (memoryEngineMod?.isBotActiveInChat) {
         const st = memoryEngineMod.isBotActiveInChat(chatId);
+        const stKey = chatKey && chatKey !== chatId ? memoryEngineMod.isBotActiveInChat(chatKey) : st;
         // Global OFF ekhane double-gate hobe na: handleChatbotResponse
         // botConfig.globalEnabled alada check kore. Dui store desync
         // hole (memoryEngine OFF, botConfig ON) inbox AI chup thakto
         // kintu group cholto — per-chat off/paused-i ekhane count hobe.
-        if (!st.active && st.reason !== 'global_off') return true;
+        if ((!st.active && st.reason !== 'global_off') || (!stKey.active && stKey.reason !== 'global_off')) return true;
     }
     return false;
 }
@@ -943,6 +963,7 @@ async function handleOwnerOmniCommand(sock, chatId, message, rawOwnerText, isVoi
                             const count = getDisabledInboxCount();
                             botConfig.disabledChats = {};
                             botConfig.globalEnabled = true;
+                            botConfig.globalEnabledExplicit = true;
                             saveConfig();
                             if (memoryEngineMod?.listInboxStatuses) {
                                 const st = memoryEngineMod.listInboxStatuses();
@@ -952,6 +973,7 @@ async function handleOwnerOmniCommand(sock, chatId, message, rawOwnerText, isVoi
                             reports.push(`🟢 *সব ইনবক্সে চ্যাটবট চালু!* (বন্ধ থাকা ${count}টি অ্যাকাউন্টও অন হয়েছে)`);
                         } else {
                             botConfig.globalEnabled = false;
+                            botConfig.globalEnabledExplicit = true;
                             saveConfig();
                             try { memoryEngineMod?.setGlobalBotEnabled?.(false); } catch {}
                             reports.push('⏸️ *সব ইনবক্সে চ্যাটবট পজ* করা হয়েছে।');
@@ -1030,6 +1052,7 @@ async function handleOwnerOmniCommand(sock, chatId, message, rawOwnerText, isVoi
                     const active = act.active !== false;
                     if (active) {
                         botConfig.globalEnabled = true;
+                        botConfig.globalEnabledExplicit = true;
                         botConfig.disabledChats = {};
                         saveConfig();
                         if (memoryEngineMod?.setGlobalBotEnabled) memoryEngineMod.setGlobalBotEnabled(true);
@@ -1095,6 +1118,7 @@ async function handleOwnerOmniCommand(sock, chatId, message, rawOwnerText, isVoi
                     }
                     if (typeof act.globalEnabled === 'boolean') {
                         botConfig.globalEnabled = act.globalEnabled;
+                        botConfig.globalEnabledExplicit = true;
                         try { memoryEngineMod?.setGlobalBotEnabled?.(act.globalEnabled); } catch {}
                         changed.push(`গ্লোবাল বট: *${act.globalEnabled ? 'চালু 🟢' : 'পজড ⏸️'}*`);
                     }
@@ -1502,7 +1526,7 @@ async function runChatProcessing(sock, chatId, batch) {
         );
         const isAuthOwner = isSuper || await isAuthorizedOwner(sock, chatId, message);
 
-        if (!isAuthOwner && isOwnOrAutomatedBot(chatId, senderId, rawUserCombined || combinedText)) return;
+        if (!isAuthOwner && isOwnOrAutomatedBot(chatId, senderId, rawUserCombined || combinedText)) { console.log('[MAHIRU AI] Skipped: own/automated bot sender — bot-to-bot firewall'); return; }
 
         const role = getContactRole(chatId, senderId, message);
         const senderPhone = resolvePhone(chatId, message) || chatId;
@@ -1774,7 +1798,7 @@ async function runChatProcessing(sock, chatId, batch) {
             cleanReply = await enforceReplyLanguage(cleanReply, 'banglish_reply', style);
         }
 
-        if (!cleanReply) return;
+        if (!cleanReply) { console.log('[MAHIRU AI] Skipped: AI reply empty — provider/offline reply ashe nai'); notifyAiErrorSafe(new Error('AI reply empty')); return; }
 
         const turnKind = mediaKind || (isVoiceInput ? 'voice' : 'text');
         saveMemory(chatId, 'user', combinedText, message, turnKind);

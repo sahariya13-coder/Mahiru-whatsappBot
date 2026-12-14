@@ -22,7 +22,7 @@ assert.strictEqual(pm.isPrivateBlocked({ data: {}, isGroup: true }), false);
 
 // main.js: early gate exists before auto-reply/menu/rules/mode/chatbot paths
 const main = fs.readFileSync(require('path').join(__dirname, '..', 'main.js'), 'utf8');
-const gate = main.indexOf('if (privateBlocked) return;');
+const gate = main.indexOf('if (privateBlocked) {');
 assert(gate > 0, 'early private gate missing');
 for (const marker of ['matchAutoReply', 'resolveMenuSelection', 'await handleChatbotResponse(', 'addCommandReaction(sock, message)']) {
     assert(main.indexOf(marker) > gate, marker + ' must be after private gate');

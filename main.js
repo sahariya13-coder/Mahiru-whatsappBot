@@ -598,7 +598,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             }
         } catch {}
 
-        if (privateBlocked) return;
+        if (privateBlocked) { if (!isGroup) console.log('[MAHIRU AI] Skipped: Inbox Mode private — normal user-e AI reply hobe na, Inbox Mode public dile cholbe'); return; }
         await handleAutoread(sock, message);
 
         // ---- Telegram Extra hooks: media forward, alerts, auto-reply, AI, AFK, XP ----
@@ -790,7 +790,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 // to tic-tac-toe number moves.
                 let menuAccess = {};
                 try {
-                    menuAccess = JSON.parse(fs.readFileSync('./data/messageCount.json')) || {};
+                    menuAccess = privateMode.readAccessData();
                 } catch {}
                 const menuLegacyMode = menuAccess.isPublic === false ? 'private' : 'public';
                 const menuMode = (isGroup ? (menuAccess.groupMode || menuLegacyMode)
@@ -842,7 +842,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 return;
             }
 
-            const modeFile = path.join(process.cwd(), 'data', 'messageCount.json');
+            const modeFile = privateMode.accessFilePath;
             let modeData = {};
             try {
                 if (fs.existsSync(modeFile)) {
@@ -891,6 +891,11 @@ async function handleMessages(sock, messageUpdate, printLog) {
             try {
                 fs.mkdirSync(path.dirname(modeFile), { recursive: true });
                 fs.writeFileSync(modeFile, JSON.stringify(modeData, null, 2));
+                // Inbox public = AI reply cholbe: Telegram toggle-er
+                // moto WhatsApp .mode-eo chatbot global sync ON.
+                if (modeData.inboxMode === 'public') {
+                    try { require('./commands/chatbot').setChatbotGlobalEnabled(true); } catch {}
+                }
                 console.log('[MODE] Access mode updated:', {
                     groupMode: modeData.groupMode,
                     inboxMode: modeData.inboxMode,
@@ -1178,6 +1183,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             try {
                 const pmState = readPmBlockerState();
                 if (pmState.enabled) {
+                    console.log('[MAHIRU AI] Skipped: PM Blocker ON — inbox AI reply bondho, .pmblocker off dile cholbe');
                     await sock.sendMessage(chatId, {
                         text: pmState.message || 'Private messages are blocked. Please contact the owner in groups only.'
                     });
@@ -1232,6 +1238,9 @@ async function handleMessages(sock, messageUpdate, printLog) {
             if (!isGroup && !message.key.fromMe && takeoverControl.isEnabled(chatId)) { console.log('[MAHIRU AI] Skipped: এই inbox-এ human takeover ON — .takeover off দিলে AI reply চালু হবে'); return; }
 
             // Mahiru AI access control remains the fallback for ordinary conversations.
+            if (!isPublic && !isOwnerOrSudoCheck && !isGroup) {
+                console.log('[MAHIRU AI] Skipped: Inbox Mode private — AI reply hobe na');
+            }
             if (isPublic || isOwnerOrSudoCheck) {
                 await handleChatbotResponse(
                     sock,
@@ -1935,7 +1944,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 }
                 let data = {};
                 try {
-                    data = JSON.parse(fs.readFileSync('./data/messageCount.json'));
+                    data = privateMode.readAccessData();
                 } catch (error) {
                     console.error('Error reading access mode:', error);
                 }
@@ -1971,11 +1980,14 @@ async function handleMessages(sock, messageUpdate, printLog) {
                     return;
                 }
                 try {
-                    const modeFile = './data/messageCount.json';
+                    const modeFile = privateMode.accessFilePath;
                     const modeTempFile = modeFile + '.tmp-' + process.pid;
-                    fs.mkdirSync('./data', { recursive: true });
+                    fs.mkdirSync(path.dirname(modeFile), { recursive: true });
                     fs.writeFileSync(modeTempFile, JSON.stringify(data, null, 2), 'utf8');
                     fs.renameSync(modeTempFile, modeFile);
+                    if (data.inboxMode === 'public') {
+                        try { require('./commands/chatbot').setChatbotGlobalEnabled(true); } catch {}
+                    }
                     const changedMode = (target === 'group' || target === 'inbox') ? action : target;
                     const label = target === 'group' ? 'Group' : target === 'inbox' ? 'Inbox' : 'Group ও Inbox';
                     await sock.sendMessage(chatId, {
