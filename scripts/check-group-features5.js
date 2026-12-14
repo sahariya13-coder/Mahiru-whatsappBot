@@ -39,6 +39,25 @@ runWithScope('sub:99', () => {
     // Watermark config + isolation file
     const wc = F.setCfg(G, c => { c.wm.on = true; c.wm.text = 'MSK'; c.wm.chan = true; });
     assert.strictEqual(wc.wm.text, 'MSK');
+    // Watermark customize: default top-right, custom color/pos/size/opacity
+    assert.strictEqual(F.DEF().wm.position, 'top-right', 'default top-right');
+    assert.strictEqual(F.parseWmColor('red'), '#ff2d2d');
+    assert.strictEqual(F.parseWmColor('#FF4081'), '#ff4081');
+    assert.strictEqual(F.parseWmColor('nope'), null);
+    const svgDef = F.wmSvg(1000, 800, F.DEF().wm);
+    assert(svgDef.includes('x="986"') && svgDef.includes('text-anchor="end"'), 'top-right svg: ' + svgDef);
+    assert(svgDef.includes('fill="#ffffff"') && svgDef.includes('fill-opacity="0.85"'), 'default color/opacity');
+    const svgCustom = F.wmSvg(1000, 800, { text: 'MSK', color: 'red', position: 'bottom-left', size: 10, opacity: 50 });
+    assert(svgCustom.includes('fill="#ff2d2d"'), 'custom color');
+    assert(svgCustom.includes('x="14"') && svgCustom.includes('y="786"') && svgCustom.includes('text-anchor="start"'), 'bottom-left');
+    assert(svgCustom.includes('font-size="100"') && svgCustom.includes('fill-opacity="0.5"'), 'custom size/opacity');
+    F.setCfg(G, c => { c.wm.color = '#ff4081'; c.wm.position = 'center'; c.wm.size = 8; c.wm.opacity = 70; });
+    assert.strictEqual(F.getCfg(G).wm.color, '#ff4081', 'custom color persistent');
+    assert.strictEqual(F.getCfg(G).wm.position, 'center');
+    assert.strictEqual(F.normWm({ position: 'bad', color: 'bad', size: 99, opacity: 1 }).position, 'top-right');
+    assert(tcWmCustom(), 'telegram wm customize buttons');
+    function tcWmCustom() { const s = require('fs').readFileSync(require('path').join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
+        return s.includes('chanwa:setwmcolor:') && s.includes('chanwa:setwmpos:') && s.includes('chanwa:setwmchan:'); }
     const file = path.join(__dirname, '..', 'data', 'sub-99', 'groupFeatures5.json');
     assert.ok(fs.existsSync(file), 'scoped file');
     fs.rmSync(path.dirname(file), { recursive: true, force: true });

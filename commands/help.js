@@ -86,7 +86,7 @@ const MENU_CATEGORIES = Object.freeze({
             { cmd: 'welcome / goodbye / groupinfo', run: 'welcome toggle', desc: 'গ্রুপ ওয়েলকাম ও তথ্য' },
             { cmd: 'duplicate on / off / set', run: 'duplicate', desc: 'একই post দুইবার যাবে না' },
             { cmd: 'antispam on / off / set / slow', run: 'antispam', desc: 'Flood ঠেকানো + Slowmode' },
-            { cmd: 'watermark on / off / set', run: 'watermark', desc: 'ছবিতে Auto Watermark' },
+            { cmd: 'watermark on / off / set / color / position / size / opacity / channel', run: 'watermark', desc: 'ছবিতে Auto Watermark (default উপরে ডান পাশে, color/position/size/opacity customize)' },
             { cmd: 'poll create / vote / result / end', run: 'poll', desc: 'Group Poll / Vote' },
             { cmd: 'giveaway start / join / end', run: 'giveaway', desc: 'Giveaway random winner' },
             { cmd: 'rules', desc: 'গ্রুপের Rules দেখা (Admin: .rules set / reset / delete)' },

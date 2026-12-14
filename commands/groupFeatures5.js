@@ -63,6 +63,35 @@ async function handle(sock, chatId, userMessage, senderId, message, ctx = {}) {
         if (arg === 'channel') { if (!await needAdmin()) return;
             const c = F.setCfg(chatId, c => c.wm.chan = (parts[2] || '').toLowerCase() === 'on');
             return send(sock, chatId, wmText(c), message); }
+        if (arg === 'color' || arg === 'colour') { if (!await needAdmin()) return;
+            const col = F.parseWmColor(parts[2]);
+            if (!col) return send(sock, chatId,
+                '🎨 Color বুঝি নাই। নাম দাও: ' + Object.keys(F.WM_COLORS).join(', ') +
+                '\nবা hex: .watermark color #ff4081', message);
+            const c = F.setCfg(chatId, c => { c.wm.color = col; c.wm.on = true; });
+            return send(sock, chatId, wmText(c), message); }
+        if (arg === 'position' || arg === 'pos') { if (!await needAdmin()) return;
+            const pos = (parts[2] || '').toLowerCase().replace(/_/g, '-');
+            const alias = { 'topright': 'top-right', 'topleft': 'top-left',
+                'bottomright': 'bottom-right', 'bottomleft': 'bottom-left',
+                'tr': 'top-right', 'tl': 'top-left', 'br': 'bottom-right', 'bl': 'bottom-left' };
+            const p = alias[pos.replace(/-/g, '')] || pos;
+            if (!F.WM_POSITIONS.includes(p)) return send(sock, chatId,
+                '📍 Position দাও: ' + F.WM_POSITIONS.join(' | '), message);
+            const c = F.setCfg(chatId, c => { c.wm.position = p; c.wm.on = true; });
+            return send(sock, chatId, wmText(c), message); }
+        if (arg === 'size') { if (!await needAdmin()) return;
+            const n = parseFloat(parts[2]);
+            if (!(n >= 1 && n <= 20)) return send(sock, chatId,
+                '🔠 Size 1-20 (%) দাও, যেমন .watermark size 6', message);
+            const c = F.setCfg(chatId, c => { c.wm.size = n; c.wm.on = true; });
+            return send(sock, chatId, wmText(c), message); }
+        if (arg === 'opacity') { if (!await needAdmin()) return;
+            const n = parseInt(parts[2]);
+            if (!(n >= 10 && n <= 100)) return send(sock, chatId,
+                '🌫️ Opacity 10-100 (%) দাও, যেমন .watermark opacity 70', message);
+            const c = F.setCfg(chatId, c => { c.wm.opacity = n; c.wm.on = true; });
+            return send(sock, chatId, wmText(c), message); }
         return send(sock, chatId, wmText(F.getCfg(chatId)), message);
     }
     if (cmd === '.poll') {
@@ -121,7 +150,7 @@ async function handle(sock, chatId, userMessage, senderId, message, ctx = {}) {
     }
 }
 const spamText = (c) => `🛡️ *Anti-Spam*\n• Status: ${onOff(c.spam.on)}\n• Limit: ${c.spam.windowSec} second-এ ${c.spam.limit} message\n• Slowmode: ${c.spam.slowSec ? c.spam.slowSec + ' second' : 'OFF'}\n• Mute: ${c.spam.muteMin} minute থাইকা বাড়বে\n• Kick: ${c.spam.kick ? '🟢 ON' : '🔴 OFF'}\n\n.antispam on / off\n.antispam set 5 10\n.antispam slow 10 (0 = বন্ধ)\n.antispam kick on / off`;
-const wmText = (c) => `💧 *Auto Watermark*\n• Status: ${onOff(c.wm.on)}\n• Text: ${c.wm.text}\n• Channel post: ${onOff(c.wm.chan)}\n\n.watermark on / off\n.watermark set MSK\n.watermark channel on / off`;
+const wmText = (c) => `💧 *Auto Watermark*\n• Status: ${onOff(c.wm.on)}\n• Text: ${c.wm.text}\n• Color: ${c.wm.color}\n• Position: ${c.wm.position}\n• Size: ${c.wm.size}%\n• Opacity: ${c.wm.opacity}%\n• Channel post: ${onOff(c.wm.chan)}\n\n.watermark on / off\n.watermark set MSK\n.watermark color red | #ff4081\n.watermark position top-right\n.watermark size 6\n.watermark opacity 85\n.watermark channel on / off`;
 function pollText(c, ended = false) {
     if (!c.poll) return '📊 এখন কোনো Poll নাই।\nAdmin: .poll create প্রশ্ন | option 1 | option 2';
     const counts = F.pollResults(c), total = counts.reduce((a, b) => a + b, 0);
@@ -174,7 +203,7 @@ async function onGroupMessage(sock, chatId, message, userMessage, senderId, ctx 
             const { downloadMediaMessage } = require('@whiskeysockets/baileys');
             const buf = await downloadMediaMessage(message, 'buffer', {}).catch(() => null);
             if (buf) {
-                const out = await F.applyWatermark(buf, c.wm.text).catch(() => null);
+                const out = await F.applyWatermark(buf, c.wm).catch(() => null);
                 if (out) {
                     await sock.sendMessage(chatId,
                         { image: out, caption: msg.imageMessage.caption || '' });
