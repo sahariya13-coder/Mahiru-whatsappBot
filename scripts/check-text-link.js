@@ -37,13 +37,9 @@ const { withoutLinkPreview } = require('../lib/noLinkPreview');
         'Setup __CW_TEXTLINK_0__ dekho', {});
     assert.strictEqual(sent[0].text, 'Setup video dekho');
     assert.ok(!sent[0].text.includes('https://'), 'URL dekhabe na');
-    assert.deepStrictEqual(sent[0].linkPreview, { 'canonical-url': 'https://t.me/example',
-        'matched-text': 'video', title: 'video', description: 'video', previewType: 0 });
-    // Notun combo: text-eo externalAdReply sourceUrl, card chobi nai
-    assert.strictEqual(sent[0].contextInfo.externalAdReply.sourceUrl, 'https://t.me/example');
-    assert.strictEqual(sent[0].contextInfo.externalAdReply.title, 'video');
-    assert.ok(!sent[0].contextInfo.externalAdReply.thumbnail, 'card chobi nai');
-    assert.ok(sent[0].text.includes(sent[0].linkPreview['matched-text']), 'matchedText text-e ache');
+    assert.deepStrictEqual(sent[0].linkPreview, {
+        'matched-text': 'https://t.me/example', title: 'video', description: '', previewType: 0 });
+    assert.ok(!sent[0].contextInfo, 'text-e externalAdReply card na');
     // noLinkPreview wrap explicit linkPreview chhoye na
     assert.strictEqual(withoutLinkPreview(sent[0]).linkPreview, sent[0].linkPreview);
     // Media caption: anchor lekha, externalAdReply title=anchor sourceUrl=link
@@ -51,9 +47,7 @@ const { withoutLinkPreview } = require('../lib/noLinkPreview');
         { textLinks: prot.links, media: { type: 'image', buffer: Buffer.from('x') } },
         'Setup __CW_TEXTLINK_0__', {});
     assert.strictEqual(sent[1].caption, 'Setup video');
-    assert.strictEqual(sent[1].contextInfo.externalAdReply.title, 'video');
-    assert.strictEqual(sent[1].contextInfo.externalAdReply.sourceUrl, 'https://t.me/example');
-    assert.ok(!sent[1].contextInfo.externalAdReply.thumbnail, 'thumbnail/card chobi nai');
+    assert.ok(!sent[1].contextInfo, 'caption-e card context nai');
     // Plain URL post ager motoi hubuhu, card na
     await chan.sendPostToGroup(sock, 'g@g.us', { textLinks: [], media: null },
         'Link https://t.me/plain dekho', {});
@@ -67,12 +61,11 @@ const { withoutLinkPreview } = require('../lib/noLinkPreview');
         'Setup __CW_TEXTLINK_0__ notun', {}, { textLinks: prot.links });
     const em = relayed.protocolMessage.editedMessage;
     assert.strictEqual(em.extendedTextMessage.text, 'Setup video notun');
-    assert.strictEqual(em.extendedTextMessage.matchedText, 'video');
-    assert.strictEqual(em.extendedTextMessage.canonicalUrl, 'https://t.me/example');
+    assert.strictEqual(em.extendedTextMessage.matchedText, 'https://t.me/example');
+    assert.ok(!('canonicalUrl' in em.extendedTextMessage), 'canonicalUrl proto-te nai');
     assert.strictEqual(em.extendedTextMessage.title, 'video');
-    assert.strictEqual(em.extendedTextMessage.description, 'video');
-    assert.strictEqual(em.extendedTextMessage.contextInfo.externalAdReply.sourceUrl,
-        'https://t.me/example');
+    assert.strictEqual(em.extendedTextMessage.description, '');
+    assert.ok(!em.extendedTextMessage.contextInfo?.externalAdReply, 'edit-e card na');
     assert.ok(!em.extendedTextMessage.jpegThumbnail, 'thumbnail nai');
     // Media caption edit: caption-e anchor, externalAdReply title=anchor
     let relayed2 = null;
@@ -84,8 +77,7 @@ const { withoutLinkPreview } = require('../lib/noLinkPreview');
         { textLinks: prot.links });
     const im = relayed2.protocolMessage.editedMessage.imageMessage;
     assert.strictEqual(im.caption, 'Setup video notun');
-    assert.strictEqual(im.contextInfo.externalAdReply.title, 'video');
-    assert.strictEqual(im.contextInfo.externalAdReply.sourceUrl, 'https://t.me/example');
+    assert.ok(!im.contextInfo?.externalAdReply, 'caption edit-e card na');
     // Report preview: text_link lekhar bhitore HTML link, plain URL-o
     const rep = chan.channelReportText({ title: '📣 Channel post WhatsApp group-এ গেছে',
         mapping: { channelTitle: 'Msk', groupName: 'Bot test' },
