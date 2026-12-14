@@ -27,3 +27,28 @@ assert.deepStrictEqual(applyOwnerMention('Admin :@MSKBro0', { ownerJid: '1000000
 const r2 = applyOwnerMention('no username here', fake);
 assert.deepStrictEqual(r2, { text: 'no username here', mentions: [] });
 console.log('check-time-format OK');
+
+// Regression (error report 2026-12-14 18:21): "formatDhakaTime is not
+// defined" — je file-i formatDhaka/formatDhakaTime use korbe, take
+// lib/timeFormat theke import kortei hobe. Scan kore assert.
+const fs = require('fs');
+const path = require('path');
+const scanDirs = ['lib', 'commands', 'scripts'];
+const files = ['index.js', 'main.js'];
+for (const d of scanDirs) {
+    for (const f of fs.readdirSync(path.join(__dirname, '..', d))) {
+        if (f.endsWith('.js')) files.push(path.join(d, f));
+    }
+}
+for (const rel of files) {
+    const src = fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+    for (const fn of ['formatDhakaTime', 'formatDhaka']) {
+        const uses = new RegExp('\\b' + fn + '\\s*\\(').test(src);
+        if (!uses) continue;
+        const imported = new RegExp('\\b' + fn + '\\b[^\\n]*require\\([^)]*timeFormat').test(src)
+            || new RegExp('require\\([^)]*timeFormat[^)]*\\)[^\\n]*\\b' + fn + '\\b').test(src)
+            || src.includes('const ' + fn + ' =');
+        assert.ok(imported, rel + ' uses ' + fn + ' but does not import/declare it');
+    }
+}
+console.log('check-time-format import scan OK');
