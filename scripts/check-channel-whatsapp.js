@@ -344,6 +344,14 @@ const cw = require('../lib/channelToWhatsApp');
     // code-e nijer 15-minute edit limit nai: onek purano post-eo edit try hobe
     const chanSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'channelToWhatsApp.js'), 'utf8');
     assert(!/15\s*\*\s*60|900000|editWindow|EDIT_LIMIT/.test(chanSrc), '15-min limit code-e thakbe na');
+    // Mapping record cap 500 (Msk 2026-12-15): beshi hole purano trim, latest 500 thake
+    assert.strictEqual(cw.POST_RECORD_CAP, 500, 'cap 500 hote hobe');
+    const capData = { posts: {} };
+    for (let i = 0; i < 520; i++) capData.posts['k' + i] = { ts: i };
+    cw.prunePosts(capData);
+    assert.strictEqual(Object.keys(capData.posts).length, 500, 'trim-er por 500ta thakbe');
+    assert(!capData.posts.k0 && !capData.posts.k19 && capData.posts.k20 && capData.posts.k519,
+        'sobcheye purano 20ta bad, latest 500 thakbe');
     // telegramControl wiring
     const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
     for (const needle of ["'chanwa'", 'channel_post', 'edited_channel_post', 'processEditedChannelPost', "kind: 'chanwa-channel'", 'chanwa:groups:', 'chanwa:toggle:', 'chanwa:delyes:'])
