@@ -1168,7 +1168,7 @@ global.__mahiruSetMainBotMode = async (mode) => {
         }
         const connected = require('./lib/waAuth').isWaAuthenticated(activeSocket);
         const seconds = Math.round((Date.now() - t0) / 100) / 10;
-        console.log(`[MAIN POWER] ${mode === 'silent' ? 'Silent ON (connected, WhatsApp-এ কোনো response না)' : 'ON'} — ${connected ? 'WhatsApp connected' : 'socket started, WhatsApp এখনো open হয় নাই (45s cap)'} (${seconds}s)`);
+        console.log(`[MAIN POWER] ${mode === 'silent' ? 'Silent ON (connected, normal silence — owner command চলবে)' : 'ON'} — ${connected ? 'WhatsApp connected' : 'socket started, WhatsApp এখনো open হয় নাই (45s cap)'} (${seconds}s)`);
         return { mode, enabled: true, connected, seconds };
     } finally {
         mainPowerInProgress = false;
@@ -1377,9 +1377,9 @@ persistentDataReady.then(async () => {
     setInterval(() => store.writeToFile(), settings.storeWriteInterval || 10000);
     try {
         if (require('./lib/mainBotPower').isSilent()) {
-            console.log('[MAIN POWER] Boot-এ Main Bot Silent ON আছে — connected থাকবে, WhatsApp-এ কোনো response করবে না.');
+            console.log('[MAIN POWER] Boot-এ Main Bot Silent ON আছে — connected থাকবে, normal silence, owner command চলবে.');
             require('./lib/telegramControl').sendTelegramNotice(
-                '🔇 Main Bot Silent ON আছে — WhatsApp connected থাকবে, কিন্তু কোনো command/কিছুতেই response করবে না. Normal করতে button চাপ দাও.',
+                '🔇 Main Bot Silent ON আছে — WhatsApp connected থাকবে, normal user/sudo-র জন্য silence, কিন্তু Bot Owner নিজের command use করতে পারবে. Normal করতে button চাপ দাও.',
                 { inline_keyboard: [[{ text: '🟢 Main Bot ON করো', callback_data: 'mainpower:on', style: 'success' }, { text: '📊 Status', callback_data: 'status' }]] }
             ).catch(() => {});
         }
