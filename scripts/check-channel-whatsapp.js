@@ -237,6 +237,55 @@ const cw = require('../lib/channelToWhatsApp');
         chat: { id: -1001, username: 'msknet0' },
         document: { file_id: 'f42', file_name: 'b.dark', mime_type: 'application/octet-stream', file_size: 10 } } }, deps2);
     assert.strictEqual(edNoText.results[0].skipped, 'no-text');
+    // ---- Unofficial media edit: chobi bodle gele protocol edit-e notun image ----
+    const depsM = { ...deps2,
+        prepareMedia: async (payload) => ({ imageMessage: { caption: payload.caption,
+            url: 'https://mmg.whatsapp.net/NEW', mediaKey: 'newkey', mimetype: 'image/jpeg' } }) };
+    await cw.processChannelPost({ channel_post: { message_id: 51, chat: { id: -1001, username: 'msknet0' },
+        photo: [{ file_id: 'old51', file_unique_id: 'u-old51', file_size: 100 }],
+        caption: 'Offer ajke sesh dam 500 taka taratari order koro sobai mile' } }, depsM);
+    const sentBeforeM = sent2.length, relayBeforeM = relayed.length;
+    const edM = await cw.processEditedChannelPost({ edited_channel_post: { message_id: 51,
+        chat: { id: -1001, username: 'msknet0' },
+        photo: [{ file_id: 'new51', file_unique_id: 'u-new51', file_size: 120 }],
+        caption: 'Offer ajke sesh dam 400 taka taratari order koro sobai mile' } }, depsM);
+    assert.strictEqual(edM.results[0].edited, 1, JSON.stringify(edM));
+    assert.deepStrictEqual(edM.results[0].modes, ['unofficial-media-edit'], JSON.stringify(edM));
+    assert.strictEqual(sent2.length, sentBeforeM, 'media edit-e duplicate post jabe na');
+    assert.strictEqual(relayed.length, relayBeforeM + 1);
+    const mediaEdit = relayed[relayed.length - 1][1].protocolMessage;
+    assert.strictEqual(mediaEdit.type, 14);
+    assert.strictEqual(mediaEdit.editedMessage.imageMessage.url, 'https://mmg.whatsapp.net/NEW');
+    assert(mediaEdit.editedMessage.imageMessage.caption.includes('400'));
+    const storedM = cw.load(file2).posts[cw.postKeyOf(-1001, 51, m2.id)];
+    assert.strictEqual(storedM.tgFileUniqueId, 'u-new51', JSON.stringify(storedM));
+    assert.strictEqual(storedM.proto.imageMessage.url, 'https://mmg.whatsapp.net/NEW');
+    // same chobi abar edit (caption only) -> unofficial path na, caption edit
+    const edM2 = await cw.processEditedChannelPost({ edited_channel_post: { message_id: 51,
+        chat: { id: -1001, username: 'msknet0' },
+        photo: [{ file_id: 'new51', file_unique_id: 'u-new51', file_size: 120 }],
+        caption: 'Offer ajke sesh dam 300 taka taratari order koro sobai mile' } }, depsM);
+    assert.deepStrictEqual(edM2.results[0].modes, ['protocol-edit'], JSON.stringify(edM2));
+    // protocol reject hole fallback: purano delete + notun post, duplicate na
+    await cw.processChannelPost({ channel_post: { message_id: 52, chat: { id: -1001, username: 'msknet0' },
+        photo: [{ file_id: 'old52', file_unique_id: 'u-old52', file_size: 100 }],
+        caption: 'Offer ajke sesh dam 500 taka taratari order koro sobai mile' } }, depsM);
+    const origRelay = sock2.relayMessage;
+    sock2.relayMessage = async () => { throw new Error('server reject'); };
+    const sentBeforeF = sent2.length;
+    const edF = await cw.processEditedChannelPost({ edited_channel_post: { message_id: 52,
+        chat: { id: -1001, username: 'msknet0' },
+        photo: [{ file_id: 'new52', file_unique_id: 'u-new52', file_size: 120 }],
+        caption: 'Offer ajke sesh dam 400 taka taratari order koro sobai mile' } }, depsM);
+    sock2.relayMessage = origRelay;
+    assert.deepStrictEqual(edF.results[0].modes, ['delete-resend-fallback'], JSON.stringify(edF));
+    const fallbackSends = sent2.slice(sentBeforeF);
+    assert.strictEqual(fallbackSends.length, 2, JSON.stringify(fallbackSends.map(x => Object.keys(x[1]))));
+    assert(fallbackSends[0][1].delete?.id, 'age purano post delete hobe');
+    assert(Buffer.isBuffer(fallbackSends[1][1].image), 'tarpor notun chobi jabe');
+    const storedF = cw.load(file2).posts[cw.postKeyOf(-1001, 52, m2.id)];
+    assert.strictEqual(storedF.tgFileUniqueId, 'u-new52');
+    assert.notStrictEqual(storedF.waKey.id, fallbackSends[0][1].delete.id, 'record notun key-te update hobe');
     // telegramControl wiring
     const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
     for (const needle of ["'chanwa'", 'channel_post', 'edited_channel_post', 'processEditedChannelPost', "kind: 'chanwa-channel'", 'chanwa:groups:', 'chanwa:toggle:', 'chanwa:delyes:'])
