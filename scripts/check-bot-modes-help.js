@@ -72,13 +72,28 @@ const help = require('../lib/telegramHelp');
     assert.ok(!help.helpPages('admin', tgCats).join('\n').includes('Owner Commands'), 'admin help owner leak');
     const normal = help.helpCounts('sub', tgCats);
     const guest = help.helpCounts('guest', tgCats);
-    // Every Telegram registry button appears in main Help.
+    // Every Telegram registry button appears in main Help, tree-r
+    // prottek level-e (Main Menu -> category -> button -> vitorer screen).
     const helpActions = new Set(main.cats.flatMap(c => c.items.map(i => i.action).filter(Boolean)));
     let tgTotal = 0;
-    for (const cat of tgCats) for (const [, action] of cat.items) {
-        tgTotal++;
-        assert.ok(helpActions.has(action), 'TG help missing: ' + action);
-    }
+    const walkRegistry = (nodes) => {
+        for (const node of nodes) for (const [, action, children] of node.items) {
+            tgTotal++;
+            assert.ok(helpActions.has(action), 'TG help missing: ' + action);
+            if (children) walkRegistry(children);
+        }
+    };
+    walkRegistry(tgCats);
+    // Structure: Help text-e button path thakbe (kon button-e tap
+    // korle vitore ki), category -> button -> vitorer screen.
+    const ownerText = help.helpPages('owner', tgCats).join('\n');
+    for (const p of [
+        '🏠 Main Menu (/start) > 💬 WhatsApp (8ta button) > 📱 WA Control > 💬 Chat & Group > 👥 Group Controls',
+        '🏠 Main Menu (/start) > ⚙️ Control (5ta button) > ⚙️ All Toggles > 📞 Call & PM > 📞 Anticall: ON/OFF',
+        '🏠 Main Menu (/start) > 🤖 Bots & Backup (9ta button) > 💾 Backup > 💾 Backup Screen > 🔐 Full Backup (Session shoho)',
+        '🏠 Main Menu (/start) > 🤖 Bots & Backup (9ta button) > ⏻ Main Bot ON/Silent/OFF > ⏻ Main Bot Power Screen > 🔇 Silent ON',
+        'Ei button-e tap korle vitore paba:',
+    ]) assert.ok(ownerText.includes(p), 'help structure path missing: ' + p);
     const waTotal = 0; // Help-e WhatsApp command nai (Msk 16:35)
     // Every item has full how-it-works details.
     for (const c of main.cats) for (const i of c.items)
@@ -88,7 +103,7 @@ const help = require('../lib/telegramHelp');
     const normalText = JSON.stringify(normal.cats);
     for (const banned of ['Main Bot', 'Sub-Bot', 'Owner Commands', 'Bot Admin', 'lockdown', '.adm', 'addowner'])
         assert.ok(!normalText.includes(banned), 'normal help leaks: ' + banned);
-    assert.ok(normal.items >= 13, 'normal help still covers own commands: ' + normal.items);
+    assert.ok(normal.items >= 14, 'normal help still covers own commands: ' + normal.items);
     assert.strictEqual(guest.items, normal.items, 'guest = normal set');
     // Text-first Help: details text-ei, command button grid nai.
     const tgSrc = read('lib/telegramControl.js');
