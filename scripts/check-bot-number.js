@@ -4,7 +4,7 @@ const fs = require('fs');
 const { connectedBotNumber, botNumberLine } = require('../lib/waAuth');
 const mk = (num, over = {}) => ({ user: { id: num + ':3@s.whatsapp.net' },
   authState: { creds: { registered: true, me: { id: num + ':3@s.whatsapp.net' } } },
-  ws: { readyState: 1 }, ...over });
+  ws: { readyState: 1 }, __mahiruConnectionState: 'open', ...over });
 // connected main/sub each show own number, labeled
 assert.strictEqual(botNumberLine('Main Bot', mk('8801700000001')), '📱 Main Bot: Connected ✅ — +8801700000001');
 assert.strictEqual(botNumberLine('Sub-Bot 1', mk('8801800000002')), '📱 Sub-Bot 1: Connected ✅ — +8801800000002');

@@ -767,6 +767,7 @@ async function createXeonBotInc() {
         }
         
         if (connection === 'connecting') {
+            XeonBotInc.__mahiruConnectionState = 'connecting';
             console.log(chalk.yellow('🔄 Connecting to WhatsApp...'))
         }
         
@@ -1146,10 +1147,10 @@ global.__mahiruSetMainBotMode = async (mode) => {
         }
         const deadline = Date.now() + 45000;
         while (Date.now() < deadline) {
-            if (activeSocket?.user && activeSocket.__mahiruConnectionState === 'open') break;
+            if (require('./lib/waAuth').isWaAuthenticated(activeSocket)) break;
             await delay(250);
         }
-        const connected = !!(activeSocket?.user && activeSocket.__mahiruConnectionState === 'open');
+        const connected = require('./lib/waAuth').isWaAuthenticated(activeSocket);
         const seconds = Math.round((Date.now() - t0) / 100) / 10;
         console.log(`[MAIN POWER] ${mode === 'silent' ? 'Silent ON (connected, WhatsApp-এ কোনো response না)' : 'ON'} — ${connected ? 'WhatsApp connected' : 'socket started, WhatsApp এখনো open হয় নাই (45s cap)'} (${seconds}s)`);
         return { mode, enabled: true, connected, seconds };
@@ -1223,10 +1224,10 @@ global.__mahiruRestartMainBot = async () => {
         console.log(`[RESTART +${((Date.now()-t0)/1000).toFixed(1)}s] new socket started, waiting for WhatsApp open`);
         const deadline = Date.now() + 45000;
         while (Date.now() < deadline) {
-            if (activeSocket?.user) break;
+            if (require('./lib/waAuth').isWaAuthenticated(activeSocket)) break;
             await delay(250);
         }
-        const connected = !!activeSocket?.user;
+        const connected = require('./lib/waAuth').isWaAuthenticated(activeSocket);
         const seconds = Math.round((Date.now() - t0) / 100) / 10;
         console.log(`[RESTART +${seconds}s] ${connected ? 'WhatsApp connected' : 'socket started, WhatsApp not open yet (45s cap)'}`);
         return { connected, seconds };

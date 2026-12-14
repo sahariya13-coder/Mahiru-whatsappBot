@@ -3,14 +3,15 @@ const fs = require('fs'); const os = require('os'); const path = require('path')
 const g = require('../lib/sessionGate');
 // False-connected: sock.user present but creds unregistered -> NOT auth
 assert.strictEqual(g.isAuthenticated({ user: { id: '1@s.whatsapp.net' }, authState: { creds: { registered: false } } }), false);
-assert.strictEqual(g.isAuthenticated({ user: { id: '1@s.whatsapp.net' }, authState: { creds: { registered: true } } }), true);
+assert.strictEqual(g.isAuthenticated({ user: { id: '1@s.whatsapp.net' }, authState: { creds: { registered: true } } }), false, 'registered but not open != login');
+assert.strictEqual(g.isAuthenticated({ user: { id: '1@s.whatsapp.net' }, __mahiruConnectionState: 'open', ws: { readyState: 1 }, authState: { creds: { registered: true } } }), true);
 assert.strictEqual(g.isAuthenticated(null), false);
 assert.strictEqual(g.isAuthenticated({}), false);
 // Session dir check
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sess-'));
 assert.strictEqual(g.isAuthenticated({ user: { id: 'x' } }, dir), false);
 fs.writeFileSync(path.join(dir, 'creds.json'), JSON.stringify({ registered: true }));
-assert.strictEqual(g.isAuthenticated({ user: { id: 'x' } }, dir), true);
+assert.strictEqual(g.isAuthenticated({ user: { id: 'x' }, __mahiruConnectionState: 'open', ws: { readyState: 1 } }, dir), true);
 // Safe screens stay open, WA actions gated
 for (const a of ['menu','status','logs20','backup','pair','pair_resend','subbots','substatus:1','x:backupmenu','nav:back']) assert.ok(g.isSafeAction(a), a);
 // Owner control that must work WITHOUT a WhatsApp session (Msk 2026-12-13
