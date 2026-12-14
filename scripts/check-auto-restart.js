@@ -50,6 +50,13 @@ assert.strictEqual(sr.resolveEntry('/app', ''), path.join('/app', 'index.js'));
 // Update path calls selfRestart, no bare process.exit left in update.js.
 const updateSrc = fs.readFileSync(path.join(__dirname, '..', 'commands', 'update.js'), 'utf8');
 assert.ok(updateSrc.includes("selfRestart({ reason: 'update' })"), 'update uses selfRestart');
+// Update-complete notice goes out exactly once (Msk 2026-12-14 double
+// notice): updateCommand sends it, restartProcess must not send again.
+assert.strictEqual((updateSrc.match(/আপডেট সম্পন্ন/g) || []).length, 1,
+    'update-complete notice text appears exactly once in update.js');
+const restartBody = updateSrc.slice(updateSrc.indexOf('async function restartProcess'),
+    updateSrc.indexOf('async function backupBeforeUpdate'));
+assert.ok(!restartBody.includes('sendMessage'), 'restartProcess sends no notice');
 assert.ok(!/process\.exit\(0\)/.test(updateSrc), 'no bare process.exit(0) in update.js');
 // index.js waits before connecting; transfer export still exits (intended).
 const indexSrc = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');

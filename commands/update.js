@@ -290,9 +290,8 @@ async function updateViaZip(sock, chatId, message, zipOverride) {
 }
 
 async function restartProcess(sock, chatId, message) {
-    try {
-        await sock.sendMessage(chatId, { text: '✅ আপডেট সম্পন্ন! বট রিস্টার্ট হচ্ছে…' }, { quoted: message });
-    } catch {}
+    // No notice here: updateCommand already sent the single
+    // update-complete message before calling this (double notice fix).
     if (process.env.pm_id !== undefined) {
         try {
             // Under PM2, PM2 owns the process lifecycle.
