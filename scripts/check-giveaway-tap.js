@@ -96,26 +96,47 @@ function encryptVote(secret, pollMsgId, creator, voter, optionName) {
         assert(!grp.some(x => String(x.content.text || '').includes('SECRET-PRIZE-TEXT')), 'prize group-e na');
         assert(F.deletePrize(rec.id) && F.listPrizes().length === 0, 'vault delete');
 
-        // Prize file group-e na + caption (Msk live bug): nijer
-        // fromMe join-e entry group JID na, purano group entry
-        // thakleo prize private-e, caption file-er sathe.
-        assert.strictEqual(G.personJid(sock, chat, { key: { remoteJid: chat, fromMe: true } }),
-            '999@lid', 'fromMe entry nijer JID, group na');
-        await G.startGiveaway(sock, chat, 'Paid file', 0, 'admin', null, 1);
-        let jr; F.setCfg(chat, c => jr = F.giveawayJoin(c, chat, 'X'));
-        assert.strictEqual(jr, 'bad', 'group JID entry reject');
-        assert(!F.getCfg(chat).giveaway.entries[chat], 'group entry nai');
-        const frec = F.addPrize({ name: 'File prize', type: 'file', mime: 'image/jpeg',
-            fileName: 'p.jpg', caption: 'CAPTION-XYZ',
-            data: Buffer.from('img').toString('base64') });
-        assert.strictEqual(F.getPrize(frec.id).caption, 'CAPTION-XYZ', 'caption save');
-        const b2 = sent.length;
-        await G.deliverPrize(sock, chat, frec, 'Paid file');
-        const d2 = sent.slice(b2);
-        assert(d2.length && d2.every(x => x.jid !== chat), 'prize file group-e na');
-        assert(d2.some(x => x.jid === '999@lid' && x.content.image &&
-            String(x.content.caption || '').includes('CAPTION-XYZ')), 'caption shoho private');
+        // File prize + caption: winner LID entry, alt phone JID-te
+        // private document jabe obhinondon+caption soho, group-e na
+        const frec = F.addPrize({ name: 'File prize', type: 'file', mime: 'application/zip',
+            fileName: 'prize.zip', caption: 'SECRET-CAPTION',
+            data: Buffer.from('prize-bytes').toString('base64') });
+        assert.strictEqual(F.getPrize(frec.id).caption, 'SECRET-CAPTION', 'caption save');
+        await G.startGiveaway(sock, chat, 'File prize', 0, 'admin', null, 1, frec.id);
+        F.setCfg(chat, c => F.giveawayJoin(c, '555@lid', 'Voter', '8801000000000@s.whatsapp.net'));
+        const beforeFile = sent.length;
+        const fileR = await G.endGiveaway(sock, chat, null, { telegramReport: false });
+        assert.strictEqual(fileR.prizeDelivered, 1, 'file prize deliver');
+        const filePriv = sent.slice(beforeFile).filter(x => x.jid === '8801000000000@s.whatsapp.net');
+        assert(filePriv.some(x => x.content.document &&
+            String(x.content.caption || '').includes('অভিনন্দন') &&
+            String(x.content.caption || '').includes('SECRET-CAPTION')),
+            'winner inbox-e obhinondon + file + caption: ' + JSON.stringify(filePriv));
+        const fileGrp = sent.slice(beforeFile).filter(x => x.jid === chat);
+        assert(!fileGrp.some(x => x.content.document ||
+            JSON.stringify(x.content).includes('SECRET-CAPTION')), 'prize file/caption group-e na');
         F.deletePrize(frec.id);
+
+        // Guard: winner JID group JID hole prize group-e jabe na, fail report count
+        const grec = F.addPrize({ name: 'Guard prize', type: 'text', text: 'GUARD-SECRET' });
+        await G.startGiveaway(sock, chat, 'Guard prize', 0, 'admin', null, 1, grec.id);
+        F.setCfg(chat, c => F.giveawayJoin(c, chat, 'BadEntry'));
+        const beforeGuard = sent.length;
+        const guardR = await G.endGiveaway(sock, chat, null, { telegramReport: false });
+        assert.strictEqual(guardR.prizeFailed, 1, 'group JID guard fail');
+        assert.strictEqual(guardR.prizeDelivered, 0, 'group-e prize deliver na');
+        assert(!sent.slice(beforeGuard).some(x =>
+            JSON.stringify(x.content).includes('GUARD-SECRET')), 'guard: prize kothao group-e na');
+        F.deletePrize(grec.id);
+
+        // Vault prize na thakleo winner private-e obhinondon jabe
+        await G.startGiveaway(sock, chat, 'Name only', 0, 'admin', null, 1);
+        F.setCfg(chat, c => F.giveawayJoin(c, '8801000000001@s.whatsapp.net', 'Solo'));
+        const beforeSolo = sent.length;
+        const soloR = await G.endGiveaway(sock, chat, null, { telegramReport: false });
+        assert.strictEqual(soloR.prizeDelivered, 1, 'congrats deliver');
+        assert(sent.slice(beforeSolo).some(x => x.jid === '8801000000001@s.whatsapp.net' &&
+            String(x.content.text || '').includes('অভিনন্দন')), 'winner inbox-e obhinondon');
 
         // Fallback: poll fail hole quick_reply card, tap silent + delete try
         const sent2 = [];
@@ -146,6 +167,7 @@ function encryptVote(secret, pollMsgId, creator, voter, optionName) {
     assert(cmd.includes('100 * 1024 * 1024') && cmd.includes('WhatsApp limit 100 MB'), 'WA prize 100MB');
     const tg = fs.readFileSync(path.join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
     assert(tg.includes('20 * 1024 * 1024') && tg.includes('Telegram bot limit 20 MB'), 'TG prize 20MB');
-    assert(tg.includes('caption: msg.caption'), 'TG prize caption save');
+    assert(tg.includes('caption: msg.caption'), 'TG vault caption save');
+    assert(cmd.includes('mediaMsg.caption'), 'WA vault caption save');
     console.log('check-giveaway-tap OK');
 })().catch(e => { console.error(e); process.exit(1); });

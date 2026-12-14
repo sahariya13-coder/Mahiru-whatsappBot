@@ -18,18 +18,6 @@ async function senderIsAdmin(sock, chatId, senderId, message, ctx) {
 }
 const send = (sock, chatId, text, message, extra = {}) =>
     sock.sendMessage(chatId, { text, ...extra }, message ? { quoted: message } : undefined);
-// Nijer (fromMe) group message-e participant na thakle senderId
-// group JID hoye jay — entry-te oi JID bosle prize file group-ei
-// jay (Msk live bug). Manusher JID ber koro: participant/alt,
-// na hole bot-er nijer id/lid (private self chat).
-const normOwnJid = (j) => String(j || '').replace(/:\d+(?=@)/, '');
-function personJid(sock, senderId, message) {
-    const cands = [message?.key?.participantAlt, message?.key?.participant,
-        senderId, message?.key?.remoteJidAlt].map(normOwnJid)
-        .filter(j => j && !/@(g\.us|broadcast|newsletter)$/.test(j));
-    if (cands.length) return cands.find(j => j.endsWith('@lid')) || cands[0];
-    return normOwnJid(sock?.user?.lid) || normOwnJid(sock?.user?.id) || '';
-}
 
 async function handle(sock, chatId, userMessage, senderId, message, ctx = {}) {
     const parts = userMessage.trim().split(/\s+/);
@@ -149,9 +137,10 @@ async function handle(sock, chatId, userMessage, senderId, message, ctx = {}) {
             if (!n) return send(sock, chatId, '🎁 এখন কোনো Giveaway চলতাছে না।', message);
             return send(sock, chatId, `🎁 Winner সংখ্যা এখন ${n} জন।\n${gaText(c)}`, message); }
         if (arg === 'join') {
-            let r; const entryId = personJid(sock, senderId, message);
-            F.setCfg(chatId, c =>
-                r = F.giveawayJoin(c, entryId, message?.pushName || ''));
+            const joinAlt = [message?.key?.participantAlt, message?.key?.remoteJidAlt,
+                message?.key?.participant].find(j => String(j || '').endsWith('@s.whatsapp.net'));
+            let r; F.setCfg(chatId, c =>
+                r = F.giveawayJoin(c, senderId, message?.pushName || '', joinAlt));
             // Button tap (Msk 2026-12-15): '🎁 Join' reply message-o
             // thakbe na, bot confirm-o na — chupchap join, tap
             // message-ta delete try (bot admin hole muche jabe).
@@ -226,26 +215,21 @@ async function prizeVaultCmd(sock, chatId, parts, rest, message) {
         if (!name) return send(sock, chatId,
             '🎁 ব্যবহার: .giveaway prize add <name> | <text/link>\nবা file/media-তে reply দিয়া .giveaway prize add <name>', message);
         const quoted = message?.message?.extendedTextMessage?.contextInfo?.quotedMessage;
-        const own = message?.message || {};
-        const mediaMsg = (quoted && (quoted.imageMessage || quoted.videoMessage ||
-            quoted.documentMessage || quoted.audioMessage || quoted.stickerMessage)) ||
-            own.imageMessage || own.videoMessage || own.documentMessage ||
-            own.audioMessage || own.stickerMessage;
+        const mediaMsg = quoted && (quoted.imageMessage || quoted.videoMessage ||
+            quoted.documentMessage || quoted.audioMessage || quoted.stickerMessage);
         if (mediaMsg) {
             try {
                 const { downloadMediaMessage } = require('@whiskeysockets/baileys');
-                const qm = quoted ? { key: { remoteJid: chatId,
+                const qm = { key: { remoteJid: chatId,
                     id: message.message.extendedTextMessage.contextInfo.stanzaId,
                     participant: message.message.extendedTextMessage.contextInfo.participant },
-                    message: quoted } : message;
+                    message: quoted };
                 const buf = await downloadMediaMessage(qm, 'buffer', {});
                 if (!buf?.length || buf.length > 100 * 1024 * 1024)
                     return send(sock, chatId, '🎁 File 100 MB-এর বেশি হইলে রাখা যাইবো না। (WhatsApp limit 100 MB)', message);
                 const mime = mediaMsg.mimetype || 'application/octet-stream';
-                // Caption (Msk): media-r nijer caption, ba | -er pore
-                // lekha caption — winner-er kache file-er sathe jabe.
-                const caption = text || mediaMsg.caption || '';
-                const rec = F.addPrize({ name, type: 'file', mime, caption,
+                const rec = F.addPrize({ name, type: 'file', mime,
+                    caption: text || mediaMsg.caption || '',
                     fileName: mediaMsg.fileName || (name + '.' + (mime.split('/')[1] || 'bin')),
                     data: buf.toString('base64') });
                 return send(sock, chatId, `✅ Prize Vault-এ রাখা হইছে: ${rec.name} (নম্বর ${F.listPrizes().length})`, message);
@@ -258,27 +242,69 @@ async function prizeVaultCmd(sock, chatId, parts, rest, message) {
     }
     return send(sock, chatId, '🎁 .giveaway prize list / add / del <নম্বর>', message);
 }
-async function deliverPrize(sock, winnerJid, item, prizeName) {
-    // Prize file kokhono group-e na (Msk live bug): winner JID
-    // group/status hole purano entry — nijer private-e pathao.
-    if (!winnerJid || /@(g\.us|broadcast|newsletter)$/.test(String(winnerJid)))
-        winnerJid = normOwnJid(sock?.user?.lid) || normOwnJid(sock?.user?.id);
-    if (!winnerJid) throw new Error('winner private JID nai');
-    const cap = String(item.caption || '').trim();
+// Winner private inbox JID resolve: entry key LID hoile phone JID
+// ber kora (join-er somoy rakha alt, lidMapping, group participant).
+// Na paile LID JID-i private address hisabe try. Group JID hoile
+// prize kokhonoi pathano hobe na (guard).
+async function resolveWinnerJid(sock, winnerJid, opts = {}) {
+    const clean = (j) => String(j || '').replace(/:\d+(?=@)/, '');
+    const isPn = (j) => clean(j).endsWith('@s.whatsapp.net');
+    let target = [opts.altJid, winnerJid].map(clean).find(isPn) || '';
+    const lid = [winnerJid, opts.altJid].map(clean).find(j => j.endsWith('@lid'));
+    if (!target && lid) {
+        try {
+            const { phoneFromLid } = require('../lib/displayName');
+            const phone = phoneFromLid ? await phoneFromLid(sock, lid) : '';
+            if (phone) target = `${phone}@s.whatsapp.net`;
+        } catch {}
+    }
+    if (!target && lid && opts.chatId?.endsWith('@g.us')) {
+        try {
+            const { findParticipant } = require('../lib/jidHelper');
+            const meta = await sock.groupMetadata(opts.chatId);
+            const part = findParticipant(meta?.participants || [], [lid]);
+            const phone = [part?.phoneNumber, part?.phone_number, part?.pn,
+                String(part?.id || '').endsWith('@s.whatsapp.net') ? part.id : '']
+                .map(v => String(v || '').split('@')[0].split(':')[0].replace(/\D/g, ''))
+                .find(n => n.length >= 8 && n.length <= 15);
+            if (phone) target = `${phone}@s.whatsapp.net`;
+        } catch {}
+    }
+    if (!target && lid) {
+        try {
+            const { getLidMappingValue } = require('../lib/jidHelper');
+            const pn = String(getLidMappingValue(lid.split('@')[0], 'lidToPn') || '')
+                .split('@')[0].split(':')[0].replace(/\D/g, '');
+            if (pn.length >= 8 && pn.length <= 15) target = `${pn}@s.whatsapp.net`;
+        } catch {}
+    }
+    if (!target) target = clean(winnerJid);
+    if (!target || target.endsWith('@g.us') || target.endsWith('@broadcast') ||
+        target === clean(opts.chatId))
+        throw new Error('winner private JID resolve hoy nai (group JID-te prize pathano bondho)');
+    return target;
+}
+async function deliverPrize(sock, winnerJid, item, prizeName, opts = {}) {
+    const target = await resolveWinnerJid(sock, winnerJid, opts);
+    const cap = String(item?.caption || '').trim();
     const head = `🎉 অভিনন্দন! Giveaway Winner হইছো\n• Prize: ${prizeName}` +
-        (cap ? `\n\n${cap}` : '') + `\n\nতোমার prize 👇`;
-    if (item.type === 'file' && item.data) {
+        (item ? `\n\nতোমার prize 👇` : '') + (cap ? `\n\n${cap}` : '');
+    if (item?.type === 'file' && item.data) {
         const buf = Buffer.from(item.data, 'base64');
         const mime = item.mime || 'application/octet-stream';
         const content = mime.startsWith('image/') ? { image: buf, caption: head }
             : mime.startsWith('video/') ? { video: buf, caption: head }
             : mime.startsWith('audio/') ? { audio: buf, mimetype: mime }
             : { document: buf, mimetype: mime, fileName: item.fileName || 'prize', caption: head };
-        if (mime.startsWith('audio/')) await sock.sendMessage(winnerJid, { text: head });
-        await sock.sendMessage(winnerJid, content);
+        if (mime.startsWith('audio/')) await sock.sendMessage(target, { text: head });
+        await sock.sendMessage(target, content);
+    } else if (item) {
+        await sock.sendMessage(target, { text: head + '\n\n' + (item.text || '') });
     } else {
-        await sock.sendMessage(winnerJid, { text: head + '\n\n' + (item.text || '') });
+        // Vault prize select na thakleo winner private-e obhinondon jabe.
+        await sock.sendMessage(target, { text: head });
     }
+    return target;
 }
 async function gaTelegramReport(sock, text) {
     try { await require('../lib/telegramControl').sendTelegramNotice(text, null, { sock }); } catch {}
@@ -362,14 +388,26 @@ async function endGiveaway(sock, chatId, message, opts = {}) {
     // group-e na. Ekadhik winner sobar kache. Na thakle shudhu naam.
     let prizeDelivered = 0, prizeFailed = 0;
     const item = c.giveaway.prizeId ? F.getPrize(c.giveaway.prizeId) : null;
-    if (item) for (const w of out.winners) {
-        try { await deliverPrize(sock, w, item, c.giveaway.prize); prizeDelivered++; }
-        catch (e) { prizeFailed++; console.warn('[GROUP5] prize deliver:', e.message); }
+    const failReasons = [];
+    for (const w of out.winners) {
+        try {
+            await deliverPrize(sock, w, item, c.giveaway.prize,
+                { chatId, altJid: c.giveaway.entryAlt?.[w] });
+            prizeDelivered++;
+        } catch (e) {
+            prizeFailed++; failReasons.push(e.message);
+            console.warn('[GROUP5] prize deliver:', e.message);
+        }
     }
+    // Prize/congrats private-e na gele chup thaka jabe na — Telegram
+    // control theke end korleo error report jabei.
+    if (prizeFailed) await gaTelegramReport(sock,
+        `⚠️ Giveaway prize winner private-এ পাঠানো যায় নাই\n• Prize: ${c.giveaway.prize}\n` +
+        `• Winner: ${winnerNames.join(', ')}\n• Fail: ${prizeFailed} জন\n• কারণ: ${failReasons[0] || 'unknown'}`);
     if (opts.telegramReport !== false) await gaTelegramReport(sock,
         `🎉 Giveaway Winner group-এ broadcast হইছে\n• Prize: ${c.giveaway.prize}\n` +
         `• Winner: ${winnerNames.join(', ')}\n• মোট entry: ${out.total}` +
-        (item ? `\n• Prize private-এ পাঠানো: ${prizeDelivered} জন${prizeFailed ? `, fail ${prizeFailed} জন` : ''}` : ''));
+        `\n• ${item ? 'Prize' : 'অভিনন্দন'} private-এ পাঠানো: ${prizeDelivered} জন${prizeFailed ? `, fail ${prizeFailed} জন` : ''}`);
     return { out, cfg: c, winnerNames, prizeDelivered, prizeFailed };
 }
 async function cancelGiveaway(sock, chatId, message) {
@@ -443,8 +481,9 @@ async function handlePollVote(sock, message) {
         if (!selected) { console.warn('[GROUP5] giveaway poll vote decrypt fail'); return true; }
         // Entry key: LID prefer (baki flow-r moto), na hole vote-er jid
         const entryId = voters.find(j => j.endsWith('@lid')) || voterId;
+        const altJid = voters.find(j => j.endsWith('@s.whatsapp.net'));
         if (selected.includes(gaOptionHash(GA_JOIN_OPTION)))
-            F.setCfg(chatId, c => F.giveawayJoin(c, entryId, message.pushName || ''));
+            F.setCfg(chatId, c => F.giveawayJoin(c, entryId, message.pushName || '', altJid));
         else F.setCfg(chatId, c => F.giveawayLeave(c, entryId));
         await gaEditEntryCount(sock, chatId);
         return true;
@@ -504,4 +543,4 @@ async function onGroupMessage(sock, chatId, message, userMessage, senderId, ctx 
     } catch (e) { console.warn('[GROUP5]', e.message); }
     return false;
 }
-module.exports = { handle, onGroupMessage, startGiveaway, endGiveaway, cancelGiveaway, gaText, handlePollVote, GA_JOIN_OPTION, GA_NO_OPTION, gaOptionHash, decryptGaVote, deliverPrize, personJid };
+module.exports = { handle, onGroupMessage, startGiveaway, endGiveaway, cancelGiveaway, gaText, handlePollVote, GA_JOIN_OPTION, GA_NO_OPTION, gaOptionHash, decryptGaVote, deliverPrize, resolveWinnerJid };
