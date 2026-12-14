@@ -67,6 +67,9 @@ const help = require('../lib/telegramHelp');
     // --- Help coverage: derived from registries, none missing ---
     const tgCats = tc.helpTgCats();
     const main = help.helpCounts('main', tgCats);
+    const adminHelp = help.helpCounts('admin', tgCats);
+    assert.ok(adminHelp.items < main.items, 'admin help-e owner command nai');
+    assert.ok(!help.helpPages('admin', tgCats).join('\n').includes('Owner Commands'), 'admin help owner leak');
     const normal = help.helpCounts('sub', tgCats);
     const guest = help.helpCounts('guest', tgCats);
     // Every Telegram registry button appears in main Help.

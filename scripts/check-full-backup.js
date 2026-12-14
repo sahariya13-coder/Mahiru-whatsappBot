@@ -97,16 +97,16 @@ function fakeHost() {
     assert.ok(buttonsOf().some(b => b.startsWith('backup_normal|')), 'Normal button present');
     assert.ok(buttonsOf().some(b => b.startsWith('backup_full|')), 'Full button present for owner');
 
-    // Added Bot Admin (222): Normal yes, Full hidden + denied.
+    // Owner/Admin alada (2026-12-14): Bot Admin (222) backup-i parbe na.
     sent.length = 0;
     r = await tc.handleTelegramUpdate(cb('backup', 222), baseDeps);
-    assert.strictEqual(r.action, 'backup-menu');
-    assert.ok(buttonsOf().some(b => b.startsWith('backup_normal|')), 'admin sees Normal');
+    assert.strictEqual(r.action, 'owner-only-denied', 'admin backup denied (owner-only)');
+    assert.ok(!buttonsOf().some(b => b.startsWith('backup_normal|')), 'admin must NOT see Normal');
     assert.ok(!buttonsOf().some(b => b.startsWith('backup_full|')), 'admin must NOT see Full');
     r = await tc.handleTelegramUpdate(cb('backup_full_yes', 222), baseDeps);
-    assert.strictEqual(r.action, 'backup-full-denied', 'admin full backup denied');
+    assert.strictEqual(r.action, 'owner-only-denied', 'admin full backup denied');
     r = await tc.handleTelegramUpdate(cb('fullrestore', 222), baseDeps);
-    assert.strictEqual(r.action, 'full-restore-denied', 'admin full restore denied');
+    assert.strictEqual(r.action, 'owner-only-denied', 'admin full restore denied');
 
     // Owner full flow: confirm screen -> yes -> ok, key never in Telegram texts.
     sent.length = 0;

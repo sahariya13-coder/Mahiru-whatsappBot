@@ -133,10 +133,10 @@ const sg = require('../lib/sessionGate');
     assert.strictEqual(r.action, 'main-bot-on-pending');
     assert.ok(buttonsOf().some(b => b.callback_data === 'mainpower:on'), 'retry button on pending');
 
-    // Bot Admin (222) may use it; guest (333) and sub owner (444) may not.
+    // Owner/Admin alada (2026-12-14): Bot Admin (222) may NOT; guest/sub neither.
     deps.setMainBotEnabled = async (enabled) => { power.setEnabled(enabled); sockUser = enabled ? { id: 'x@s.whatsapp.net' } : null; return { enabled, connected: enabled }; };
     r = await tc.handleTelegramUpdate(cb('mainpower', 222), deps);
-    assert.strictEqual(r.action, 'main-power-menu', 'Bot Admin allowed');
+    assert.strictEqual(r.action, 'owner-only-denied', 'Bot Admin denied (owner-only)');
     sent.length = 0;
     r = await tc.handleTelegramUpdate(cb('mainpower', 333), deps);
     assert.strictEqual(r.action, 'guest-denied');
