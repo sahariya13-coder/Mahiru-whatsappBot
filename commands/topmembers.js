@@ -5,11 +5,7 @@ const { formatUserLabel } = require('../lib/displayName');
 const countsFile = () => require('../lib/botScope').scopedDataPath('messageCount.json');
 
 function loadMessageCounts() {
-    if (fs.existsSync(countsFile())) {
-        const data = fs.readFileSync(countsFile());
-        return JSON.parse(data);
-    }
-    return {};
+    return require('../lib/botScope').readScopedJson('messageCount.json', {});
 }
 
 function saveMessageCounts(messageCounts) {

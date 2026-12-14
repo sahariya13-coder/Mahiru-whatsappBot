@@ -11,6 +11,24 @@ const { formatDhaka, formatDhakaTime } = require('../lib/timeFormat');
 // "formatDhakaTime is not defined" bar bar. Ekhon sobsomoy ei file-er
 // repo root-ei (running code tree) update hobe, cwd jai hok.
 const CODE_ROOT = path.resolve(__dirname, '..');
+// Two-tree host (archive subfolder): running entry (index.js) ek
+// jaygay, commands/ onno jaygay thakte pare. Update shudhu
+// CODE_ROOT-e gele entry tree-r index.js stale theke jay ->
+// mixed overlay ("formatDhakaTime is not defined" 22:05).
+// Tai entry root alada hole duita tree-tei copy+verify hobe.
+function entryRoot(argv1 = process.argv[1]) {
+    try {
+        if (!argv1 || !/\.js$/i.test(argv1)) return null;
+        const dir = path.dirname(path.resolve(argv1));
+        return fs.existsSync(path.join(dir, 'index.js')) ? dir : null;
+    } catch { return null; }
+}
+function updateRoots() {
+    const roots = [CODE_ROOT];
+    const er = entryRoot();
+    if (er && path.resolve(er) !== path.resolve(CODE_ROOT)) roots.push(er);
+    return roots;
+}
 
 function run(cmd) {
     return new Promise((resolve, reject) => {
@@ -329,7 +347,10 @@ async function updateViaZip(sock, chatId, message, zipOverride) {
     const tmpDir = path.join(CODE_ROOT, 'tmp');
     if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
     const zipPath = path.join(tmpDir, 'update.zip');
-    await downloadFile(zipUrl, zipPath);
+    // GitHub archive CDN purano zip cache kore rakhte pare —
+    // cache-bust kore fresh main.zip-i ana hobe.
+    const bustUrl = zipUrl + (zipUrl.includes('?') ? '&' : '?') + 'mahiru_t=' + Date.now();
+    await downloadFile(bustUrl, zipPath).catch(() => downloadFile(zipUrl, zipPath));
     const extractTo = path.join(tmpDir, 'update_extract');
     if (fs.existsSync(extractTo)) fs.rmSync(extractTo, { recursive: true, force: true });
     await extractZip(zipPath, extractTo);
@@ -349,21 +370,33 @@ async function updateViaZip(sock, chatId, message, zipOverride) {
         preservedOwner = currentSettings && currentSettings.ownerNumber ? String(currentSettings.ownerNumber) : null;
         preservedBotOwner = currentSettings && currentSettings.botOwner ? String(currentSettings.botOwner) : null;
     } catch {}
-    copyRecursive(srcRoot, CODE_ROOT, ignore, '', copied);
-    // Verify: running entry file gula zip-er sathe byte-equal hotei
-    // hobe, na hole stale code cholbe — update fail dekhabe, chupchap
-    // purano code-e restart hobe na.
-    for (const rel of ['index.js', 'main.js', path.join('lib', 'timeFormat.js')]) {
-        const srcFile = path.join(srcRoot, rel);
-        const destFile = path.join(CODE_ROOT, rel);
-        if (fs.existsSync(srcFile) && (!fs.existsSync(destFile) || !fs.readFileSync(srcFile).equals(fs.readFileSync(destFile)))) {
-            throw expectedError('Update verify failed: ' + rel + ' notun code diye replace hoy nai (stale overlay). Panel theke code folder check koro.');
+    const roots = updateRoots();
+    for (const root of roots) {
+        const rootCopied = [];
+        copyRecursive(srcRoot, root, ignore, '', rootCopied);
+        if (root === CODE_ROOT) copied.push(...rootCopied);
+        // Verify: SOB copied file zip-er sathe byte-equal hotei hobe
+        // (age shudhu 3 file check hoto, baki stale theke jeto ->
+        // mixed overlay). Na hole update fail, chupchap purano
+        // code-e restart hobe na.
+        const bad = [];
+        for (const rel of rootCopied) {
+            const srcFile = path.join(srcRoot, rel);
+            const destFile = path.join(root, rel);
+            try {
+                if (!fs.readFileSync(srcFile).equals(fs.readFileSync(destFile))) bad.push(rel);
+            } catch { bad.push(rel); }
         }
+        if (bad.length) {
+            throw expectedError('Update verify failed: ' + bad.slice(0, 5).join(', ') +
+                (bad.length > 5 ? ' shoho ' + bad.length + ' file' : '') +
+                ' notun code diye replace hoy nai (stale overlay). Panel theke code folder check koro.');
+        }
+        const prunedStale = pruneStaleCodeFiles(srcRoot, root);
+        if (prunedStale.length) console.log('[update] stale code file archived:', prunedStale.join(', '));
+        const fixedImports = ensureTimeFormatImports(root);
+        if (fixedImports.length) console.log('[update] timeFormat import injected:', fixedImports.join(', '));
     }
-    const prunedStale = pruneStaleCodeFiles(srcRoot, CODE_ROOT);
-    if (prunedStale.length) console.log('[update] stale code file archived:', prunedStale.join(', '));
-    const fixedImports = ensureTimeFormatImports(CODE_ROOT);
-    if (fixedImports.length) console.log('[update] timeFormat import injected:', fixedImports.join(', '));
     if (preservedOwner) {
         try {
             const settingsPath = path.join(CODE_ROOT, 'settings.js');
@@ -497,5 +530,7 @@ module.exports.parsePorcelain = parsePorcelain;
 module.exports.pruneStaleCodeFiles = pruneStaleCodeFiles;
 module.exports.expectedError = expectedError;
 module.exports.CODE_ROOT = CODE_ROOT;
+module.exports.entryRoot = entryRoot;
+module.exports.updateRoots = updateRoots;
 
 

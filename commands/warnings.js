@@ -6,18 +6,8 @@ const { formatUserLabel } = require('../lib/displayName');
 const warningsFile = () => require('../lib/botScope').scopedDataPath('warnings.json');
 
 function loadWarnings() {
-    try {
-        fs.mkdirSync(path.dirname(warningsFile()), { recursive: true });
-        if (!fs.existsSync(warningsFile())) {
-            fs.writeFileSync(warningsFile(), '{}', 'utf8');
-        }
-        const raw = fs.readFileSync(warningsFile(), 'utf8');
-        const parsed = raw.trim() ? JSON.parse(raw) : {};
-        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-    } catch (error) {
-        console.error('[Warnings] Database read error:', error);
-        return {};
-    }
+    const parsed = require('../lib/botScope').readScopedJson('warnings.json', {});
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
 }
 
 async function warningsCommand(sock, chatId, mentionedJidList = [], message = null) {

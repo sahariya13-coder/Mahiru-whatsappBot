@@ -47,7 +47,7 @@ async function unbanCommand(sock, chatId, message) {
     }
 
     try {
-        const bannedUsers = JSON.parse(fs.readFileSync(require('../lib/botScope').scopedDataPath('banned.json')));
+        const bannedUsers = require('../lib/botScope').readScopedJson('banned.json', []);
         const index = bannedUsers.indexOf(userToUnban);
         // Group members only: resolve LID to a readable label in groups;
         // private-chat flow keeps its original display.

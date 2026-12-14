@@ -8,8 +8,7 @@ const assetPrefix = () => { const slot = botScope.slotOfScope(); return slot ? '
 
 function loadState() {
 	try {
-		const raw = fs.readFileSync(statePath(), 'utf8');
-        const state = JSON.parse(raw);
+        const state = botScope.readScopedJson('mention.json', { enabled: false, assetPath: '', type: 'text' });
         // If using the built-in default asset, treat it as no custom asset and default to text "Hi"
         if (state && typeof state.assetPath === 'string' && state.assetPath.endsWith('assets/mention_default.webp')) {
             return { enabled: !!state.enabled, assetPath: '', type: 'text' };

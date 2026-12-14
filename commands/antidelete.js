@@ -37,10 +37,13 @@ function markRevocationProcessed(key) {
 
 function loadJSON(file, fallback) {
     try {
-        if (!fs.existsSync(file)) return fallback;
-        return JSON.parse(fs.readFileSync(file, 'utf8'));
-    } catch (error) {
-        console.error('Antidelete JSON read error:', error.message);
+        if (!fs.existsSync(file)) {
+            try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(fallback, null, 2)); } catch {}
+            return fallback;
+        }
+        const raw = fs.readFileSync(file, 'utf8');
+        return raw.trim() ? JSON.parse(raw) : fallback;
+    } catch {
         return fallback;
     }
 }

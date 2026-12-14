@@ -312,7 +312,7 @@ async function birthdayCommand(sock, chatId, message, opts = {}) {
 async function leaderboardCommand(sock, chatId, message, opts = {}) {
     const mode = modeOf(opts);
     let counts = {};
-    try { counts = JSON.parse(fs.readFileSync(require('../lib/botScope').scopedDataPath('messageCount.json'), 'utf8'))[chatId] || {}; } catch {}
+    counts = require('../lib/botScope').readScopedJson('messageCount.json', {})[chatId] || {};
     const xp = Object.fromEntries(extra.listXp().map(u => [u.key, u]));
     const keys = [...new Set([...Object.keys(counts), ...Object.keys(xp)])];
     const rows = keys.map(k => ({

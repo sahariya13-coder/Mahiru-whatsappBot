@@ -82,12 +82,8 @@ async function warnCommand(sock, chatId, senderId, mentionedJids, message) {
 
         try {
             // Read warnings, create empty object if file is empty
-            let warnings = {};
-            try {
-                warnings = JSON.parse(fs.readFileSync(warningsFile(), 'utf8'));
-            } catch (error) {
-                warnings = {};
-            }
+            let warnings = require('../lib/botScope').readScopedJson('warnings.json', {});
+            if (!warnings || typeof warnings !== 'object' || Array.isArray(warnings)) warnings = {};
 
             // Initialize nested objects if they don't exist
             if (!warnings[chatId]) warnings[chatId] = {};
