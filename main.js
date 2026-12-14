@@ -138,6 +138,7 @@ const ownerCommand = require('./commands/owner');
 const deleteCommand = require('./commands/delete');
 const { handleAntilinkCommand, handleLinkDetection } = require('./commands/antilink');
 const groupFeatures5 = require('./commands/groupFeatures5');
+const { apkCommand } = require('./commands/apk');
 const { handleAntitagCommand, handleTagDetection } = require('./commands/antitag');
 const { Antilink } = require('./lib/antilink');
 const { handleMentionDetection, mentionToggleCommand, setMentionCommand } = require('./commands/mention');
@@ -2190,6 +2191,12 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                 const messageText = rawText.slice(4).trim();
                 const replyMessage = message.message?.extendedTextMessage?.contextInfo?.quotedMessage || null;
                 await tagCommand(sock, chatId, senderId, messageText, replyMessage, message);
+                break;
+            }
+
+            case /^\.apk(\s|$)/i.test(userMessage): {
+                // 📱 APK Downloader (Msk 2026-12-15): group/inbox, main/sub sob
+                await apkCommand(sock, chatId, message, rawText.slice(4).trim());
                 break;
             }
 

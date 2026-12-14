@@ -91,7 +91,7 @@ const help = require('../lib/telegramHelp');
     // korle vitore ki), category -> button -> vitorer screen.
     const ownerText = help.helpPages('owner', tgCats).join('\n');
     for (const p of [
-        '🏠 Main Menu (/start) > 💬 WhatsApp (10টি button) > 📱 WA Control > 💬 Chat & Group > 👥 Group Controls',
+        '🏠 Main Menu (/start) > 💬 WhatsApp (11টি button) > 📱 WA Control > 💬 Chat & Group > 👥 Group Controls',
         '🏠 Main Menu (/start) > ⚙️ Control (5টি button) > ⚙️ All Toggles > 📞 Call & PM > 📞 Anticall: ON/OFF',
         '🏠 Main Menu (/start) > 🤖 Bots & Backup (10টি button) > 💾 Backup > 💾 Backup Screen > 🔐 Full Backup (Session shoho)',
         '🏠 Main Menu (/start) > 🤖 Bots & Backup (10টি button) > ⏻ Main Bot ON/Silent/OFF > ⏻ Main Bot Power Screen > 🔇 Silent ON',

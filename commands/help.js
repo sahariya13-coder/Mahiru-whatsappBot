@@ -156,6 +156,7 @@ const MENU_CATEGORIES = Object.freeze({
         commands: [
             { cmd: 'play <নাম> / song <নাম>', desc: 'হাই-কোয়ালিটি অডিও গান' },
             { cmd: 'video <নাম> / ytmp4 <লিংক>', desc: 'ইউটিউব ভিডিও ডাউনলোড' },
+            { cmd: 'apk <নাম>', run: 'apk', desc: 'APK খুঁইজা file পাঠানো (নাম/version/size সহ, বড় হইলে link)' },
             { cmd: 'tiktok <লিংক>', desc: 'ওয়াটারমার্ক ছাড়া টিকটক' },
             { cmd: 'fb <লিংক>', desc: 'ফেসবুক HD ভিডিও' },
             { cmd: 'ig <লিংক> / igs <লিংক>', desc: 'ইনস্টাগ্রাম রিলস ও স্টোরি' },
