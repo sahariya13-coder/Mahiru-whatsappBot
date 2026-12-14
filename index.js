@@ -21,7 +21,7 @@ let repairMainInProgress = false;
 let lastPairingBootNoticeAt = 0;
 const ownerErrorNoticeTimes = new Map();
 const { isTransientError, errorFingerprint } = require('./lib/transientError');
-const { errorRoute } = require('./lib/errorRouting');
+const { errorRoute, slotFromError } = require('./lib/errorRouting');
 const _timeFormat = (() => { try { return require('./lib/timeFormat'); } catch { return {}; } })();
 const _dhakaFallback = () => new Date().toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' });
 const formatDhaka = typeof _timeFormat.formatDhaka === 'function' ? _timeFormat.formatDhaka : _dhakaFallback;
@@ -76,12 +76,19 @@ function explainError(info) {
     return 'এই error-এর বিস্তারিত দেখে নির্দিষ্ট কারণ নির্ধারণ করতে হবে; নিচের message ও file/line দেখে সংশ্লিষ্ট অংশ পরীক্ষা করুন।';
 }
 
-async function notifyOwnerError(args, source = 'Console Error') {
+async function notifyOwnerError(args, source = 'Console Error', opts = {}) {
     const info = getErrorInfo(Array.isArray(args) ? args : [args]);
     // Transient WhatsApp disconnects self-reconnect; don't alarm the Owner.
     // (Logged-out / 401 still gets reported.)
     if (isTransientError(info.message) || isTransientError(info.detail)) return false;
-    const fingerprint = errorFingerprint(info.name, info.message);
+    // Sub-bot error (Msk 2026-12-14 21:58): slot context (botScope)
+    // ba log/source prefix theke slot — report oi sub owner-er
+    // Telegram-eo jabe, Bot Owner-er kacheo. WhatsApp copy shudhu
+    // Bot Owner-er (main socket), sub user-ke kokhonoi na.
+    let slot = Number(opts.slot) >= 1 ? Number(opts.slot) : null;
+    if (!slot) { try { slot = require('./lib/botScope').slotOfScope(); } catch {} }
+    if (!slot) slot = slotFromError(info.detail, source);
+    const fingerprint = errorFingerprint(info.name, info.message) + (slot ? '|sub:' + slot : '');
     const now = Date.now();
     // একই error সর্বোচ্চ প্রতি ৪ ঘণ্টায় একবার Owner-কে পাঠানো হবে।
     if (now - (ownerErrorNoticeTimes.get(fingerprint) || 0) < 4 * 60 * 60 * 1000) return false;
@@ -91,6 +98,7 @@ async function notifyOwnerError(args, source = 'Console Error') {
         '🚨 *MAHIRU ERROR REPORT*',
         '',
         '🔴 Error Name: ' + info.name,
+        ...(slot ? ['🤖 Bot: Sub-Bot ' + slot] : []),
         '📍 Source: ' + source,
         '📂 File / Line: ' + info.location,
         // Never leak raw JID/LID/number in owner error reports.
@@ -104,7 +112,7 @@ async function notifyOwnerError(args, source = 'Console Error') {
     const route = errorRoute(info.detail, source);
     let delivered = false;
     if (route.telegram) {
-        try { delivered = await require('./lib/telegramControl').sendTelegramNotice(report) || delivered; }
+        try { delivered = await require('./lib/telegramControl').sendErrorReportNotice(report, { slot }) || delivered; }
         catch (e) { originalConsoleError('[ERROR REPORT] Telegram notice failed:', e?.message || e); }
     }
     if (route.whatsapp && activeSocket?.user) {
