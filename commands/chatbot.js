@@ -1524,6 +1524,11 @@ function notifyAiErrorSafe(err) {
 async function sendAiReply(sock, chatId, payload, options, meta = {}) {
     const result = await safeSend(sock, chatId, payload, options);
     const replyText = String(payload?.text || payload?.caption || '').trim();
+    // 17 Bhul theke shekhe: reply record, ❌ reaction-e question khuje pabe
+    try {
+        if (result?.key?.id && replyText) require('../lib/features451117').recordAiReply({
+            msgId: result.key.id, chatId, question: meta.userText || '', answer: replyText });
+    } catch {}
     if (replyText || payload?.audio) {
         notifyAiReplySafe(sock, chatId, { ...meta, replyText: replyText || meta.replyText || '', voice: Boolean(payload?.audio) });
     }
@@ -1545,6 +1550,16 @@ async function runChatProcessing(sock, chatId, batch) {
 
         const rawUserCombined = rawUserTexts.map((t) => String(t || '').trim()).filter(Boolean).join('\n').trim();
         const aiSend = (payload, options, replyText = '') => sendAiReply(sock, chatId, payload, options, { message, pushName, userText: rawUserCombined || combinedText, replyText });
+        // 17 Bhul theke shekhe: shekhano sothik uttor thakle oitai jabe
+        try {
+            const taught = require('../lib/features451117').findCorrection(rawUserCombined || combinedText);
+            if (taught && !String(rawUserCombined || '').startsWith('.')) {
+                await aiSend({ text: taught.correct }, { quoted: message });
+                saveMemory(chatId, 'user', combinedText, message, 'text');
+                saveMemory(chatId, 'assistant', taught.correct, message, 'text');
+                return;
+            }
+        } catch {}
         const isGroup = chatId.endsWith('@g.us');
         const isSuper = isSuperOwnerCaller(sock, chatId, message);
         const senderAltId = message?.key?.participantAlt || message?.key?.remoteJidAlt || '';

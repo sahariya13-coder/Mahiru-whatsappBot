@@ -140,6 +140,7 @@ const { handleAntilinkCommand, handleLinkDetection } = require('./commands/antil
 const groupFeatures5 = require('./commands/groupFeatures5');
 const { apkCommand } = require('./commands/apk');
 const { reportCommand, errDoctorCommand } = require('./commands/features2815');
+const { sajanoCommand, logDoctorCommand, serverStatusCommand, learnCommand, handleLearnReaction, handleTeachMessage } = require('./commands/features451117');
 const { handleAntitagCommand, handleTagDetection } = require('./commands/antitag');
 const { Antilink } = require('./lib/antilink');
 const { handleMentionDetection, mentionToggleCommand, setMentionCommand } = require('./commands/mention');
@@ -654,6 +655,8 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
             } else if (!isGroup) console.log('[MAHIRU AI] Skipped: Inbox Mode private — normal user-e AI reply hobe na, Inbox Mode public dile cholbe');
             return;
         }
+        // 17 Bhul theke shekhe: ❌ reaction-er por sothik uttorer opekkha
+        if (await handleTeachMessage(sock, chatId, message, senderId, rawText)) return;
         if (botToggle(sock, 'autoread', isAutoreadEnabled())) await handleAutoread(sock, message, true);
 
         // ---- Telegram Extra hooks: media forward, alerts, auto-reply, AI, AFK, XP ----
@@ -2213,6 +2216,30 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                 break;
             }
 
+            case /^\.(sajano|postsajano)(\s|$)/i.test(userMessage): {
+                await sajanoCommand(sock, chatId, message, senderId,
+                    rawText.replace(/^\.(sajano|postsajano)\s*/i, '').trim());
+                break;
+            }
+            case /^\.(logdoctor|logdoc)(\s|$)/i.test(userMessage): {
+                await logDoctorCommand(sock, chatId, message,
+                    rawText.replace(/^\.(logdoctor|logdoc)\s*/i, '').trim());
+                break;
+            }
+            case /^\.(serverstatus|srvstatus)(\s|$)/i.test(userMessage): {
+                await serverStatusCommand(sock, chatId, message,
+                    rawText.replace(/^\.(serverstatus|srvstatus)\s*/i, '').trim());
+                break;
+            }
+            case /^\.(learn|shikho)(\s|$)/i.test(userMessage): {
+                if (!senderIsOwnerOrSudo && !message.key.fromMe) {
+                    await sock.sendMessage(chatId, { text: '🧠 শেখানো শুধু Bot Owner/Sudo পারবে।' }, { quoted: message });
+                    break;
+                }
+                await learnCommand(sock, chatId, message, senderId,
+                    rawText.replace(/^\.(learn|shikho)\s*/i, '').trim());
+                break;
+            }
             case /^\.(duplicate|dup|antispam|spam|watermark|wm|poll|giveaway|ga)(\s|$)/i.test(userMessage): {
                 if (!isGroup) {
                     await sock.sendMessage(chatId, { text: 'এই command শুধু group-এ চলবে।' }, { quoted: message });
@@ -3607,6 +3634,11 @@ module.exports = {
     handleGroupParticipantUpdate,
     handleStatus: async (sock, status) => {
         try { if (require('./lib/botMode').isWhatsAppSilentSock(sock)) return; } catch {}
+        // 17 Bhul theke shekhe: bot AI reply-te ❌ reaction (main+sub scoped)
+        try {
+            await require('./lib/botScope').runWithSock(sock, () => handleLearnReaction(sock, status, {
+                isPrivileged: (reactor, chatId) => isOwnerOrSudo(reactor, sock, chatId, null).catch(() => false) }));
+        } catch {}
         if (botToggle(sock, 'autostatus', true)) await handleStatusUpdate(sock, status, sock?.__mahiruBotKind === 'sub');
         const statusMessages = Array.isArray(status?.messages) ? status.messages : [status];
         for (const statusMessage of statusMessages) {
