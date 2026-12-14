@@ -302,6 +302,13 @@ let reconnectAttempts = 0
 let pendingSessionRestoreNotice = null
 let pendingFreshPairingNotice = false
 function scheduleReconnect(reason = 'connection closed', delayMs = 5000) {
+    // Main Bot OFF (Telegram ⏻): never auto-reconnect until owner taps ON.
+    try {
+        if (!require('./lib/mainBotPower').isEnabled()) {
+            console.log(chalk.yellow('[CONNECTION] Main Bot OFF — reconnect hobe na, Telegram theke ON korlei connect hobe. (' + reason + ')'));
+            return;
+        }
+    } catch (_) {}
     // No live pairing authorization + no registered session = idle.
     // Recreating socket here invalidates any pairing code / loops 401.
     try {
@@ -378,6 +385,15 @@ const question = (text) => {
 
 
 async function createXeonBotInc() {
+    // Main Bot OFF gate (Msk 2026-12-14): persisted OFF survives
+    // restart/deploy/update — no WhatsApp socket until Telegram ON.
+    // Telegram control + sub-bots keep running; session untouched.
+    try {
+        if (!require('./lib/mainBotPower').isEnabled()) {
+            console.log(chalk.yellow('[CONNECTION] Main Bot OFF — WhatsApp socket create hobe na. Telegram control cholbe, ON korlei same session-e connect hobe.'));
+            return null;
+        }
+    } catch (_) {}
     // HARD HOLD GATE: delayed startup init / any caller reaching here
     // under MAHIRU_PAIRING_HOLD=1 must not create a socket, restore a
     // session, or generate a pairing code. Factory gate below is the
@@ -520,6 +536,7 @@ async function createXeonBotInc() {
         })
 
         activeSocket = XeonBotInc
+        XeonBotInc.__mahiruBotKind = 'main';
         try {
             const pm = require('./lib/pairingMode');
             pm.installAndroidPairingCode(XeonBotInc, pm.getPairingMode());
@@ -608,6 +625,8 @@ async function createXeonBotInc() {
 
     // Message handling
     XeonBotInc.ev.on('messages.upsert', async chatUpdate => {
+        // Main Bot OFF: complete silence even if a socket lingers.
+        try { if (!require('./lib/mainBotPower').isEnabled()) return; } catch (_) {}
         try {
             const batch = chatUpdate.messages || [];
             // Clear message retry cache to prevent memory bloat
@@ -762,22 +781,9 @@ async function createXeonBotInc() {
 
             try {
                 const loginNumber = String(XeonBotInc.user?.id || '').split(':')[0].split('@')[0] || 'Unknown';
-                const memoryMb = Math.round(process.memoryUsage().rss / 1024 / 1024);
-                const bootNotice = [
-                    '╭━━━━━━━━━━━━━━━━━━━╮',
-                    '┃  🤖 *MAHIRU SYSTEM*  ┃',
-                    '╰━━━━━━━━━━━━━━━━━━━╯',
-                    '',
-                    `🔔 *নোটিশ:* BOT ${connectionLabel}`,
-                    `👑 *Bot Owner:* ${settings.ownerDisplayName || settings.botOwner || 'MSK'}`,
-                    `📱 *Login Number:* ${loginNumber}`,
-                    `⚙️ *Version:* ${settings.version || 'Unknown'}`,
-                    `🧠 *RAM Usage:* ${memoryMb} MB`,
-                    `🕒 *সময়:* ${formatDhaka()}`,
-                    '',
-                    '✅ *Status:* Online and Ready!',
-                    '━━━━━━━━━━━━━━━━━━━'
-                ].join('\n');
+                const bootNotice = require('./lib/ownerNotify').connectionCardText({
+                    connectionLabel, loginNumber
+                });
                 const noticeDelivery = await sendToBotInboxAndOwner(XeonBotInc, { text: bootNotice });
                 const attempted = noticeDelivery.sent.length + noticeDelivery.failed.length;
                 console.log(`[CONNECTION NOTICE] Delivered to ${noticeDelivery.sent.length}/${attempted || 0} inbox(es).`);
@@ -1071,8 +1077,64 @@ function startXeonBotInc() {
 // untouched, no npm install. Resolves when WhatsApp is open again
 // (or after 45s cap) with timing for the Telegram stage message.
 let restartMainInProgress = false;
+// Main Bot ON/OFF (Msk 2026-12-14): OFF stops only the WhatsApp socket,
+// session/data preserved, Telegram control stays alive. ON reconnects
+// the saved session — no re-pair/QR/code. Confirm connected only after
+// WhatsApp actually opens (45s cap, honest pending state otherwise).
+let mainPowerInProgress = false;
+global.__mahiruSetMainBotEnabled = async (enabled) => {
+    const power = require('./lib/mainBotPower');
+    if (mainPowerInProgress) throw new Error('ON/OFF already cholche, ektu wait koro.');
+    mainPowerInProgress = true;
+    const t0 = Date.now();
+    try {
+        if (!enabled) {
+            power.setEnabled(false); // persist FIRST: no reconnect race
+            if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+            const old = activeSocket;
+            activeSocket = null; // old close handler ignores itself
+            // OFF notice to own WhatsApp inbox before socket closes.
+            if (old?.user) {
+                try {
+                    await Promise.race([
+                        sendToBotInboxAndOwner(old, { text:
+                            '⚠️ *MAHIRU BOT OFF*\n\n' +
+                            '🔴 Main Bot OFF করা হয়েছে — session preserve আছে, Telegram থেকে ON করলেই re-pair ছাড়া reconnect হবে।\n' +
+                            '⏰ সময়: ' + formatDhaka() }),
+                        new Promise(r => setTimeout(r, 8000))
+                    ]);
+                } catch (_) {}
+            }
+            try { old?.end?.(new Error('telegram-main-off')); } catch {}
+            try { old?.ws?.close?.(); } catch {}
+            console.log('[MAIN POWER] OFF — socket bondho, session preserve, Telegram control cholche.');
+            return { enabled: false, connected: false, seconds: Math.round((Date.now() - t0) / 100) / 10 };
+        }
+        require('./lib/pairingGate').assertSocketAllowed('main');
+        power.setEnabled(true);
+        if (!activeSocket?.user) {
+            if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+            await startXeonBotInc();
+        }
+        const deadline = Date.now() + 45000;
+        while (Date.now() < deadline) {
+            if (activeSocket?.user && activeSocket.__mahiruConnectionState === 'open') break;
+            // Pairing socket (no session): user may exist pre-auth; only
+            // the open state above counts as connected.
+            await delay(250);
+        }
+        const connected = !!(activeSocket?.user && activeSocket.__mahiruConnectionState === 'open');
+        const seconds = Math.round((Date.now() - t0) / 100) / 10;
+        console.log(`[MAIN POWER] ON — ${connected ? 'WhatsApp connected' : 'socket started, WhatsApp ekhono open hoy nai (45s cap), auto-reconnect cholbe'} (${seconds}s)`);
+        return { enabled: true, connected, seconds };
+    } finally {
+        mainPowerInProgress = false;
+    }
+};
 global.__mahiruRestartMainBot = async () => {
     require('./lib/pairingGate').assertSocketAllowed('main');
+    // Restart implies ON (owner explicitly wants the bot running).
+    try { require('./lib/mainBotPower').setEnabled(true); } catch (_) {}
     if (restartMainInProgress) throw new Error('Restart already cholche, ektu wait koro.');
     if (repairMainInProgress) throw new Error('Re-pair cholche, restart ekhon hobe na.');
     restartMainInProgress = true;
@@ -1111,6 +1173,8 @@ global.__mahiruRestartMainBot = async () => {
 global.__mahiruRepairMainBot = async (targetMode) => {
     // Before teardown/archive: re-pair under hold must not touch session.
     require('./lib/pairingGate').assertSocketAllowed('main');
+    // Re-pair implies ON.
+    try { require('./lib/mainBotPower').setEnabled(true); } catch (_) {}
     if (repairMainInProgress) throw new Error('Re-pair already cholche, ektu wait koro.');
     repairMainInProgress = true;
     try {
@@ -1142,6 +1206,8 @@ global.__mahiruRepairMainBot = async (targetMode) => {
 // now waits for / recreates a socket instead of failing instantly.
 global.__mahiruEnsurePairingSocket = async (timeoutMs = 25000) => {
     if (require('./lib/pairingGate').pairingHoldActive()) return null;
+    // Owner tapped Pair: pairing implies ON, even from OFF state.
+    try { require('./lib/mainBotPower').setEnabled(true); } catch (_) {}
     const deadline = Date.now() + timeoutMs;
     if (activeSocket?.user) return activeSocket;
     if (!activeSocket && reconnectTimer) {
@@ -1220,6 +1286,16 @@ persistentDataReady.then(async () => {
     store.readFromFile();
     owner = JSON.parse(fs.readFileSync('./data/owner.json'));
     setInterval(() => store.writeToFile(), settings.storeWriteInterval || 10000);
+    try {
+        if (!require('./lib/mainBotPower').isEnabled()) {
+            console.log('[MAIN POWER] Boot-e Main Bot OFF ache — WhatsApp connect hobe na, Telegram control + Sub-Bot cholbe.');
+            require('./lib/telegramControl').sendTelegramNotice(
+                '🔴 Main Bot OFF ache — WhatsApp connect hoy nai, session preserve ache. ON korte chaile button chap dao, re-pair lagbe na.',
+                { inline_keyboard: [[{ text: '🟢 Main Bot ON Koro', callback_data: 'mainpower:on', style: 'success' }, { text: '📊 Status', callback_data: 'status' }]] }
+            ).catch(() => {});
+            return null;
+        }
+    } catch (_) {}
     return startXeonBotInc();
 }).catch(error => {
     console.error('Fatal startup error:', error);
