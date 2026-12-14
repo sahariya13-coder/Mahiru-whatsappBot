@@ -18,7 +18,7 @@ assert.strictEqual(gate.canResend('main'), false);
 gate.authorizePairing('main', '8801700000000');
 gate.assertPairingAllowed('main', '8801700000000');
 assert.throws(() => gate.assertPairingAllowed('main', '8801800000000'), /mismatch/);
-assert.strictEqual(gate.canResend('main'), false, 'resend only after code sent');
+assert.strictEqual(gate.canResend('main'), true, 'number dewar por resend eki number-e (codeSent na holeo)');
 gate.markCodeSent('main');
 assert.strictEqual(gate.canResend('main'), true);
 gate.clearPairing('main'); // cancel
