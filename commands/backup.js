@@ -286,6 +286,8 @@ async function handleBackupMessage(sock, message, chatId, senderId, rawText) {
     return true;
 }
 
+// Daily auto backup is ALWAYS Normal backup (Msk 2026-12-14) — never Full/session.
+// Full backup is manual, owner-only, Telegram button only (lib/fullBackup.js).
 function startDailyBackup(sock) {
     activeSock = sock;
     if (dailyStarted) return;

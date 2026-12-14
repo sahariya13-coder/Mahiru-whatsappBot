@@ -1,0 +1,126 @@
+'use strict';
+// Full Backup (Msk 2026-12-14): two Telegram buttons Normal + Full,
+// Full = session+data encrypted owner-only manual, daily auto = Normal only.
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const full = require('../lib/fullBackup');
+const transfer = require('../lib/sessionTransfer');
+const tc = require('../lib/telegramControl');
+
+function fakeHost() {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mahiru-full-'));
+    const w = (rel, content) => {
+        const f = path.join(root, rel);
+        fs.mkdirSync(path.dirname(f), { recursive: true });
+        fs.writeFileSync(f, content);
+    };
+    w('session/creds.json', JSON.stringify({ registered: true, me: { id: 'fake' }, noiseKey: 'FAKESECRET' }));
+    w('session/pre-key-1.json', '{"fake":1}');
+    w('session-sub1/creds.json', JSON.stringify({ registered: true, me: { id: 'sub' } }));
+    w('data/userGroupData.json', '{"toggles":{"antilink":false}}'); // Group Toggles
+    w('data/note.bin', Buffer.from([1, 2, 3])); // all data, any extension
+    w('data/cache/junk.json', '{}');
+    w('data/tmp/junk.json', '{}');
+    w('data/backups/old.json.gz', 'old');
+    w('data/ryze-pylibs/pkg.py', 'x');
+    w('.mahiru-backup/old.json.gz', 'old');
+    w('.mahiru-session-backups/session-old/creds.json', '{"registered":true}');
+    w('settings.js', 'module.exports = {};');
+    w('.env', 'SECRET=should-not-ride');
+    return root;
+}
+
+(async () => {
+    // --- Include/exclude + encryption round-trip on dummy host ---
+    const src = fakeHost();
+    const files = transfer.collectTransferFiles(src, { allData: true, includeBackupDirs: false });
+    for (const rel of ['session/creds.json', 'session-sub1/creds.json', 'data/userGroupData.json', 'data/note.bin', 'settings.js']) {
+        assert.ok(files[rel], 'full backup must include ' + rel);
+    }
+    for (const rel of Object.keys(files)) {
+        assert.ok(!/(^|\/)(cache|caches|tmp|temp|node_modules|backups|backup|snapshots|ryze-pylibs)\//.test(rel), 'excluded dir leaked: ' + rel);
+        assert.ok(!rel.startsWith('.mahiru-backup/') && !rel.startsWith('.mahiru-session-backups/'), 'backup folder leaked: ' + rel);
+        assert.notStrictEqual(path.posix.basename(rel), '.env', '.env must never ride');
+    }
+    const made = full.createFullBackup({ root: src });
+    assert.match(made.fileName, /^Mahiru-FullBackup-.*\.bin$/);
+    assert.ok(!made.buffer.toString('latin1').includes('FAKESECRET'), 'session plaintext leaked');
+    assert.ok(!made.buffer.toString('latin1').includes('should-not-ride'), '.env leaked');
+    assert.ok(!made.buffer.toString('latin1').includes(made.key), 'key must not be inside bundle');
+    const info = full.inspectFullBackup(made.buffer, made.key);
+    assert.strictEqual(info.fileCount, made.fileCount);
+    assert.throws(() => full.inspectFullBackup(made.buffer, Buffer.alloc(32, 7).toString('base64')), /Decrypt fail/);
+    const dst = fs.mkdtempSync(path.join(os.tmpdir(), 'mahiru-full-dst-'));
+    const restored = full.restoreFullBackup(made.buffer, made.key, { root: dst });
+    assert.strictEqual(restored.status, 'imported');
+    assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dst, 'session/creds.json'), 'utf8')).registered, true);
+    assert.ok(fs.existsSync(path.join(dst, 'session-sub1/creds.json')), 'sub session restored');
+    assert.ok(fs.existsSync(path.join(dst, 'data/userGroupData.json')), 'group toggles restored');
+    assert.ok(!fs.existsSync(path.join(dst, '.env')), '.env must not restore');
+    assert.ok(!fs.existsSync(path.join(dst, 'data/cache/junk.json')), 'cache must not restore');
+
+    // --- Daily/scheduled auto backup stays Normal only ---
+    const backupSrc = fs.readFileSync('commands/backup.js', 'utf8');
+    assert.ok(/Daily auto backup is ALWAYS Normal/.test(backupSrc), 'daily=normal rule documented');
+    assert.ok(!/require\([^)]*fullBackup|createFullBackup\(/.test(backupSrc), 'daily/normal backup must not touch full backup');
+    const tgSrc = fs.readFileSync('lib/telegramControl.js', 'utf8');
+    const sched = tgSrc.slice(tgSrc.indexOf('Backup schedule = Normal'));
+    assert.ok(sched.slice(0, 1200).includes('createTelegramBackup'), 'scheduled backup uses Normal');
+    assert.ok(!sched.slice(0, 1200).includes('createFullBackup'), 'scheduled backup must not be Full');
+
+    // --- Telegram two-button screen + owner gate ---
+    const sent = [];
+    const fetchImpl = async (url, opts) => {
+        const method = String(url).split('/').pop();
+        let body = {};
+        try { body = JSON.parse(opts.body || '{}'); } catch { body = { form: true }; }
+        sent.push({ method, body });
+        return { ok: true, json: async () => ({ ok: true, result: { message_id: 99, document: { file_id: 'F1' } } }) };
+    };
+    const baseDeps = {
+        config: { token: 'test-token', chatId: '111', adminIds: ['111'] },
+        fetchImpl,
+        getSock: () => ({ user: { id: '999@s.whatsapp.net' }, sendMessage: async () => {} }),
+        createBackup: async () => ({ buffer: Buffer.from('normal'), fileName: 'Mahiru-Backup-x.json.gz' }),
+        createFullBackup: async () => ({ buffer: Buffer.from('enc'), key: 'DUMMYKEY', fileName: 'Mahiru-FullBackup-x.bin', fileCount: 42 }),
+        sendFullBackupKey: async () => ({ sent: ['owner'], failed: [] }),
+        mainAdmins: ['222'],
+        subAdmins: {},
+    };
+    const cb = (data, from = 111) => ({ callback_query: { id: 'cb' + Math.random(), from: { id: from }, data, message: { message_id: 5, chat: { id: from, type: 'private' } } } });
+    const buttonsOf = () => sent.flatMap(x => (x.body.reply_markup?.inline_keyboard || []).flat()).map(b => b.callback_data + '|' + b.text);
+
+    let r = await tc.handleTelegramUpdate(cb('backup'), baseDeps);
+    assert.strictEqual(r.action, 'backup-menu');
+    assert.ok(buttonsOf().some(b => b.startsWith('backup_normal|')), 'Normal button present');
+    assert.ok(buttonsOf().some(b => b.startsWith('backup_full|')), 'Full button present for owner');
+
+    // Added Bot Admin (222): Normal yes, Full hidden + denied.
+    sent.length = 0;
+    r = await tc.handleTelegramUpdate(cb('backup', 222), baseDeps);
+    assert.strictEqual(r.action, 'backup-menu');
+    assert.ok(buttonsOf().some(b => b.startsWith('backup_normal|')), 'admin sees Normal');
+    assert.ok(!buttonsOf().some(b => b.startsWith('backup_full|')), 'admin must NOT see Full');
+    r = await tc.handleTelegramUpdate(cb('backup_full_yes', 222), baseDeps);
+    assert.strictEqual(r.action, 'backup-full-denied', 'admin full backup denied');
+    r = await tc.handleTelegramUpdate(cb('fullrestore', 222), baseDeps);
+    assert.strictEqual(r.action, 'full-restore-denied', 'admin full restore denied');
+
+    // Owner full flow: confirm screen -> yes -> ok, key never in Telegram texts.
+    sent.length = 0;
+    r = await tc.handleTelegramUpdate(cb('backup_full'), baseDeps);
+    assert.strictEqual(r.action, 'backup-full-confirm');
+    r = await tc.handleTelegramUpdate(cb('backup_full_yes'), baseDeps);
+    assert.strictEqual(r.action, 'backup-full-ok');
+    assert.ok(!JSON.stringify(sent).includes('DUMMYKEY'), 'key must never go to Telegram');
+
+    // Guest: no backup at all, no Main/Sub labels.
+    sent.length = 0;
+    r = await tc.handleTelegramUpdate(cb('backup', 333), baseDeps);
+    assert.strictEqual(r.action, 'guest-denied');
+    assert.ok(!JSON.stringify(sent).includes('Full Backup'), 'guest sees no full backup');
+
+    console.log('check-full-backup OK');
+})().catch((e) => { console.error(e); process.exit(1); });
