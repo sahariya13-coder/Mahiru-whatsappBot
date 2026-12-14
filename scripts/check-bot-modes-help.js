@@ -88,12 +88,16 @@ const help = require('../lib/telegramHelp');
     // korle vitore ki), category -> button -> vitorer screen.
     const ownerText = help.helpPages('owner', tgCats).join('\n');
     for (const p of [
-        '🏠 Main Menu (/start) > 💬 WhatsApp (8ta button) > 📱 WA Control > 💬 Chat & Group > 👥 Group Controls',
-        '🏠 Main Menu (/start) > ⚙️ Control (5ta button) > ⚙️ All Toggles > 📞 Call & PM > 📞 Anticall: ON/OFF',
-        '🏠 Main Menu (/start) > 🤖 Bots & Backup (9ta button) > 💾 Backup > 💾 Backup Screen > 🔐 Full Backup (Session shoho)',
-        '🏠 Main Menu (/start) > 🤖 Bots & Backup (9ta button) > ⏻ Main Bot ON/Silent/OFF > ⏻ Main Bot Power Screen > 🔇 Silent ON',
-        'Ei button-e tap korle vitore paba:',
+        '🏠 Main Menu (/start) > 💬 WhatsApp (8টি button) > 📱 WA Control > 💬 Chat & Group > 👥 Group Controls',
+        '🏠 Main Menu (/start) > ⚙️ Control (5টি button) > ⚙️ All Toggles > 📞 Call & PM > 📞 Anticall: ON/OFF',
+        '🏠 Main Menu (/start) > 🤖 Bots & Backup (9টি button) > 💾 Backup > 💾 Backup Screen > 🔐 Full Backup (Session shoho)',
+        '🏠 Main Menu (/start) > 🤖 Bots & Backup (9টি button) > ⏻ Main Bot ON/Silent/OFF > ⏻ Main Bot Power Screen > 🔇 Silent ON',
+        'এই button-এ tap করলে ভিতরে পাবা:',
     ]) assert.ok(ownerText.includes(p), 'help structure path missing: ' + p);
+    // Language (Msk 17:05): button/command nam English, details Bangla.
+    assert.ok(ownerText.includes('• কী কাজ করে:') && ownerText.includes('• কিভাবে যাবা:') && ownerText.includes('• কে পারবে:'), 'help labels Bangla');
+    assert.ok(ownerText.includes('WhatsApp bot-এর connection'), 'help details Bangla script');
+    assert.ok(!ownerText.includes('Ki kaj kore') && !ownerText.includes('tap korle vitore'), 'help-e Banglish details nai');
     const waTotal = 0; // Help-e WhatsApp command nai (Msk 16:35)
     // Every item has full how-it-works details.
     for (const c of main.cats) for (const i of c.items)
