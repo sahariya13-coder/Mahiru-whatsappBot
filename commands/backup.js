@@ -239,7 +239,7 @@ async function handleBackupMessage(sock, message, chatId, senderId, rawText) {
         if (action === 'restore') {
             REQUESTS.set(requestKey, { chatId, requestedAt: Date.now() });
             await sock.sendMessage(chatId, {
-                text: 'রিস্টোর করতে এখন Mahiru Backup ফাইলটি Document হিসেবে পাঠান অথবা এই মেসেজে রিপ্লাই দিয়ে ফাইলটি পাঠান।\n\nশুধু Mahiru-র .json.gz ব্যাকআপ ফাইল গ্রহণ করা হবে।'
+                text: 'রিস্টোর করতে এখন Mahiru Backup ফাইলটি Document হিসেবে পাঠান অথবা এই মেসেজে রিপ্লাই দিয়ে ফাইলটি পাঠান।\n\nসব format-ই চলবে: .bin (key লাগবে) / .json.gz / .json / .gz / .zip।'
             }, { quoted: message });
             return true;
         }
@@ -268,8 +268,7 @@ async function handleBackupMessage(sock, message, chatId, senderId, rawText) {
     try {
         await sock.sendMessage(chatId, { text: 'ব্যাকআপ ফাইল যাচাই করে রিস্টোর করা হচ্ছে...' }, { quoted: message });
         const compressed = await downloadDocument(document);
-        const jsonBuffer = zlib.gunzipSync(compressed);
-        const payload = JSON.parse(jsonBuffer.toString('utf8'));
+        const payload = require('../lib/backupFormats').parsePlainBackup(compressed);
         writeRestoreFiles(payload);
         await sock.sendMessage(chatId, {
             text: '✅ রিস্টোর সফল হয়েছে।\nব্যাকআপের তারিখ: ' + (payload.createdAt || 'Unknown') +
@@ -325,9 +324,17 @@ function markLastBackup(fileName) {
 // and pre-restore safety backup as the WhatsApp restore flow.
 function restoreBackupBuffer(compressed) {
     if (!Buffer.isBuffer(compressed) || !compressed.length) throw new Error('Empty backup file');
-    const payload = JSON.parse(zlib.gunzipSync(compressed).toString('utf8'));
+    // Sob plain format: .json.gz/.json/.gz/.zip — content diye chena.
+    const payload = require('../lib/backupFormats').parsePlainBackup(compressed);
     writeRestoreFiles(payload);
     return { createdAt: payload.createdAt || payload.meta?.createdAt || null };
+}
+function inspectBackupBuffer(compressed) {
+    const d = require('../lib/backupFormats').detectBackup(compressed);
+    if (d.kind !== 'plain') return { kind: 'encrypted', format: d.format };
+    return { kind: 'plain', format: d.format,
+        createdAt: d.payload.createdAt || d.payload.meta?.createdAt || null,
+        fileCount: Object.keys(d.payload.files || {}).length };
 }
 
 // Build a backup archive for Telegram delivery (no WhatsApp send).
@@ -339,4 +346,4 @@ async function createTelegramBackup() {
     return { buffer, fileName, size: buffer.length };
 }
 
-module.exports = { handleBackupMessage, startDailyBackup, sendBackup, restoreBackupBuffer, createTelegramBackup };
+module.exports = { handleBackupMessage, startDailyBackup, sendBackup, restoreBackupBuffer, inspectBackupBuffer, createTelegramBackup };
