@@ -158,13 +158,19 @@ const lastKb = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup ||
     assert.strictEqual(r.action, 'pairmode-already');
     assert.strictEqual(backupCalls, 0); assert.strictEqual(exits, 0);
 
-    // Switch tap: confirm screen only, still nothing destructive.
+    // Switch tap: mode save only — next pairing theke kaj, connected
+    // session untouched, no backup/exit/re-pair.
     r = await tc.handleTelegramUpdate(cb('pairmode:android'), deps);
+    assert.strictEqual(r.action, 'pairmode-saved');
+    assert.strictEqual(backupCalls, 0); assert.strictEqual(exits, 0);
+    assert.strictEqual(pm.getPairingMode(null, tmp), 'android', 'mode saved for next pairing');
+    assert.ok(lastText().includes('পরের pairing'), 'next-pairing note: ' + lastText());
+    // Re-pair Now: confirm screen only, still nothing destructive.
+    r = await tc.handleTelegramUpdate(cb('pairmode:repair'), deps);
     assert.strictEqual(r.action, 'pairmode-confirm');
     assert.ok(lastText().includes('archive') && lastText().includes('Linked Devices'), 'confirm explains: ' + lastText());
     assert.ok(lastKb().includes('pairmode:confirm:android'));
     assert.strictEqual(backupCalls, 0); assert.strictEqual(exits, 0);
-    assert.strictEqual(pm.getPairingMode(null, tmp), 'web', 'mode unchanged before confirm');
 
     // Backup failure aborts: mode + session untouched, no exit.
     fs.mkdirSync(sessionDir, { recursive: true });
@@ -172,7 +178,7 @@ const lastKb = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup ||
     backupFails = true;
     r = await tc.handleTelegramUpdate(cb('pairmode:confirm:android'), deps);
     assert.strictEqual(r.action, 'pairmode-backup-failed');
-    assert.strictEqual(pm.getPairingMode(null, tmp), 'web', 'mode unchanged on backup failure');
+    assert.strictEqual(pm.getPairingMode(null, tmp), 'android', 'saved mode stays on backup failure');
     assert.ok(fs.existsSync(path.join(sessionDir, 'creds.json')), 'session untouched on backup failure');
     assert.strictEqual(exits, 0);
 
@@ -190,11 +196,13 @@ const lastKb = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup ||
     r = await tc.handleTelegramUpdate(cb('subpairmode:1'), deps);
     assert.strictEqual(r.action, 'subpairmode-menu');
     r = await tc.handleTelegramUpdate(cb('subpairmode:1:android'), deps);
+    assert.strictEqual(r.action, 'pairmode-saved');
+    r = await tc.handleTelegramUpdate(cb('subpairmode:1:repair'), deps);
     assert.strictEqual(r.action, 'pairmode-confirm');
     r = await tc.handleTelegramUpdate(cb('subpairmode:1:confirm:android'), deps);
     assert.strictEqual(r.action, 'subpairmode-repairing');
     assert.ok(!sent.some(s => bodyText(s.body).includes('ABCDEFGH')), 'no sub code before number');
-    assert.ok(lastText().includes('number-ta type'), 'sub repair asks number first');
+    assert.ok(lastText().includes('number-টা type'), 'sub repair asks number first');
 
     // Sub-admin allowlist: own slot only.
     assert.strictEqual(tc.isSubAdminActionAllowed('subpairmode:1:android', [1]), true);
@@ -214,7 +222,7 @@ const lastKb = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup ||
     assert.strictEqual(r.action, 'pairmode-repairing');
     assert.deepStrictEqual(hookCalls, ['web'], 'repair hook called with target mode');
     assert.strictEqual(exits, exitsBefore, 'no process.exit when hook exists');
-    assert.ok(lastText().includes('number-ta type'), 'owner asked number before code');
+    assert.ok(lastText().includes('number-টা type'), 'owner asked number before code');
     assert.ok(lastKb().includes('pair_cancel'), 'final message has Cancel, no Resend before code');
     hookFails = true;
     r = await tc.handleTelegramUpdate(cb('pairmode:confirm:web'), depsHook);
