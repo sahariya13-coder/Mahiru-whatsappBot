@@ -145,6 +145,8 @@ async function handleJoinEvent(sock, id, participants) {
                 .map(normalizeJid).find(j => j.endsWith('@s.whatsapp.net')) || '';
             const memberNumber = phoneJid ? `+${phoneJid.split('@')[0]}` : '';
             const memberId = mentionJid;
+            // ID line LID-only: PN-only joiner-er number ID diyeo leak na.
+            const displayId = memberId.endsWith('@lid') ? memberId : '';
 
             let finalMessage = String(customMessage || '');
 
@@ -166,17 +168,17 @@ async function handleJoinEvent(sock, id, participants) {
                 .replace(/{description}/gi, groupDesc)
                 .replace(/{name}/gi, memberName || mentionToken)
                 .replace(/{username}/gi, memberName || mentionToken)
-                .replace(/{id}/gi, memberId)
+                .replace(/{id}/gi, displayId || mentionToken)
                 .replace(/{member}/gi, String((groupMetadata.participants || []).length))
                 .replace(/{count}/gi, String((groupMetadata.participants || []).length));
 
             finalMessage = stripWelcomeNumber(finalMessage, memberNumber);
             // Always show the new member's own name/ID/Member with the
             // welcome (number kokhonoi na), unless already included.
-            if (!finalMessage.includes(memberId)) {
+            if (!displayId || !finalMessage.includes(displayId)) {
                 const infoLines = [];
                 if (memberName) infoLines.push(`👤 Name: ${memberName}`);
-                infoLines.push(`🆔 ID: ${memberId}`);
+                if (displayId) infoLines.push(`🆔 ID: ${displayId}`);
                 infoLines.push(`👥 Member: #${(groupMetadata.participants || []).length}`);
                 // Name/ID go right under the স্বাগতম line; rest unchanged.
                 const lines = finalMessage.split('\n');
