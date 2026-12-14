@@ -32,6 +32,21 @@ function normalizeJid(jid) {
     return raw;
 }
 
+// Welcome-e number THAKBE NA (Msk 2026-12-14): custom template-e
+// {number} placeholder / Number line / member-er number thakleo
+// render-e strip — shudhu tag, Name, ID, Member thakbe.
+function stripWelcomeNumber(text, memberNumber) {
+    let out = String(text || '');
+    if (memberNumber) out = out.split(memberNumber).join('');
+    out = out.replace(/\{number\}/gi, '');
+    out = out.split('\n').filter(line => {
+        const t = line.trim();
+        if (/^(?:📱\s*)?Number\s*[:：]?\s*\+?[\d\s-]*$/i.test(t)) return false;
+        return true;
+    }).join('\n').replace(/\n{3,}/g, '\n\n');
+    return out;
+}
+
 // Baileys v7 group-participants.update may carry LIDMapping objects
 // ({ lid, pn }) with NO id/jid field (same shape isBotInParticipantUpdate
 // and goodbye already handle). Reading only participant.id/jid here made
@@ -116,7 +131,7 @@ async function handleJoinEvent(sock, id, participants) {
             }
             const mentionToken = `@${mentionJid.split('@')[0].split(':')[0]}`;
 
-            // New member's own name / username / ID for the welcome.
+            // New member's own name / username / ID for the welcome (number na).
             const metaParticipant = (groupMetadata.participants || []).find(p =>
                 normalizeJid(p.id) === mentionJid ||
                 normalizeJid(p.lid) === mentionJid ||
@@ -128,12 +143,8 @@ async function handleJoinEvent(sock, id, participants) {
                 metaParticipant.phoneNumber,
                 mentionJid.endsWith('@s.whatsapp.net') ? mentionJid : '']
                 .map(normalizeJid).find(j => j.endsWith('@s.whatsapp.net')) || '';
-            // Welcome shows tag/Name/ID/Member only — never the phone
-            // number (Msk 2026-12-14). phoneJid stays for the mention
-            // render only; the ID line is LID-only so a PN-only joiner
-            // does not leak their number through the ID either.
+            const memberNumber = phoneJid ? `+${phoneJid.split('@')[0]}` : '';
             const memberId = mentionJid;
-            const displayId = memberId.endsWith('@lid') ? memberId : '';
 
             let finalMessage = String(customMessage || '');
 
@@ -155,20 +166,17 @@ async function handleJoinEvent(sock, id, participants) {
                 .replace(/{description}/gi, groupDesc)
                 .replace(/{name}/gi, memberName || mentionToken)
                 .replace(/{username}/gi, memberName || mentionToken)
-                // Legacy custom templates may still carry {number}:
-                // render the tag instead, never the number itself.
-                .replace(/{number}/gi, mentionToken)
-                .replace(/{id}/gi, displayId || mentionToken)
+                .replace(/{id}/gi, memberId)
                 .replace(/{member}/gi, String((groupMetadata.participants || []).length))
                 .replace(/{count}/gi, String((groupMetadata.participants || []).length));
 
-            // Always show the new member's own name/ID with the
-            // welcome, unless the custom message already includes them.
-            // No Number line — tag/Name/ID/Member only.
-            if (!displayId || !finalMessage.includes(displayId)) {
+            finalMessage = stripWelcomeNumber(finalMessage, memberNumber);
+            // Always show the new member's own name/ID/Member with the
+            // welcome (number kokhonoi na), unless already included.
+            if (!finalMessage.includes(memberId)) {
                 const infoLines = [];
                 if (memberName) infoLines.push(`👤 Name: ${memberName}`);
-                if (displayId) infoLines.push(`🆔 ID: ${displayId}`);
+                infoLines.push(`🆔 ID: ${memberId}`);
                 infoLines.push(`👥 Member: #${(groupMetadata.participants || []).length}`);
                 // Name/ID go right under the স্বাগতম line; rest unchanged.
                 const lines = finalMessage.split('\n');
@@ -185,7 +193,7 @@ async function handleJoinEvent(sock, id, participants) {
             // render it, so the welcome silently never appears and no
             // error/fallback ever triggers. mentions makes the স্বাগতম
             // @<lid> token render as a real name tag.
-            const mentions = [...new Set([mentionJid, phoneJid].filter(Boolean))];
+            const mentions = [mentionJid].filter(Boolean); // phone JID mention na — number render hote pare
             try {
                 const sent = await sendInteractiveCard(sock, id, {
                     body: finalMessage,
@@ -212,5 +220,6 @@ async function handleJoinEvent(sock, id, participants) {
 module.exports = {
     welcomeCommand,
     handleJoinEvent,
-    resolveParticipantJids
+    resolveParticipantJids,
+    stripWelcomeNumber
 };
