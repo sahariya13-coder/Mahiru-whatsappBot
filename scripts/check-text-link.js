@@ -38,7 +38,11 @@ const { withoutLinkPreview } = require('../lib/noLinkPreview');
     assert.strictEqual(sent[0].text, 'Setup video dekho');
     assert.ok(!sent[0].text.includes('https://'), 'URL dekhabe na');
     assert.deepStrictEqual(sent[0].linkPreview, { 'canonical-url': 'https://t.me/example',
-        'matched-text': 'video', title: 'video', description: '', previewType: 0 });
+        'matched-text': 'video', title: 'video', description: 'video', previewType: 0 });
+    // Notun combo: text-eo externalAdReply sourceUrl, card chobi nai
+    assert.strictEqual(sent[0].contextInfo.externalAdReply.sourceUrl, 'https://t.me/example');
+    assert.strictEqual(sent[0].contextInfo.externalAdReply.title, 'video');
+    assert.ok(!sent[0].contextInfo.externalAdReply.thumbnail, 'card chobi nai');
     assert.ok(sent[0].text.includes(sent[0].linkPreview['matched-text']), 'matchedText text-e ache');
     // noLinkPreview wrap explicit linkPreview chhoye na
     assert.strictEqual(withoutLinkPreview(sent[0]).linkPreview, sent[0].linkPreview);
@@ -66,6 +70,9 @@ const { withoutLinkPreview } = require('../lib/noLinkPreview');
     assert.strictEqual(em.extendedTextMessage.matchedText, 'video');
     assert.strictEqual(em.extendedTextMessage.canonicalUrl, 'https://t.me/example');
     assert.strictEqual(em.extendedTextMessage.title, 'video');
+    assert.strictEqual(em.extendedTextMessage.description, 'video');
+    assert.strictEqual(em.extendedTextMessage.contextInfo.externalAdReply.sourceUrl,
+        'https://t.me/example');
     assert.ok(!em.extendedTextMessage.jpegThumbnail, 'thumbnail nai');
     // Media caption edit: caption-e anchor, externalAdReply title=anchor
     let relayed2 = null;
@@ -79,5 +86,21 @@ const { withoutLinkPreview } = require('../lib/noLinkPreview');
     assert.strictEqual(im.caption, 'Setup video notun');
     assert.strictEqual(im.contextInfo.externalAdReply.title, 'video');
     assert.strictEqual(im.contextInfo.externalAdReply.sourceUrl, 'https://t.me/example');
+    // Report preview: text_link lekhar bhitore HTML link, plain URL-o
+    const rep = chan.channelReportText({ title: '📣 Channel post WhatsApp group-এ গেছে',
+        mapping: { channelTitle: 'Msk', groupName: 'Bot test' },
+        msg: { author_signature: 'MSK', chat: { id: -1001 }, date: 1765732800 },
+        posts: [{ text: 'Set-up video click ar https://t.me/plain dekho',
+            textLinks: [{ text: 'click', url: 'https://t.me/filesbrobot?start=abc', offset: 13, length: 5 }] }] });
+    assert(rep.includes('<a href="https://t.me/filesbrobot?start=abc">click</a>'),
+        'report preview text_link clickable: ' + rep);
+    assert(rep.includes('<a href="https://t.me/plain">https://t.me/plain</a>'),
+        'report preview plain URL clickable: ' + rep);
+    // Rich renderer oi link restore kore (card renderer-eo clickable)
+    const { richInline } = require('../lib/telegramControl');
+    const rich = richInline('“Set-up video <a href="https://t.me/filesbrobot?start=abc">click</a>”');
+    assert(rich.includes('<a href="https://t.me/filesbrobot?start=abc">click</a>'),
+        'richInline https link restore: ' + rich);
+    assert(!richInline('<script>x</script>').includes('<script>'), 'onno markup escape thake');
     console.log('check-text-link PASS');
 })().catch(e => { console.error(e); process.exit(1); });
