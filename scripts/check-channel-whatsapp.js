@@ -372,5 +372,28 @@ const cw = require('../lib/channelToWhatsApp');
     assert(src.includes("tgApi(fetchImpl, token, 'getChat'"), 'channel name resolve missing');
     assert(src.includes('${page * PAGE + i + j + 1}. 👥 ${g.subject}'), 'group button serial+name missing');
     assert(!src.includes("text: String(page * PAGE"), 'group button serial-only must not return');
+    // Report-e ke post korche + ki post hoiche (Msk 2026-12-15)
+    assert.strictEqual(cw.postAuthor({ author_signature: 'MSK', chat: { id: -1001 } }), 'MSK');
+    assert.strictEqual(cw.postAuthor({ from: { id: 5, username: 'someone' }, chat: { id: -1001 } }), '@someone');
+    assert(cw.postAuthor({ from: { id: -1001, is_bot: true }, chat: { id: -1001 } }).includes('signature off'),
+        'signature off hole guess na, soja bolbe');
+    const rep = cw.channelReportText({ title: '📣 Channel post WhatsApp group-এ গেছে',
+        mapping: { channelTitle: 'MSK CONFIG', groupName: 'Bot test' },
+        msg: { author_signature: 'MSK', chat: { id: -1001 }, date: 1765732800 },
+        posts: [{ text: 'Config 1023 ready', media: { type: 'document', fileName: 'a.dark' } },
+                { text: '', media: { type: 'image' } }] });
+    for (const needle of ['কে post করছে: MSK', 'কি post হইছে', 'Config 1023 ready', 'a.dark',
+        'MSK CONFIG', 'Bot test', '🕐']) assert(rep.includes(needle), 'report missing ' + needle + '\n' + rep);
+    assert(/🕐 \d{2}\/\d{2}\/\d{4}, \d{1,2}:\d{2} (AM|PM)/.test(rep), 'Dhaka 12h time: ' + rep);
+    // End-to-end: notify report-e author + post content jabe
+    const reports = [];
+    const repFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cw-rep-')), 'm.json');
+    cw.addMapping({ channelUsername: 'msknet0', groupJid: '111@g.us', groupName: 'Bot test' }, repFile);
+    await cw.processChannelPost({ channel_post: { message_id: 99, author_signature: 'MSK',
+        chat: { id: -1001, username: 'msknet0', title: 'MSK' },
+        text: 'Notun post report test, sobai dekhe nao please ekhoni' } },
+        { ...deps, file: repFile, notify: async (t) => { reports.push(t); } });
+    assert(reports.length === 1 && reports[0].includes('কে post করছে: MSK') &&
+        reports[0].includes('Notun post report test'), JSON.stringify(reports));
     console.log('check-channel-whatsapp PASS');
 })().catch(e => { console.error(e); process.exit(1); });
