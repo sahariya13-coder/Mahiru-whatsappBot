@@ -1,7 +1,7 @@
 'use strict';
-// Sub-bot error report routing (Msk 2026-12-14 21:58): sub-bot error
-// oi sub owner-er Telegram-e + Bot Owner-er Telegram-e; onno
-// user/admin onner sub error pabe na. WhatsApp-e sub user-ke na.
+// Sub-bot error report routing (Msk final 2026-12-14 22:02): error
+// report SHUDHU Bot Owner-er Telegram-e; sub-owner/admin keu na.
+// WhatsApp-e sub user-ke na.
 const assert = require('assert');
 const { slotFromError, errorRecipients, errorRoute } = require('../lib/errorRouting');
 
@@ -16,7 +16,7 @@ const ownerChatIds = ['100', '101'];
 const mainNoticeIds = ['100', '101', '200', '201']; // + Bot Admins
 assert.deepStrictEqual(
     errorRecipients({ slot: 2, subOwnerId: '300', ownerChatIds, mainNoticeIds }),
-    ['100', '101', '300'], 'sub error: Bot Owner + oi sub owner only');
+    ['100', '101'], 'sub error: shudhu Bot Owner, sub owner na');
 assert.deepStrictEqual(
     errorRecipients({ slot: 2, subOwnerId: '101', ownerChatIds, mainNoticeIds }),
     ['100', '101'], 'sub owner = Bot Owner hole duplicate na');
@@ -25,7 +25,7 @@ assert.deepStrictEqual(
     ['100', '101'], 'unassigned sub: shudhu Bot Owner, admin na');
 assert.deepStrictEqual(
     errorRecipients({ slot: null, ownerChatIds, mainNoticeIds }),
-    mainNoticeIds, 'main error: ager main list-i');
+    ['100', '101'], 'main error-o shudhu Bot Owner');
 
 // Telegram error Telegram-ei, WhatsApp-e na (ager rule)
 assert.deepStrictEqual(errorRoute('[TG CONTROL] callback failed', 'Console'),
@@ -39,7 +39,8 @@ const subAdmins = { 2: '300', 3: '400' };
 // getMainAdmins state file theke aste pare — main case-e shudhu
 // owner+sub-owner isolation check kori, exact main list na.
 const subRcpts = tc.errorReportChatIds(2, config, subAdmins);
-assert.deepStrictEqual(subRcpts, ['100', '101', '300']);
+assert.deepStrictEqual(subRcpts, ['100', '101']);
+assert.ok(!subRcpts.includes('300'), 'sub owner error pelo');
 assert.ok(!subRcpts.includes('400'), 'onno sub owner error pelo');
 const mainRcpts = tc.errorReportChatIds(null, config, subAdmins);
 assert.ok(mainRcpts.includes('100') && mainRcpts.includes('101'));

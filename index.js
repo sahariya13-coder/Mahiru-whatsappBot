@@ -81,9 +81,9 @@ async function notifyOwnerError(args, source = 'Console Error', opts = {}) {
     // Transient WhatsApp disconnects self-reconnect; don't alarm the Owner.
     // (Logged-out / 401 still gets reported.)
     if (isTransientError(info.message) || isTransientError(info.detail)) return false;
-    // Sub-bot error (Msk 2026-12-14 21:58): slot context (botScope)
-    // ba log/source prefix theke slot — report oi sub owner-er
-    // Telegram-eo jabe, Bot Owner-er kacheo. WhatsApp copy shudhu
+    // Sub-bot error: slot context (botScope) ba log/source prefix
+    // theke slot — report SHUDHU Bot Owner-er Telegram-e (sub-owner
+    // na). WhatsApp copy shudhu
     // Bot Owner-er (main socket), sub user-ke kokhonoi na.
     let slot = Number(opts.slot) >= 1 ? Number(opts.slot) : null;
     if (!slot) { try { slot = require('./lib/botScope').slotOfScope(); } catch {} }

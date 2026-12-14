@@ -1517,7 +1517,8 @@ function notifyAiErrorSafe(err) {
     lastAiErrorNoticeAt = now;
     try {
         require('../lib/telegramControl').sendTelegramNotice(
-            `⚠️ AI Reply Error\n• ${String(err?.message || err || 'unknown').slice(0, 300)}\n• Log check koro — AI reply atke thakte pare.`
+            `⚠️ AI Reply Error\n• ${String(err?.message || err || 'unknown').slice(0, 300)}\n• Log check koro — AI reply atke thakte pare.`,
+            null, { errorReport: true }
         ).catch(() => {});
     } catch {}
 }

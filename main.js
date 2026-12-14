@@ -695,8 +695,8 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                                     dl(message, 'buffer', {}, { reuploadRequest: sock.updateMediaMessage }),
                                     new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 60000))
                                 ]) : null,
-                                sendMedia: (p) => require('./lib/telegramControl').sendMediaToTelegram(p),
-                                sendNotice: (t) => require('./lib/telegramControl').sendTelegramNotice(t)
+                                sendMedia: (p) => require('./lib/telegramControl').sendMediaToTelegram({ ...p, sock }),
+                                sendNotice: (t) => require('./lib/telegramControl').sendTelegramNotice(t, null, { sock })
                             });
                         } catch (e) { console.warn('[VIEW-ONCE] hook failed:', e.message); }
                     })();
@@ -723,7 +723,7 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                                 `🕒 ${formatDhaka()}`
                             ].filter(Boolean).join('\n');
                             await require('./lib/telegramControl').sendMediaToTelegram({
-                                buffer, type: mediaType, caption, chatId, msgId: message.key.id,
+                                sock, buffer, type: mediaType, caption, chatId, msgId: message.key.id,
                                 senderName: message.pushName || '', text: rawText || '',
                                 participant: message.key.participant || '', fromMe: false,
                                 fileName: unwrappedMessage?.documentMessage?.fileName || '',
@@ -750,7 +750,7 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                             }
                             const ownerSender = await isOwnerOrSudo.isBotOwner(senderId, sock, chatId, message).catch(() => false);
                             await tc.sendTextToTelegram({
-                                caption: tc.buildIncomingTextNotice({
+                                sock, caption: tc.buildIncomingTextNotice({
                                     senderName: message.pushName || '', isOwner: ownerSender,
                                     isGroup, groupName: gName, text: rawText,
                                     time: Number(message.messageTimestamp) ? Number(message.messageTimestamp) * 1000 : Date.now()
@@ -768,14 +768,14 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                 const kw = rawText ? tgExtra.matchKeyword(rawText) : null;
                 if (kw && !textNoticeSent) {
                     require('./lib/telegramControl').sendTelegramNotice(
-                        `🔔 Keyword Alert: "${kw}"\n👤 ${message.pushName || 'WhatsApp User'}${isGroup ? '\n👥 ' + groupLabel : ''}\n💬 ${String(rawText).slice(0, 300)}`);
+                        `🔔 Keyword Alert: "${kw}"\n👤 ${message.pushName || 'WhatsApp User'}${isGroup ? '\n👥 ' + groupLabel : ''}\n💬 ${String(rawText).slice(0, 300)}`, null, { sock });
                 }
                 if (alerts.mention && isGroup && !textNoticeSent) {
                     const mentioned = unwrappedMessage?.extendedTextMessage?.contextInfo?.mentionedJid || [];
                     const botIds = [sock.user?.id, sock.user?.lid].filter(Boolean).map(v => String(v).split(':')[0].split('@')[0]);
                     if (mentioned.some(j => botIds.includes(String(j).split(':')[0].split('@')[0]))) {
                         require('./lib/telegramControl').sendTelegramNotice(
-                            `🔔 Mention Alert\n👤 ${message.pushName || 'WhatsApp User'}\n👥 ${groupLabel}\n💬 ${String(rawText || '').slice(0, 300)}`);
+                            `🔔 Mention Alert\n👤 ${message.pushName || 'WhatsApp User'}\n👥 ${groupLabel}\n💬 ${String(rawText || '').slice(0, 300)}`, null, { sock });
                     }
                 }
                 // Auto-reply rules / AI auto-reply / AFK (non-command only;
@@ -1168,7 +1168,7 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                             addedByName: senderLabel?.name || message.pushName || '',
                             addedByLink: senderLabel?.name ? (senderLabel?.link || '') : '',
                             active: false, decided: groupAccess.hasDecision(chatId),
-                            source: 'inactive-trigger'
+                            source: 'inactive-trigger', slot: sock?.__mahiruSlot
                         });
                     } catch (tgTriggerError) {
                         console.warn('[GROUP ACCESS] Telegram pending-group notice failed:', tgTriggerError?.message || tgTriggerError);
@@ -3287,7 +3287,7 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
                 };
                 if (labels[actionName] && tgExtra.getJoinLeaveLog()) {
                     require('./lib/telegramControl').notifyGroupActivity(
-                        `${labels[actionName]}\n👥 ${gName}\n⏰ ${formatDhaka()}`, id);
+                        `${labels[actionName]}\n👥 ${gName}\n⏰ ${formatDhaka()}`, id, sock?.__mahiruSlot);
                 }
                 if ((actionName === 'add' || actionName === 'invite') && tgExtra.getRaid(id)) {
                     global.__mahiruRaidJoins = global.__mahiruRaidJoins || {};
@@ -3299,7 +3299,7 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
                         global.__mahiruRaidJoins[id] = [];
                         try { await sock.groupSettingUpdate(id, 'announcement'); } catch {}
                         require('./lib/telegramControl').notifyGroupActivity(
-                            `🚨 RAID ALERT: 1 minute-এ ${arr.length} join!\n👥 ${gName}\n📣 Announce-only ON করে দেওয়া হইছে.`, id);
+                            `🚨 RAID ALERT: 1 minute-এ ${arr.length} join!\n👥 ${gName}\n📣 Announce-only ON করে দেওয়া হইছে.`, id, sock?.__mahiruSlot);
                     }
                 }
             }
@@ -3371,7 +3371,7 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
                         addedByName: adderLabel?.name || '',
                         addedByLink: adderLabel?.name ? (adderLabel?.link || '') : '',
                         active: groupAccess.isActive(id), decided: groupAccess.hasDecision(id),
-                        source: source || 'group-participants.update'
+                        source: source || 'group-participants.update', slot: sock?.__mahiruSlot
                     });
                     console.log('[GROUP ACCESS] Telegram new-group notice result:', id, tgNoticeSent ? 'SENT' : 'not sent (see TG CONTROL log)');
                 } catch (tgError) {

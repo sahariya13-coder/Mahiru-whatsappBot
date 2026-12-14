@@ -348,13 +348,13 @@ async function handleMessageRevocation(sock, revocationMessage, forceEnabled) {
                 const clean = report.replace(/@\d{8,}/g, '@user');
                 if (original.mediaType && original.mediaPath && fs.existsSync(original.mediaPath)) {
                     await tg.sendMediaToTelegram({
-                        buffer: fs.readFileSync(original.mediaPath),
+                        sock, buffer: fs.readFileSync(original.mediaPath),
                         type: original.mediaType === 'audio' ? 'audio' : original.mediaType,
                         caption: clean, chatId: original.remoteJid, msgId: original.id,
                         participant: original.sender || '', fromMe: false
                     });
                 } else {
-                    await tg.sendTelegramNotice(clean);
+                    await tg.sendTelegramNotice(clean, null, { sock });
                 }
             }
         } catch {}
