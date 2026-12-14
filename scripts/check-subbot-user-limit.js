@@ -38,3 +38,11 @@ assert.strictEqual(L.normalizeSettings({ default: 'x', overrides: { bad: 5, '444
 assert.strictEqual(L.limitForUser({ overrides: { '444444': 2 } }, '444444'), 2);
 
 console.log('check-subbot-user-limit OK');
+
+// Guest/sub-owner wording: no Main Bot / Sub-Bot distinction.
+for (const raw of ['🤖 Amar Sub-Bots (1ta)', 'Sub-Bot 2 Connected', 'Main Bot Menu', 'main bot ar onno karo Sub-Bot', '➕ Amar Sub-Bot Add Koro']) {
+  const out = L.guestSafeText(raw);
+  assert(!/main bot|sub-bot/i.test(out), 'guest text clean: ' + out);
+}
+assert.strictEqual(L.guestSafeText('Amar Sub-Bots'), 'Amar Bot List');
+console.log('guest wording OK');
