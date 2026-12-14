@@ -43,6 +43,11 @@ const stateBefore = fs.existsSync(stateFile) ? fs.readFileSync(stateFile) : null
     assert.ok(lastText().includes('subadd'), 'pair button callback subadd');
     assert.ok(!lastText().includes('Bot 1 nai'), 'dead-end label nai');
     assert.ok(!lastText().includes('Sub-Bot') && !lastText().includes('Main Bot'), 'Main/Sub label nai');
+    // Msk 2026-12-14 18:44: /start screen-e Restore button nai,
+    // kintu /restore command pair charai kaj kore
+    assert.ok(!lastText().includes('আমার Bot Restore'), '/start screen-e Restore button nai');
+    r = await tc.handleTelegramUpdate(msg('/restore', 444), deps);
+    assert.strictEqual(r.action, 'mybackup-restore-prompt', '/restore pair charai: ' + r.action);
 
     // /backup-o dead-end na, pair screen
     r = await tc.handleTelegramUpdate(msg('/backup', 444), deps);

@@ -43,7 +43,7 @@ assert.ok(cbSrc.includes('setChatbotGlobalEnabled(true); // botConfig + memoryEn
 const tgSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
 assert.ok(tgSrc.includes("require('../commands/chatbot').setChatbotGlobalEnabled(true)"), 'inbox public toggle chatbot global sync kore');
 assert.ok(tgSrc.includes('guest-restore-prompt'), 'unconnected guest restore entry ache');
-assert.ok(tgSrc.includes('আমার Bot Restore (pair ছাড়াই)'), 'guest menu-te restore button ache');
+assert.ok(!tgSrc.includes('আমার Bot Restore (pair ছাড়াই)'), 'guest /start screen-e restore button nai (Msk 2026-12-14 18:44)');
 
 // --- Unconnected restore: onno slot-e remap, onner backup reject ---
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mahiru-guest-restore-'));
