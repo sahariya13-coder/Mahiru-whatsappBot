@@ -117,21 +117,26 @@ async function handle(sock, chatId, userMessage, senderId, message, ctx = {}) {
         return send(sock, chatId, pollText(F.getCfg(chatId)), message);
     }
     if (cmd === '.giveaway' || cmd === '.ga') {
+        rearmGiveawayTimers(sock);
         if (arg === 'prize' || arg === 'vault') { if (!await needAdmin()) return;
             return prizeVaultCmd(sock, chatId, parts, rest, message); }
         if (arg === 'start') { if (!await needAdmin()) return;
             // .giveaway start <prize> [minute] [w<winner>] [p<vault no>]
             let tail = rest.slice(5).trim(), winners = 1, prizeId = '';
-            const pm = tail.match(/\s+p(\d+)\s*$/i);
+            const pm = tail.match(/(?:^|\s+)p(\d+)\s*$/i);
             if (pm) { const it = F.listPrizes()[parseInt(pm[1]) - 1];
                 if (!it) return send(sock, chatId, '🎁 Prize Vault-এ ওই নম্বর নাই। .giveaway prize list দেখো।', message);
                 prizeId = it.id; tail = tail.slice(0, pm.index).trim(); }
             const wm = tail.match(/\s+w(\d+)\s*$/i);
             if (wm) { winners = F.clampWinners(wm[1]); tail = tail.slice(0, wm.index).trim(); }
             const m = tail.match(/^(.*?)(?:\s+(\d+)\s*m?)?$/);
-            const prize = (m?.[1] || '').trim() || 'Giveaway';
+            const vaultItem = prizeId ? F.getPrize(prizeId) : null;
+            const prize = (m?.[1] || '').trim() || vaultItem?.name || 'Giveaway';
             const mins = m?.[2] ? parseInt(m[2]) : 0;
-            return startGiveaway(sock, chatId, prize, mins, senderId, message, winners, prizeId); }
+            const started = await startGiveaway(sock, chatId, prize, mins, senderId, message, winners, prizeId);
+            if (started?.alreadyOpen) return send(sock, chatId,
+                '🎁 একটা Giveaway already চলতাছে — আগে .giveaway end বা cancel করো, entry হারাইবো না।', message);
+            return started; }
         if (arg === 'winners' || arg === 'winner') { if (!await needAdmin()) return;
             let n; const c = F.setCfg(chatId, c => n = F.giveawaySetWinners(c, parts[2]));
             if (!n) return send(sock, chatId, '🎁 এখন কোনো Giveaway চলতাছে না।', message);
@@ -314,24 +319,43 @@ async function gaEditEntryCount() {
     // Ekta poll message-i, entry count vote count-e live dekha jay.
     // Alada card/edit/message na (Msk 2026-12-15).
 }
+function armGaTimer(sock, chatId, endsAt) {
+    clearGaTimer(chatId);
+    if (!endsAt) return;
+    const scope = botScope.currentScope();
+    const delay = Math.max(1000, Math.min(endsAt - Date.now(), 2 ** 31 - 1));
+    const t = setTimeout(() => {
+        gaTimers.delete(gaKey(chatId));
+        botScope.runWithScope(scope, async () => {
+            try {
+                const cur = F.getCfg(chatId).giveaway;
+                if (!cur?.open || cur.endsAt !== endsAt) return;
+                if (cur.endsAt > Date.now() + 1000) { armGaTimer(sock, chatId, cur.endsAt); return; }
+                await endGiveaway(sock, chatId, null);
+            } catch (e) { console.warn('[GROUP5] giveaway timer:', e.message); }
+        });
+    }, delay);
+    if (t.unref) t.unref();
+    gaTimers.set(gaKey(chatId), t);
+}
+// Restart/update-er por timer hariye jeto — open giveaway gula
+// abar arm (sock paoa matro lazy: command/poll vote/control).
+function rearmGiveawayTimers(sock) {
+    try {
+        const d = F.load();
+        for (const [chatId, c] of Object.entries(d.groups || {})) {
+            const ga = c?.giveaway;
+            if (ga?.open && ga.endsAt && !gaTimers.has(gaKey(chatId)))
+                armGaTimer(sock, chatId, ga.endsAt);
+        }
+    } catch (e) { console.warn('[GROUP5] giveaway rearm:', e.message); }
+}
 async function startGiveaway(sock, chatId, prize, mins, by, message, winnerCount = 1, prizeId = '') {
+    // Choloman giveaway overwrite kore entry harano jabe na.
+    if (F.getCfg(chatId).giveaway?.open) return { alreadyOpen: true };
     clearGaTimer(chatId);
     const c = F.setCfg(chatId, c => F.giveawayStart(c, prize, by, mins, winnerCount, prizeId));
-    const endsAt = c.giveaway.endsAt, scope = botScope.currentScope();
-    if (mins > 0) {
-        const t = setTimeout(() => {
-            gaTimers.delete(gaKey(chatId));
-            botScope.runWithScope(scope, async () => {
-                try {
-                    const cur = F.getCfg(chatId).giveaway;
-                    if (!cur?.open || cur.endsAt !== endsAt) return;
-                    await endGiveaway(sock, chatId, null);
-                } catch (e) { console.warn('[GROUP5] giveaway timer:', e.message); }
-            });
-        }, mins * 60e3);
-        if (t.unref) t.unref();
-        gaTimers.set(gaKey(chatId), t);
-    }
+    if (mins > 0) armGaTimer(sock, chatId, c.giveaway.endsAt);
     // Join tap-only (Msk 2026-12-15): quick_reply/template/list —
     // sob button tap-ei WhatsApp group-e reply message pathay,
     // admin-only group-e non-admin-er oi message atke jay. Ekmatro
@@ -367,6 +391,11 @@ async function startGiveaway(sock, chatId, prize, mins, by, message, winnerCount
 async function endGiveaway(sock, chatId, message, opts = {}) {
     clearGaTimer(chatId);
     let out; const c = F.setCfg(chatId, c => out = F.giveawayEnd(c));
+    if (!out || out.alreadyEnded) {
+        // Double end: abar broadcast/delivery na.
+        if (message) await send(sock, chatId, '🎁 এখন কোনো Giveaway চলতাছে না।', message);
+        return { out, cfg: c, winnerNames: [], prizeDelivered: 0, prizeFailed: 0, alreadyEnded: true };
+    }
     if (!out?.winners?.length) {
         await send(sock, chatId, '🎁 Giveaway শেষ — কেউ যোগ হয় নাই।', message);
         if (opts.telegramReport !== false) await gaTelegramReport(sock,
@@ -388,6 +417,8 @@ async function endGiveaway(sock, chatId, message, opts = {}) {
     // group-e na. Ekadhik winner sobar kache. Na thakle shudhu naam.
     let prizeDelivered = 0, prizeFailed = 0;
     const item = c.giveaway.prizeId ? F.getPrize(c.giveaway.prizeId) : null;
+    if (c.giveaway.prizeId && !item) await gaTelegramReport(sock,
+        `⚠️ Giveaway prize Vault থাইকা delete হইয়া গেছে — winner শুধু অভিনন্দন পাইবো, prize হাতে দিও।\n• Prize: ${c.giveaway.prize}`);
     const failReasons = [];
     for (const w of out.winners) {
         try {
@@ -412,7 +443,11 @@ async function endGiveaway(sock, chatId, message, opts = {}) {
 }
 async function cancelGiveaway(sock, chatId, message) {
     clearGaTimer(chatId);
-    const c = F.setCfg(chatId, c => F.giveawayCancel(c));
+    let cancelled; const c = F.setCfg(chatId, c => cancelled = F.giveawayCancel(c));
+    if (!cancelled) {
+        if (message) await send(sock, chatId, '🎁 এখন কোনো Giveaway চলতাছে না।', message);
+        return { ...c, alreadyEnded: true };
+    }
     await send(sock, chatId, '🎁 Giveaway cancel করা হইছে।', message);
     return c;
 }
@@ -465,6 +500,7 @@ async function handlePollVote(sock, message) {
         if (!upd?.vote || !upd.pollCreationMessageKey?.id) return false;
         const chatId = message.key?.remoteJid;
         if (!chatId?.endsWith('@g.us')) return false;
+        rearmGiveawayTimers(sock);
         const ga = F.getCfg(chatId).giveaway;
         if (!ga?.open || ga.pollMsgId !== upd.pollCreationMessageKey.id || !ga.pollSecret) return false;
         const pollEncKey = Buffer.from(ga.pollSecret, 'base64');
@@ -543,4 +579,4 @@ async function onGroupMessage(sock, chatId, message, userMessage, senderId, ctx 
     } catch (e) { console.warn('[GROUP5]', e.message); }
     return false;
 }
-module.exports = { handle, onGroupMessage, startGiveaway, endGiveaway, cancelGiveaway, gaText, handlePollVote, GA_JOIN_OPTION, GA_NO_OPTION, gaOptionHash, decryptGaVote, deliverPrize, resolveWinnerJid };
+module.exports = { handle, onGroupMessage, startGiveaway, endGiveaway, cancelGiveaway, gaText, handlePollVote, GA_JOIN_OPTION, GA_NO_OPTION, gaOptionHash, decryptGaVote, deliverPrize, resolveWinnerJid, rearmGiveawayTimers };

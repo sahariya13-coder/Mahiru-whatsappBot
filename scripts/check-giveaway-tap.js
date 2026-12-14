@@ -84,6 +84,7 @@ function encryptVote(secret, pollMsgId, creator, voter, optionName) {
         // Prize Vault: text prize winner private-e, group-e na
         const rec = F.addPrize({ name: 'Paid file prize', type: 'text', text: 'SECRET-PRIZE-TEXT' });
         assert.strictEqual(F.listPrizes().length, 1);
+        await G.cancelGiveaway(sock, chat, null); // prothom-ta choloman chilo
         await G.startGiveaway(sock, chat, 'Paid file', 0, 'admin', null, 1, rec.id);
         F.setCfg(chat, c => F.giveawayJoin(c, '555@lid', 'Voter'));
         const beforeEnd = sent.length;
@@ -145,6 +146,14 @@ function encryptVote(secret, pollMsgId, creator, voter, optionName) {
             sendMessage: async (jid, content) => { sent2.push(content);
                 if (content.poll) throw new Error('poll blocked');
                 return { key: { id: 'X1', remoteJid: jid } }; } };
+        // Audit: choloman giveaway overwrite hobe na
+        await G.startGiveaway(sock2, chat, 'Paid file', 0, 'admin', null, 1);
+        const ow = await G.startGiveaway(sock2, chat, 'Overwrite', 0, 'admin', null, 1);
+        assert.strictEqual(ow.alreadyOpen, true, 'overwrite block');
+        assert.strictEqual(F.getCfg(chat).giveaway.prize, 'Paid file', 'entry/prize okkhoto');
+        await G.cancelGiveaway(sock2, chat, null);
+        const cx = await G.cancelGiveaway(sock2, chat, null);
+        assert.strictEqual(cx.alreadyEnded, true, 'double cancel guard');
         await G.startGiveaway(sock2, chat, 'Prize2', 0, 'admin', null, 1);
         assert.strictEqual(F.getCfg(chat).giveaway.joinMode, 'button', 'fallback button mode');
         const tapMsg = { key: { remoteJid: chat, participant: '666@lid', id: 'TAP1' },
@@ -157,6 +166,15 @@ function encryptVote(secret, pollMsgId, creator, voter, optionName) {
         const after = sent2.slice(n2);
         assert.strictEqual(after.length, 1, 'tap-e shudhu delete, confirm na: ' + JSON.stringify(after));
         assert(after[0].delete && after[0].delete.id === 'TAP1', 'tap message delete try');
+        // Audit: double end-e abar broadcast/delivery na, join dedupe
+        F.setCfg(chat, c => { F.giveawayJoin(c, '555@lid', 'Dup', '880555@s.whatsapp.net'); });
+        const dupR = F.setCfg(chat, c => F.giveawayJoin(c, '880555@s.whatsapp.net', 'Dup', ''));
+        assert.strictEqual(Object.keys(F.getCfg(chat).giveaway.entries).filter(k => k.includes('555')).length, 1, 'LID/PN dedupe');
+        const e1 = await G.endGiveaway(sock2, chat, null);
+        const nEnd = sent2.length;
+        const e2 = await G.endGiveaway(sock2, chat, null);
+        assert.strictEqual(e2.alreadyEnded, true, 'double end guard');
+        assert.strictEqual(sent2.length, nEnd, 'double end-e kichu jay na');
         fs.rmSync(path.join(__dirname, '..', 'data', 'sub-97'), { recursive: true, force: true });
     });
     // main.js poll vote hook + help wording
@@ -169,5 +187,8 @@ function encryptVote(secret, pollMsgId, creator, voter, optionName) {
     assert(tg.includes('20 * 1024 * 1024') && tg.includes('Telegram bot limit 20 MB'), 'TG prize 20MB');
     assert(tg.includes('caption: msg.caption'), 'TG vault caption save');
     assert(cmd.includes('mediaMsg.caption'), 'WA vault caption save');
+    assert(tg.includes('giveaway-vault-name') && tg.includes('giveaway-media-blocked'), 'TG vault media group-e na');
+    assert(tg.includes('deletePrize(delId)') && tg.includes('x.id === sel'), 'vault delete/select by id');
+    assert(cmd.includes('rearmGiveawayTimers'), 'timer rearm');
     console.log('check-giveaway-tap OK');
 })().catch(e => { console.error(e); process.exit(1); });
