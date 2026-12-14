@@ -19,7 +19,20 @@ assert.ok(tc.includes('allBotNumberLines(sock,'), 'status lines');
 assert.ok(tc.includes('Main Bot Number:'), 'main connect notice');
 assert.ok(tc.includes('Sub-Bot ${slot} Number:'), 'sub connect notice');
 assert.ok((tc.match(/subBotNumberLine\(b\)/g) || []).length >= 4, 'sub list/detail/menu lines');
-assert.ok(tc.includes("botNumberLine('Main Bot', sock)"), 'pair/status main line');
+assert.ok(tc.includes("botLineForViewer('Main Bot', sock)"), 'pair/status main line viewer-gated');
+// Normal user / admin screen-e connected number na (Msk 2026-12-14):
+// owner chara karo screen-e number pattern / wa.me link thakbe na.
+const tcx = require('../lib/telegramControl');
+const fakeSub = { slot: 1, connected: true, connectedNumber: '8801700000001', status: 'connected' };
+assert.ok(!/\d{10,}/.test(tcx.subBotNumberLine(fakeSub, false)), 'normal sub line no number');
+assert.ok(tcx.subBotNumberLine(fakeSub, true).includes('+8801700000001'), 'owner sub line number');
+assert.ok(!/\d{10,}/.test(tcx.botLineForViewer('Main Bot', mk('8801700000001'), false)), 'admin main line no number');
+assert.ok(tcx.botLineForViewer('Main Bot', mk('8801700000001'), true).includes('+8801700000001'), 'owner main line number');
+const subStatus = tcx.buildSubStatusText(fakeSub, '@MSKBro0', false);
+assert.ok(!/\+?\d{10,}/.test(subStatus.replace(/Sub-Bot 1/g, '')), 'sub status default no number');
+assert.ok(!/\d{10,}|wa\.me\/\d/.test(tcx.stripBotNumber('📱 Main Bot Number: +8801700000001\n👤 <a href="https://wa.me/8801700000001">@x</a>')), 'notice strip number');
+assert.ok(tc.includes('isBotOwnerPerson({ name, phone })'), 'owner person tag-only');
+assert.ok(tc.includes('if (!isOwner) return label;'), 'non-owner no wa.me');
 // disconnect notices carry no bot number; log sanitizer unchanged
 assert.ok(!/disconnected[^\n]*Number:/.test(tc), 'no number on disconnect');
 assert.ok(tc.includes("replace(/\\b\\d{10,}\\b/g, '[number]')"), 'log redaction stays');
