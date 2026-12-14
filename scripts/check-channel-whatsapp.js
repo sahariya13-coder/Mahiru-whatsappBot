@@ -266,26 +266,36 @@ const cw = require('../lib/channelToWhatsApp');
         photo: [{ file_id: 'new51', file_unique_id: 'u-new51', file_size: 120 }],
         caption: 'Offer ajke sesh dam 300 taka taratari order koro sobai mile' } }, depsM);
     assert.deepStrictEqual(edM2.results[0].modes, ['protocol-edit'], JSON.stringify(edM2));
-    // protocol reject hole fallback: purano delete + notun post, duplicate na
+    // protocol media edit reject hole: post delete NA, notun post NA —
+    // purano post-i thakbe, shudhu caption edit hobe (Msk correction)
     await cw.processChannelPost({ channel_post: { message_id: 52, chat: { id: -1001, username: 'msknet0' },
         photo: [{ file_id: 'old52', file_unique_id: 'u-old52', file_size: 100 }],
         caption: 'Offer ajke sesh dam 500 taka taratari order koro sobai mile' } }, depsM);
     const origRelay = sock2.relayMessage;
-    sock2.relayMessage = async () => { throw new Error('server reject'); };
-    const sentBeforeF = sent2.length;
+    let relayCalls = 0;
+    sock2.relayMessage = async (...a) => {
+        relayCalls++;
+        if (relayCalls === 1) throw new Error('server reject media edit');
+        return origRelay(...a);
+    };
+    const sentBeforeF = sent2.length, relayBeforeF = relayed.length;
     const edF = await cw.processEditedChannelPost({ edited_channel_post: { message_id: 52,
         chat: { id: -1001, username: 'msknet0' },
         photo: [{ file_id: 'new52', file_unique_id: 'u-new52', file_size: 120 }],
         caption: 'Offer ajke sesh dam 400 taka taratari order koro sobai mile' } }, depsM);
     sock2.relayMessage = origRelay;
-    assert.deepStrictEqual(edF.results[0].modes, ['delete-resend-fallback'], JSON.stringify(edF));
-    const fallbackSends = sent2.slice(sentBeforeF);
-    assert.strictEqual(fallbackSends.length, 2, JSON.stringify(fallbackSends.map(x => Object.keys(x[1]))));
-    assert(fallbackSends[0][1].delete?.id, 'age purano post delete hobe');
-    assert(Buffer.isBuffer(fallbackSends[1][1].image), 'tarpor notun chobi jabe');
+    assert.deepStrictEqual(edF.results[0].modes, ['caption-edit-media-kept'], JSON.stringify(edF));
+    assert.strictEqual(sent2.length, sentBeforeF, 'delete/notun post kichui jabe na');
+    assert(!sent2.slice(sentBeforeF).some(x => x[1].delete), 'post delete hobe na');
+    assert.strictEqual(relayed.length, relayBeforeF + 1, 'caption edit relay hobe');
+    const capEdit = relayed[relayed.length - 1][1].protocolMessage;
+    assert(capEdit.editedMessage.imageMessage.caption.includes('400'), 'caption update hobe');
+    assert(!String(capEdit.editedMessage.imageMessage.url || '').includes('NEW'), 'purano chobi-i thakbe');
     const storedF = cw.load(file2).posts[cw.postKeyOf(-1001, 52, m2.id)];
-    assert.strictEqual(storedF.tgFileUniqueId, 'u-new52');
-    assert.notStrictEqual(storedF.waKey.id, fallbackSends[0][1].delete.id, 'record notun key-te update hobe');
+    assert.strictEqual(storedF.tgFileUniqueId, 'u-old52', 'media apply na hole tg id puranotai, porer edit-e abar try');
+    // code-e nijer 15-minute edit limit nai: onek purano post-eo edit try hobe
+    const chanSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'channelToWhatsApp.js'), 'utf8');
+    assert(!/15\s*\*\s*60|900000|editWindow|EDIT_LIMIT/.test(chanSrc), '15-min limit code-e thakbe na');
     // telegramControl wiring
     const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
     for (const needle of ["'chanwa'", 'channel_post', 'edited_channel_post', 'processEditedChannelPost', "kind: 'chanwa-channel'", 'chanwa:groups:', 'chanwa:toggle:', 'chanwa:delyes:'])
