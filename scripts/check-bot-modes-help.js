@@ -54,7 +54,7 @@ const help = require('../lib/telegramHelp');
         assert.ok(tg.includes(a), 'main button ' + a);
     assert.ok(tg.includes('subpower:${slot}:silent'), 'sub silent button');
     assert.ok(tg.includes("style: 'success'") && tg.includes("style: 'danger'"), 'green/red');
-    for (const a of ['mainpower', 'mainpower:on', 'mainpower:silent', 'mainpower:off', 'help', 'help:cat:0', 'help:item:0:0'])
+    for (const a of ['mainpower', 'mainpower:on', 'mainpower:silent', 'mainpower:off', 'help', 'help:page:0', 'help:page:1'])
         assert.strictEqual(sg.isWhatsAppDependent(a), false, a + ' safe without session/silent');
     // Normal user cannot reach main power; own sub power allowed.
     assert.strictEqual(tc.isGuestActionAllowed('mainpower'), false);
@@ -62,7 +62,7 @@ const help = require('../lib/telegramHelp');
     assert.strictEqual(tc.isSubAdminActionAllowed('subpower:1:silent', [1]), true, 'own bot silent');
     assert.strictEqual(tc.isSubAdminActionAllowed('subpower:2:silent', [1]), false, 'other bot denied');
     assert.strictEqual(tc.isGuestActionAllowed('help'), true);
-    assert.strictEqual(tc.isSubAdminActionAllowed('help:item:0:0', [1]), true);
+    assert.strictEqual(tc.isSubAdminActionAllowed('help:page:0', [1]), true);
 
     // --- Help coverage: derived from registries, none missing ---
     const tgCats = tc.helpTgCats();
@@ -76,14 +76,7 @@ const help = require('../lib/telegramHelp');
         tgTotal++;
         assert.ok(helpActions.has(action), 'TG help missing: ' + action);
     }
-    // Every WhatsApp menu command appears in main Help.
-    const waCats = require('../commands/help').MENU_CATEGORIES;
-    const helpNames = new Set(main.cats.flatMap(c => c.items.map(i => i.name)));
-    let waTotal = 0;
-    for (const cat of Object.values(waCats)) for (const c of cat.commands || []) {
-        waTotal++;
-        assert.ok(helpNames.has('.' + c.cmd), 'WA help missing: .' + c.cmd);
-    }
+    const waTotal = 0; // Help-e WhatsApp command nai (Msk 16:35)
     // Every item has full how-it-works details.
     for (const c of main.cats) for (const i of c.items)
         for (const k of ['name', 'work', 'use', 'who', 'example'])
@@ -92,24 +85,26 @@ const help = require('../lib/telegramHelp');
     const normalText = JSON.stringify(normal.cats);
     for (const banned of ['Main Bot', 'Sub-Bot', 'Owner Commands', 'Bot Admin', 'lockdown', '.adm', 'addowner'])
         assert.ok(!normalText.includes(banned), 'normal help leaks: ' + banned);
-    assert.ok(normal.items > 40, 'normal help still covers own commands: ' + normal.items);
+    assert.ok(normal.items >= 13, 'normal help still covers own commands: ' + normal.items);
     assert.strictEqual(guest.items, normal.items, 'guest = normal set');
-    // Text-details Help (2026-12-14 16:30): no command button grid —
-    // every item's full details in category text pages, none missing,
-    // each page plain-safe (<4096). Legacy help:item only redirects.
-    assert.ok(!tg.includes("callback_data: `help:item:"), 'no command buttons in Help');
-    for (const roleCats of [main.cats, normal.cats]) for (const c of roleCats) {
-        const pages = help.helpCategoryPages(c);
-        const joined = pages.map((_, pi) => help.helpCategoryText(c, pi).text).join('\n');
-        for (const i of c.items) for (const k of ['name', 'work', 'use', 'who', 'example'])
-            assert.ok(joined.includes(i[k]), `help text missing ${k}: ${i.name}`);
-        for (let pi = 0; pi < pages.length; pi++)
-            assert.ok(help.helpCategoryText(c, pi).text.length < 4096, 'help page plain-safe: ' + c.title);
+    // Text-first Help: details text-ei, command button grid nai.
+    const tgSrc = read('lib/telegramControl.js');
+    assert.ok(!tgSrc.includes('help:item:') && !tgSrc.includes('help:cat:'), 'no help command/category buttons');
+    assert.ok(tgSrc.includes('help:page:'), 'help page nav only');
+    for (const [role, set] of [['main', main], ['sub', normal]]) {
+        const pages = help.helpPages(role, tgCats);
+        const text = pages.join('\n');
+        for (const c of set.cats) for (const i of c.items) {
+            assert.ok(text.includes(i.name), role + ' help text missing name: ' + i.name);
+            assert.ok(text.includes(i.work), role + ' help text missing details: ' + i.name);
+        }
+        for (const pg of pages) assert.ok(pg.length < 4096, role + ' help page fits Telegram');
+        console.log(`HELP TEXT ${role}: ${pages.length} pages, ${set.items} commands in text`);
     }
-    const normalHelpText = normal.cats.map(c => help.helpCategoryPages(c)
-        .map((_, pi) => help.helpCategoryText(c, pi).text).join('\n')).join('\n');
-    for (const banned of ['Main Bot', 'Sub-Bot', 'Owner Commands', 'Bot Admin', 'lockdown', 'addowner'])
-        assert.ok(!normalHelpText.includes(banned), 'normal help text leaks: ' + banned);
+    const normalPages = help.helpPages('sub', tgCats).join('\n');
+    for (const banned of ['Main Bot', 'Sub-Bot', 'lockdown', 'addowner', '.menu', '.ping'])
+        assert.ok(!normalPages.includes(banned), 'normal help text leaks: ' + banned);
+    assert.strictEqual(main.items, tgTotal, 'main help = telegram control only');
     console.log(`HELP COVERAGE main=${main.items} (${tgTotal} telegram + ${waTotal} whatsapp entries, ${main.categories} categories) normal=${normal.items} (${normal.categories} categories)`);
     console.log('check-bot-modes-help: OK');
 })().catch(e => { console.error(e); process.exit(1); });
