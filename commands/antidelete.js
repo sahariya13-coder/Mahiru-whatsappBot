@@ -12,6 +12,7 @@ const botScope = require('../lib/botScope');
 const configPath = () => botScope.scopedDataPath('antidelete.json');
 const storePath = () => botScope.scopedDataPath('antidelete-store.json');
 const mediaDir = () => botScope.scopedDataDir('antidelete-media');
+const antieditConfigPath = () => botScope.scopedDataPath('antiedit.json');
 const MAX_STORED_MESSAGES = 500;
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -71,6 +72,17 @@ function saveAntideleteConfig(config) {
     } catch (error) {
         console.error('Antidelete config save error:', error);
     }
+}
+
+// Anti-Edit (Msk 2026-12-15): antidelete store reuse — edit হইলে
+// আগের text + নতুন text report। Default ON, group-এ report default
+// OFF (শুধু Telegram), .antiedit group on দিলে group-এও যাবে।
+function loadAntieditConfig() {
+    const c = loadJSON(antieditConfigPath(), { enabled: true, group: false });
+    return { enabled: c.enabled !== false, group: c.group === true };
+}
+function saveAntieditConfig(config) {
+    try { saveJSON(antieditConfigPath(), config); } catch (e) { console.error('Antiedit config save error:', e); }
 }
 
 function messageKey(remoteJid, id) {
@@ -172,7 +184,7 @@ async function handleAntideleteCommand(sock, chatId, message, match) {
 async function storeMessage(sock, message) {
     try {
         restoreMessageStore(); // ei bot-er scope-er store lazy load
-        if (!loadAntideleteConfig().enabled) return;
+        if (!loadAntideleteConfig().enabled && !loadAntieditConfig().enabled) return;
         const key = message?.key;
         if (!key?.id || !key?.remoteJid) return;
 
@@ -388,4 +400,87 @@ async function handleMessageRevocation(sock, revocationMessage, forceEnabled) {
     }
 }
 
-module.exports = { handleAntideleteCommand, handleMessageRevocation, storeMessage };
+
+async function handleAntieditCommand(sock, chatId, message, match) {
+    const senderId = message.key.participant || message.key.remoteJid;
+    const isOwner = await isOwnerOrSudo(senderId, sock, chatId);
+    if (!message.key.fromMe && !isOwner) {
+        return sock.sendMessage(chatId, { text: '*শুধু বটের মালিক এই কমান্ড ব্যবহার করতে পারবেন।*' }, { quoted: message });
+    }
+    const config = loadAntieditConfig();
+    const arg = (match || '').trim().toLowerCase();
+    const status = () => '*✏️ Anti-Edit*\n\nঅবস্থা: ' + (config.enabled ? '✅ ON' : '❌ OFF') +
+        '\nGroup report: ' + (config.group ? '✅ ON' : '❌ OFF') +
+        '\n\n*.antiedit on/off* — Anti-Edit চালু/বন্ধ\n*.antiedit group on/off* — group-এও report যাবে কিনা';
+    if (!arg) return sock.sendMessage(chatId, { text: status() }, { quoted: message });
+    if (arg === 'on' || arg === 'off') config.enabled = arg === 'on';
+    else if (arg === 'group on' || arg === 'group off') config.group = arg === 'group on';
+    else return sock.sendMessage(chatId, { text: status() }, { quoted: message });
+    saveAntieditConfig(config);
+    return sock.sendMessage(chatId, { text: status() }, { quoted: message });
+}
+
+const processedEdits = new Set();
+function editedTextOf(content) {
+    const c = content || {};
+    return c.conversation || c.extendedTextMessage?.text ||
+        c.imageMessage?.caption || c.videoMessage?.caption ||
+        c.documentMessage?.caption || '';
+}
+
+async function handleMessageEdit(sock, editMessage) {
+    try {
+        restoreMessageStore();
+        const config = loadAntieditConfig();
+        if (!config.enabled) return;
+        const proto = editMessage?.message?.protocolMessage;
+        const originalKey = proto?.key;
+        if (!originalKey?.id || !originalKey?.remoteJid) return;
+        if (editMessage.key?.fromMe) return;
+        const newText = editedTextOf(getMessageContent({ message: proto.editedMessage || {} }));
+        const storeKey = messageKey(originalKey.remoteJid, originalKey.id);
+        const original = messageStore.get(storeKey);
+        if (!original) return;
+        const oldText = original.content || '';
+        if (!oldText && !newText) return;
+        if (oldText === newText) return;
+        const dedupe = storeKey + '|' + newText;
+        if (processedEdits.has(dedupe)) return;
+        processedEdits.add(dedupe);
+        if (processedEdits.size > 2000) processedEdits.delete(processedEdits.values().next().value);
+        // পরের edit-এর "আগের text" এই নতুনটাই হবে।
+        original.content = newText;
+        messageStore.set(storeKey, original);
+        persistMessageStore();
+
+        const sender = original.sender || editMessage.key?.participant || original.remoteJid;
+        const senderInfo = await formatUserLabel(sock, sender, { chatId: original.remoteJid, pushName: original.pushName || '' });
+        let groupName = '';
+        if (original.remoteJid.endsWith('@g.us')) {
+            try { groupName = (await sock.groupMetadata(original.remoteJid))?.subject || ''; } catch {}
+        }
+        let report = '*✏️ ANTI-EDIT REPORT ✏️*\n\n' +
+            '*👤 যিনি edit করেছেন:* ' + senderInfo.label + '\n' +
+            '*🕒 সময়:* ' + formatDhaka(Date.now()) + '\n';
+        if (groupName) report += '*👥 গ্রুপ:* ' + groupName + '\n';
+        report += '\n*আগের Message:*\n' + (oldText || '(খালি)') +
+            '\n\n*নতুন Message:*\n' + (newText || '(খালি)');
+
+        // Telegram control report (sub হইলে শুধু sub-owner-এর কাছে)।
+        try {
+            const tg = require('../lib/telegramControl');
+            const clean = report.replace(/@\d{8,}/g, '@user');
+            await tg.sendTelegramNotice(clean, null, { sock });
+        } catch {}
+        // Group option ON থাকলে group-এও (tag সহ, number না)।
+        if (config.group && original.remoteJid.endsWith('@g.us')) {
+            try {
+                await sock.sendMessage(original.remoteJid, { text: report, mentions: senderInfo.mentions });
+            } catch {}
+        }
+    } catch (error) {
+        console.error('Antiedit edit error:', error);
+    }
+}
+
+module.exports = { handleAntideleteCommand, handleMessageRevocation, storeMessage, handleAntieditCommand, handleMessageEdit, loadAntieditConfig, saveAntieditConfig };

@@ -144,7 +144,7 @@ const MENU_CATEGORIES = Object.freeze({
             { cmd: 'firewall / styleinfo / stylereset', run: 'firewall', desc: 'Privacy firewall and style-learning controls' },
             { cmd: 'dcmd / trigger / brand / orule', run: 'dcmd list', desc: 'Dynamic commands, triggers, branding and owner rules' },
             { cmd: 'sch / remind / tasks', run: 'sch list', desc: 'শিডিউল তৈরি, তালিকা দেখা ও বাতিল' },
-            { cmd: 'anticall / pmblocker / antidelete', run: 'anticall toggle', desc: 'কল ও ইনবক্স সুরক্ষা' },
+            { cmd: 'anticall / pmblocker / antidelete / antiedit', run: 'anticall toggle', desc: 'কল ও ইনবক্স সুরক্ষা' },
             { cmd: 'autoread / autotyping / autostatus', run: 'autoread', desc: 'অটোমেশন কন্ট্রোল' }
         ]
     },
@@ -284,7 +284,7 @@ const SUB_CONTROL_CATEGORY = {
     commands: [
         { cmd: 'chatbot on / off / status', run: 'chatbot status', desc: 'নিজের Bot-এর AI Reply কন্ট্রোল' },
         { cmd: 'mode public / private', run: 'mode', desc: 'নিজের Bot-এর Group/Inbox Mode' },
-        { cmd: 'anticall / pmblocker / antidelete', run: 'anticall status', desc: 'কল ও ইনবক্স সুরক্ষা' },
+        { cmd: 'anticall / pmblocker / antidelete / antiedit', run: 'anticall status', desc: 'কল ও ইনবক্স সুরক্ষা' },
         { cmd: 'autoread / autotyping / autostatus', run: 'autoread status', desc: 'অটোমেশন কন্ট্রোল' },
         { cmd: 'pairmode web / android', run: 'pairmode status', desc: 'নিজের Bot-এর Pairing Mode' },
         { cmd: 'sudo add / del / list', run: 'sudo list', desc: 'নিজের Bot-এর আলাদা Sudo' },

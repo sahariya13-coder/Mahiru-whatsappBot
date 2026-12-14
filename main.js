@@ -195,7 +195,7 @@ const { simpCommand } = require('./commands/simp');
 const { stupidCommand } = require('./commands/stupid');
 const stickerTelegramCommand = require('./commands/stickertelegram');
 const textmakerCommand = require('./commands/textmaker');
-const { handleAntideleteCommand, handleMessageRevocation, storeMessage } = require('./commands/antidelete');
+const { handleAntideleteCommand, handleMessageRevocation, storeMessage, handleAntieditCommand, handleMessageEdit } = require('./commands/antidelete');
 const clearTmpCommand = require('./commands/cleartmp');
 const setProfilePicture = require('./commands/setpp');
 const { setGroupDescription, setGroupName, setGroupPhoto } = require('./commands/groupmanage');
@@ -481,6 +481,11 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
 
         if (message.message?.protocolMessage?.type === 0) {
             if (botToggle(sock, 'antidelete', true)) await handleMessageRevocation(sock, message, sock?.__mahiruBotKind === 'sub');
+            return;
+        }
+        // Anti-Edit (Msk 2026-12-15): protocol type 14 = message edit।
+        if (message.message?.protocolMessage?.type === 14) {
+            if (botToggle(sock, 'antiedit', true)) await handleMessageEdit(sock, message);
             return;
         }
 
@@ -1349,7 +1354,7 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
         const adminCommands = ['.mute', '.unmute', '.ban', '.unban', '.promote', '.demote', '.kick', '.tagall', '.tagnotadmin', '.hidetag', '.antilink', '.antitag', '.setgdesc', '.setgname', '.setgpp'];
         const isAdminCommand = adminCommands.some(cmd => userMessage.startsWith(cmd));
 
-        const ownerCommands = ['.voicestudio', '.watch', '.cmd', '.cmdstats', '.topcmd', '.botstats', '.takeover', '.tk', '.fx', '.fix', '.recover', '.maint', '.reload', '.clean', '.deepclean', '.block', '.unblock', '.addowner', '.grant', '.giveaccess', '.delowner', '.rmowner', '.revokeaccess', '.takeaccess', '.ownerlist', '.owners', '.lockdown', '.unlockdown', '.owneralert', '.setpin', '.pin', '.lockpin', '.brand', '.dcmd', '.trigger', '.firewall', '.fw', '.styleinfo', '.stylereset', '.orule', '.guard', '.resetapi', '.research', '.ownerpref', '.ownerrule', '.syshealth', '.callblock', '.sch', '.schedule', '.remind', '.tasks', '.mode', '.autostatus', '.antidelete', '.cleartmp', '.setpp', '.clearsession', '.pairmode', '.areact', '.autoreact', '.autotyping', '.autoread', '.pmblocker', '.gact', '.gdeact', '.gdelete', '.subbot'];
+        const ownerCommands = ['.voicestudio', '.watch', '.cmd', '.cmdstats', '.topcmd', '.botstats', '.takeover', '.tk', '.fx', '.fix', '.recover', '.maint', '.reload', '.clean', '.deepclean', '.block', '.unblock', '.addowner', '.grant', '.giveaccess', '.delowner', '.rmowner', '.revokeaccess', '.takeaccess', '.ownerlist', '.owners', '.lockdown', '.unlockdown', '.owneralert', '.setpin', '.pin', '.lockpin', '.brand', '.dcmd', '.trigger', '.firewall', '.fw', '.styleinfo', '.stylereset', '.orule', '.guard', '.resetapi', '.research', '.ownerpref', '.ownerrule', '.syshealth', '.callblock', '.sch', '.schedule', '.remind', '.tasks', '.mode', '.autostatus', '.antidelete', '.antiedit', '.cleartmp', '.setpp', '.clearsession', '.pairmode', '.areact', '.autoreact', '.autotyping', '.autoread', '.pmblocker', '.gact', '.gdeact', '.gdelete', '.subbot'];
         const isOwnerCommand = ownerCommands.some(cmd => userMessage.startsWith(cmd));
 
         let isSenderAdmin = false;
@@ -2803,6 +2808,12 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
             case userMessage.startsWith('.antidelete'): {
                 const antideleteMatch = userMessage.slice(11).trim();
                 await handleAntideleteCommand(sock, chatId, message, antideleteMatch);
+                break;
+            }
+
+            case userMessage.startsWith('.antiedit'): {
+                const antieditMatch = userMessage.slice(9).trim();
+                await handleAntieditCommand(sock, chatId, message, antieditMatch);
                 break;
             }
 
