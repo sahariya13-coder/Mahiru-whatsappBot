@@ -41,4 +41,20 @@ assert.strictEqual(subBots._needsFreshSubPairing(99, '8801700000000'), true, 'st
 fs.writeFileSync(path.join(dir, 'creds.json'), JSON.stringify({ registered: true, me: { id: '8801800000000@s.whatsapp.net' } }));
 assert.strictEqual(subBots._needsFreshSubPairing(99, '8801700000000'), false, 'registered kokhono touch na');
 cleanup();
+
+// Generate-message edit (Msk 2026-12-14 18:49 screenshot): code/error
+// edits the 'generate হচ্ছে' message itself, no separate LOGGED OUT card.
+// sock.user is set by requestPairingCode, so it cannot classify 401.
+assert.ok(!sub.includes('!entry.registered && !sock.user'), 'sock.user diye 401 classify na');
+assert.ok(sub.includes("entry.status === 'pairing' || !!entry.pairingCode || !entry.registered"), 'pairing obosthay 401 = pairing-failed');
+assert.ok(sub.includes('opts.onPairingStart?.(slot)'), 'slot jana matroi generate message track');
+assert.ok(tc.includes('const pairingGenerate = async'), 'generate message capture helper');
+assert.ok(tc.includes('if (genId) editMessageId = genId'), 'code/error generate message-ei edit');
+assert.ok(tc.includes('saveSubPair(sl, { messageId: genId'), '401 agei tracked generate message');
+assert.ok(tc.includes('setPairingInfo({ codeMessageId: genMsg.message_id'), 'main code generate message edit');
+assert.ok(tc.includes('(pairingInfo.requesting || pairingInfo.code) && pairingInfo.codeMessageId'), 'main pairing 401 alada card na');
+assert.ok(!tc.includes("await send(role === 'main' ? '🤖 Sub-bot pairing code generate"), 'untracked generate send nai');
+const wa = fs.readFileSync(path.join(__dirname, '..', 'lib', 'subPairCommand.js'), 'utf8');
+assert.ok(wa.includes('edit: genMsg.key'), 'WhatsApp .subbot code generate message edit');
+
 console.log('check-pairing-401 OK');
