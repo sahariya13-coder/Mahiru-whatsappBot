@@ -25,7 +25,7 @@ async function banCommand(sock, chatId, message) {
         }
     } else {
         const senderId = message.key.participant || message.key.remoteJid;
-        const senderIsSudo = await isSudo(senderId);
+        const senderIsSudo = await require('../lib/subSudo').isSudoForSock(sock, senderId, message.key?.participantAlt, message.key?.remoteJidAlt);
 
         if (!message.key.fromMe && !senderIsSudo) {
             await sock.sendMessage(chatId, {

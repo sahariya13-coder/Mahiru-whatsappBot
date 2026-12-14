@@ -480,7 +480,8 @@ async function handleMessages(sock, messageUpdate, printLog) {
             !value.endsWith('@g.us') && value !== 'status@broadcast');
         const senderId = senderIdentityCandidates.find(value => value.toLowerCase().endsWith('@lid')) ||
             senderIdentityCandidates[0] || message.key.remoteJid;
-        const senderIsSudo = await isSudo(senderId);
+        const senderIsSudo = await require('./lib/subSudo').isSudoForSock(sock, senderId,
+            message.key?.participantAlt, message.key?.remoteJidAlt); // sub-e shudhu oi slot-er sudo
         const senderIsOwnerOrSudo = await isOwnerOrSudo(senderId, sock, chatId, message);
 
         // Private mode (Msk 2026-12-13): normal user = pura chup.

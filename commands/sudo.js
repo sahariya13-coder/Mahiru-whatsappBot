@@ -3,6 +3,7 @@ const { addSudo, removeSudo, getSudoList } = require('../lib/index');
 const isOwnerOrSudo = require('../lib/isOwner');
 const buttonEngine = require('../lib/buttonEngine');
 const { formatUserLabel } = require('../lib/displayName');
+const subSudo = require('../lib/subSudo');
 
 function unwrap(message) {
     let m = message?.message || {};
@@ -59,9 +60,12 @@ function extractTarget(message, chatId, args) {
     return '';
 }
 
-function isProtectedTarget(jid) {
+function isProtectedTarget(jid, sock) {
     if (!jid) return true;
+    const ownDigits = String(sock?.user?.id || '').split(':')[0].split('@')[0].replace(/\D/g, '');
+    const targetDigits = String(jid).split(':')[0].split('@')[0].replace(/\D/g, '');
     return Boolean(
+        (ownDigits && targetDigits === ownDigits && !String(jid).includes('@lid')) ||
         settings.isBotOwnerJid?.(jid, jid) ||
         settings.isBlockedSudoJid?.(jid, jid)
     );
@@ -79,12 +83,23 @@ async function sudoCommand(sock, chatId, message) {
 
     try {
         const isOwner = await isOwnerOrSudo(senderJid, sock, chatId, message);
-        // Only the configured owner/root identity can change the Sudo list.
+        // Main-e shudhu configured Bot Owner global sudo list bodlate
+        // parbe. Sub-e (Msk 2026-12-14 21:10) sub owner shudhu nijer
+        // bot-er ALADA sudo list, main Bot Owner sob slot-ei parbe.
+        // Sub sudo nije list bodlate parbe na.
         const isBotOwner = await require('../lib/isOwner').isBotOwner(senderJid, sock, chatId, message);
-        if (!isBotOwner) {
-            await reply(sock, chatId, message, '🔒 এই কমান্ড শুধু যাচাইকৃত Bot Owner ব্যবহার করতে পারবেন।');
+        const isSub = subSudo.isSubSock(sock);
+        const slot = subSudo.slotOf(sock);
+        const canManage = isBotOwner || (isSub && subSudo.isSubBotOwnerSender(sock, message, senderJid));
+        if (!canManage) {
+            await reply(sock, chatId, message, isSub
+                ? '🔒 এই কমান্ড শুধু এই Bot-এর মালিক ব্যবহার করতে পারবেন।'
+                : '🔒 এই কমান্ড শুধু যাচাইকৃত Bot Owner ব্যবহার করতে পারবেন।');
             return;
         }
+        const getList = async () => isSub ? subSudo.listSubSudo(slot) : getSudoList();
+        const addOne = async (jid) => isSub ? subSudo.addSubSudo(slot, jid) : addSudo(jid);
+        const removeOne = async (jid) => isSub ? subSudo.removeSubSudo(slot, jid) : removeSudo(jid);
 
         const usage = [
             '╭━━━〔 🛡️ MAHIRU ADMIN CONTROL 〕━━━╮',
@@ -103,11 +118,11 @@ async function sudoCommand(sock, chatId, message) {
         }
 
         if (sub === 'list' || sub === 'ls') {
-            const list = (await getSudoList()).filter(jid => !isProtectedTarget(jid));
+            const list = (await getList()).filter(jid => !isProtectedTarget(jid, sock));
             const infos = await Promise.all(list.map(jid => formatUserLabel(sock, jid, { chatId })));
             const lines = infos.map((info, i) => (i + 1) + '. ' + info.tag);
             await reply(sock, chatId, message,
-                '👑 Owner: MSK\n\n' +
+                (isSub ? '👑 Bot Owner: এই Bot-এর মালিক (Sudo শুধু এই Bot-এই চলবে)\n\n' : '👑 Owner: MSK\n\n') +
                 (lines.length ? '🛡️ Active Sudo:\n' + lines.join('\n') : 'কোনো Sudo user নেই।'),
                 [...new Set(infos.flatMap(info => info.mentions))]
             );
@@ -115,7 +130,7 @@ async function sudoCommand(sock, chatId, message) {
         }
 
         if (sub === 'status' || sub === 'audit') {
-            const list = await getSudoList();
+            const list = await getList();
             const blocked = list.filter(jid => settings.isBlockedSudoJid?.(jid, jid)).length;
             await reply(sock, chatId, message,
                 '🛡️ MAHIRU SECURITY STATUS\n' +
@@ -128,11 +143,11 @@ async function sudoCommand(sock, chatId, message) {
         }
 
         if (sub === 'purge') {
-            const list = await getSudoList();
+            const list = await getList();
             let removed = 0;
             for (const jid of list) {
-                if (isProtectedTarget(jid) || !normalizeTarget(jid)) {
-                    if (await removeSudo(jid)) removed++;
+                if (isProtectedTarget(jid, sock) || !normalizeTarget(jid)) {
+                    if (await removeOne(jid)) removed++;
                 }
             }
             await reply(sock, chatId, message, '🧹 Sudo cleanup complete. Removed: ' + removed);
@@ -141,7 +156,7 @@ async function sudoCommand(sock, chatId, message) {
 
         let target = extractTarget(message, chatId, args);
         if (['del', 'remove', 'rm', '-'].includes(sub) && /^\d{1,2}$/.test(args[1] || '')) {
-            const current = (await getSudoList()).filter(jid => !isProtectedTarget(jid));
+            const current = (await getList()).filter(jid => !isProtectedTarget(jid, sock));
             const selected = current[Number(args[1]) - 1];
             if (selected) target = selected;
         }
@@ -149,19 +164,19 @@ async function sudoCommand(sock, chatId, message) {
             await reply(sock, chatId, message, 'টার্গেট মেনশন, রিপ্লাই অথবা নম্বর দিন।\nউদাহরণ: .sudo add 8801XXXXXXXXX');
             return;
         }
-        if (isProtectedTarget(target)) {
+        if (isProtectedTarget(target, sock)) {
             await reply(sock, chatId, message, '🔒 Owner বা Blocked identity-কে Sudo তালিকায় পরিবর্তন করা যাবে না।');
             return;
         }
 
         const targetInfo = await formatUserLabel(sock, target, { chatId, message });
         if (['add', '+'].includes(sub)) {
-            const ok = await addSudo(target);
+            const ok = await addOne(target);
             await reply(sock, chatId, message, ok ? '✅ Sudo যুক্ত হয়েছে: ' + targetInfo.tag : '❌ Sudo যোগ করা যায়নি।', targetInfo.mentions);
             return;
         }
 
-        const ok = await removeSudo(target);
+        const ok = await removeOne(target);
         await reply(sock, chatId, message, ok ? '✅ Sudo access বাতিল হয়েছে: ' + targetInfo.tag : 'ℹ️ এই user Sudo তালিকায় নেই।', targetInfo.mentions);
     } catch (error) {
         console.error('[sudo] command error:', error?.stack || error);

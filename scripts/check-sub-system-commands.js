@@ -15,8 +15,8 @@ const main = { __mahiruBotKind: 'main' };
 for (const cmd of ['.update', '.update https://x/y.zip', '.restart', '.shutdown',
     '.eval 1+1', '.exec ls', '.setvar A=1', '.clearsession', '.clearsesi',
     '.cleartmp', '.clean', '.deepclean', '.backup', '.backup restore', '.bk',
-    '.restore', '.transfer export confirm', '.broadcast hi', '.sudo add',
-    '.adm', '.addowner', '.delowner', '.ownerlist', '.lockdown',
+    '.restore', '.transfer export confirm', '.broadcast hi',
+    '.addowner', '.delowner', '.ownerlist', '.lockdown',
     '.setpin 1234', '.firewall', '.resetapi', '.cmd list',
     '.syshealth', '.maint', '.fx', '.reload', '.takeover', '.gact', '.gdeact', '.gdelete',
     '.pair 01xxxxxxxxx', '.subbot list', '.settings', '.ownerpref',
@@ -30,7 +30,9 @@ for (const cmd of ['.ping', '.menu', '.help', '.joke', '.song x', '.kick',
     '.mute', '.promote', '.tagall', '.antilink on', '.welcome on',
     '.chatbot on', '.pairmode web', '.setpp', '.anticall on',
     '.pmblocker on', '.autostatus on', '.antidelete on', '.rules',
-    '.updatex', '.backupx', '.model', '.pairmode', '.mode public', '.ban', '.unban', '.block', '.unblock']) {
+    '.updatex', '.backupx', '.model', '.pairmode', '.mode public', '.ban', '.unban', '.block', '.unblock',
+    // Nijer bot-er alada sudo (2026-12-14 21:10) sub-e cholbe
+    '.sudo add', '.sudo list', '.adm del']) {
     assert(!sys.blockedOnSub(sub, cmd), 'sub-e chola uchit: ' + cmd);
 }
 assert.strictEqual(sys.commandNameOf('  .Update now'), 'update');
