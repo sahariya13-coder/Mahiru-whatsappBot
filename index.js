@@ -508,14 +508,13 @@ async function createXeonBotInc() {
             version,
             logger: pino({ level: 'silent' }),
             printQRInTerminal: !pairingCode,
-            // Pairing device type (lib/pairingMode.js): default 'web'
-            // (macOS Chrome, unchanged). Owner can switch to 'android'
-            // from Telegram > Pairing Mode; Android companion pairing
-            // receives view-once media that WhatsApp withholds from web
-            // linked devices. Mode applies at pairing time only — an
-            // already-linked session is unaffected until re-pair.
+            // Pairing device type (lib/pairingMode.js): default
+            // 'android' for every new pairing (view-once media comes
+            // through); owner can set 'web' from Telegram > Pairing
+            // Mode. A registered session resumes with the identity it
+            // paired with (effectiveSocketMode) — never flipped.
             browser: require('./lib/pairingMode').browserForMode(
-                Browsers, require('./lib/pairingMode').getPairingMode(),
+                Browsers, require('./lib/pairingMode').effectiveSocketMode(state.creds),
                 !!state.creds.registered),
             auth: {
                 creds: state.creds,
@@ -539,7 +538,7 @@ async function createXeonBotInc() {
         XeonBotInc.__mahiruBotKind = 'main';
         try {
             const pm = require('./lib/pairingMode');
-            pm.installAndroidPairingCode(XeonBotInc, pm.getPairingMode());
+            pm.installAndroidPairingCode(XeonBotInc, pm.effectiveSocketMode(state.creds));
             // Android install replaced requestPairingCode: re-apply gate.
             require('./lib/pairingGate').guardPairingCodeMethod(XeonBotInc, 'main');
         } catch (pairInstallError) { console.error('[PAIRING] Android pairing install failed:', pairInstallError?.message || pairInstallError); }

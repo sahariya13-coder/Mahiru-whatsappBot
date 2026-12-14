@@ -23,7 +23,7 @@ async function pairmodeCommand(sock, chatId, message, args) {
         await sock.sendMessage(chatId, { text: [
             `📱 Pairing Mode: ${pairingMode.modeLabel(current)}`,
             '',
-            '🤖 Android mode-এ view-once ছবি/ভিডিও আসল media সহ আসে।',
+            '🤖 Android mode (Default) — নতুন pair সব সময় Android-এই হবে, Web set না করলে। View-once ছবি/ভিডিও আসল media সহ আসে।',
             '🌐 Web mode-এ view-once media আসে না, শুধু notice আসে।',
             '',
             'Mode বদলাতে: .pairmode android অথবা .pairmode web',

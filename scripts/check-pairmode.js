@@ -1,6 +1,7 @@
 'use strict';
 // Pairing Mode (Msk 2026-12-13): Android companion pairing for view-once.
-//  - default stays 'web' (existing session behaviour unchanged)
+//  - default is 'android' for every new pairing (Msk 2026-12-14);
+//    a registered session keeps its paired identity on resume
 //  - mode persisted per main bot + per sub-bot slot
 //  - confirm flow: backup FIRST (abort on failure), session archived
 //    (never deleted), then restart; same-mode tap does nothing
@@ -19,14 +20,27 @@ fs.mkdirSync(path.join(tmp, 'data'), { recursive: true });
 fs.writeFileSync(path.join(tmp, 'data', 'keep.json'), '{"keep":true}');
 
 // 1. Defaults + persistence (main + sub slot independent).
-assert.strictEqual(pm.getPairingMode(null, tmp), 'web', 'default main mode is web');
-assert.strictEqual(pm.getPairingMode(1, tmp), 'web', 'default sub mode is web');
+assert.strictEqual(pm.DEFAULT_MODE, 'android');
+assert.strictEqual(pm.getPairingMode(null, tmp), 'android', 'default main mode is android');
+assert.strictEqual(pm.getPairingMode(1, tmp), 'android', 'default sub mode is android');
+assert.strictEqual(pm.explicitPairingMode(null, tmp), null, 'nothing set yet');
+// Socket identity: new pairing = Android default; registered session
+// keeps paired identity (platform wins, legacy no-config = web).
+assert.strictEqual(pm.effectiveSocketMode({ registered: false }, null, tmp), 'android', 'new main pair android');
+assert.strictEqual(pm.effectiveSocketMode({ registered: false }, 1, tmp), 'android', 'new sub/self pair android');
+assert.strictEqual(pm.effectiveSocketMode(null, 1, tmp), 'android');
+assert.strictEqual(pm.effectiveSocketMode({ registered: true, platform: 'android' }, null, tmp), 'android');
+assert.strictEqual(pm.effectiveSocketMode({ registered: true, platform: 'web' }, null, tmp), 'web', 'web-paired session resumes web');
+assert.strictEqual(pm.effectiveSocketMode({ registered: true }, null, tmp), 'web', 'legacy registered, no config -> web resume');
+pm.setPairingMode('web', null, tmp);
+assert.strictEqual(pm.getPairingMode(null, tmp), 'web', 'explicit web respected');
+assert.strictEqual(pm.getPairingMode(1, tmp), 'android', 'sub slot unaffected by main mode');
+assert.strictEqual(pm.effectiveSocketMode({ registered: false }, null, tmp), 'web', 'explicit web new pair');
 pm.setPairingMode('android', null, tmp);
-assert.strictEqual(pm.getPairingMode(null, tmp), 'android');
-assert.strictEqual(pm.getPairingMode(1, tmp), 'web', 'sub slot unaffected by main mode');
-pm.setPairingMode('android', 2, tmp);
-assert.strictEqual(pm.getPairingMode(2, tmp), 'android');
-assert.strictEqual(pm.getPairingMode(1, tmp), 'web');
+assert.strictEqual(pm.effectiveSocketMode({ registered: true, platform: 'web' }, null, tmp), 'web', 'default flip never breaks connected web session');
+pm.setPairingMode('web', 2, tmp);
+assert.strictEqual(pm.getPairingMode(2, tmp), 'web');
+assert.strictEqual(pm.getPairingMode(1, tmp), 'android');
 pm.setPairingMode('web', null, tmp);
 assert.throws(() => pm.setPairingMode('ios', null, tmp), /web.*android/);
 assert.strictEqual(pm.normalizeMode('ANDROID'), 'android');
@@ -38,7 +52,7 @@ assert.strictEqual(pm.normalizeMode('junk'), null);
 // Browsers.android('13') sent display "Android (13)" -> 400 bad-request.)
 const Browsers = { macOS: (b) => ['Mac OS', b, '14.4.1'], android: (b) => [b, 'Android', ''] };
 assert.deepStrictEqual(pm.browserForMode(Browsers, 'web'), ['Mac OS', 'Chrome', '14.4.1']);
-assert.deepStrictEqual(pm.browserForMode(Browsers, undefined), ['Mac OS', 'Chrome', '14.4.1'], 'unknown -> web default');
+assert.deepStrictEqual(pm.browserForMode(Browsers, undefined), ['Chrome', 'Android', ''], 'unknown -> android default');
 // Android identity MUST be identical pairing + resume (2026-12-13
 // restore loop: ['Android','Chrome'] pairing registered CHROME/WEB,
 // resume ['Chrome','Android'] presented ANDROID_PHONE -> 401 loop).
@@ -125,7 +139,8 @@ const deps = {
     }
 };
 const cb = (data) => ({ callback_query: { id: 'cb1', from: { id: 111 }, data, message: { message_id: 5, chat: { id: 111, type: 'private' } } } });
-const lastText = () => String(sent[sent.length - 1]?.body?.text || '');
+const bodyText = (b) => String(b?.text || b?.rich_message?.html || '').replace(/<[^>]+>/g, '');
+const lastText = () => bodyText(sent[sent.length - 1]?.body);
 const lastKb = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup || {});
 
 (async () => {
@@ -167,14 +182,16 @@ const lastKb = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup ||
     assert.ok(!fs.existsSync(sessionDir), 'session archived out of the way');
     assert.strictEqual(exits, 1, 'restart requested once');
 
-    // Sub-bot screen + confirm returns pairing code.
+    // Sub-bot screen + confirm returns pairing code. Slot 1 was set
+    // explicit web above? No — default android; set web to test switch.
+    pm.setPairingMode('web', 1, tmp);
     r = await tc.handleTelegramUpdate(cb('subpairmode:1'), deps);
     assert.strictEqual(r.action, 'subpairmode-menu');
     r = await tc.handleTelegramUpdate(cb('subpairmode:1:android'), deps);
     assert.strictEqual(r.action, 'pairmode-confirm');
     r = await tc.handleTelegramUpdate(cb('subpairmode:1:confirm:android'), deps);
     assert.strictEqual(r.action, 'subpairmode-repairing');
-    assert.ok(!sent.some(s => String(s.body.text || '').includes('ABCD-EFGH')), 'no sub code before number');
+    assert.ok(!sent.some(s => bodyText(s.body).includes('ABCDEFGH')), 'no sub code before number');
     assert.ok(lastText().includes('number-ta type'), 'sub repair asks number first');
 
     // Sub-admin allowlist: own slot only.
@@ -200,7 +217,7 @@ const lastKb = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup ||
     hookFails = true;
     r = await tc.handleTelegramUpdate(cb('pairmode:confirm:web'), depsHook);
     assert.strictEqual(r.action, 'pairmode-failed');
-    assert.ok(lastText().includes('Re-pair start hoy nai'), 'hook failure reported in Bangla');
+    assert.ok(lastText().includes('Re-pair start হয় নাই'), 'hook failure reported in Bangla');
     assert.ok(lastKb().includes('pairmode:confirm:web'), 'retry button present on failure');
 
     // 7. Text code beats stale QR; QR-only never sent when saved number set.
@@ -215,10 +232,10 @@ const lastKb = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup ||
     try {
         tc.setPairingInfo({ qr: 'stale-qr', code: null, qrNoticeAt: 0, codeMessageId: null, sentCode: null });
         await tc.sendPairingToTelegram({ code: 'ABCD-EFGH', registered: false });
-        assert.ok(!tgSent.some(s => String(s.body.text || '').includes('ABCD-EFGH')), 'auto code before number never sent');
+        assert.ok(!tgSent.some(s => bodyText(s.body).includes('ABCDEFGH')), 'auto code before number never sent');
         require('../lib/pairingGate').authorizePairing('main', '8801700000000');
         await tc.sendPairingToTelegram({ code: 'ABCD-EFGH', registered: false, number: '8801700000000' });
-        assert.ok(tgSent.some(s => s.method === 'sendMessage' && String(s.body.text || '').includes('ABCD-EFGH')),
+        assert.ok(tgSent.some(s => (s.method === 'sendMessage' || s.method === 'sendRichMessage') && bodyText(s.body).includes('ABCDEFGH')),
             'text pairing code sent despite stale QR');
         assert.ok(!tgSent.some(s => s.method === 'sendPhoto'), 'no QR photo when code exists');
         // Same code again: deduped, no new message. New code: edit in place.
@@ -226,21 +243,21 @@ const lastKb = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup ||
         await tc.sendPairingToTelegram({ code: 'ABCD-EFGH', registered: false, number: '8801700000000' });
         assert.strictEqual(tgSent.length, 0, 'same code not re-sent');
         await tc.sendPairingToTelegram({ code: 'WXYZ-1234', registered: false, force: true, number: '8801700000000' });
-        assert.ok(tgSent.some(s => s.method === 'editMessageText' && String(s.body.text || '').includes('WXYZ-1234')),
+        assert.ok(tgSent.some(s => (s.method === 'editMessageText' || s.method === 'editEphemeralMessageText') && bodyText(s.body).includes('WXYZ1234')),
             'resend edits the one code message');
-        assert.ok(!tgSent.some(s => s.method === 'sendMessage'), 'resend sends no new message');
+        assert.ok(!tgSent.some(s => s.method === 'sendMessage' || s.method === 'sendRichMessage'), 'resend sends no new message');
         tgSent.length = 0;
         tc.setPairingInfo({ qr: 'fresh-qr', code: null, qrNoticeAt: 0, codeMessageId: null, sentCode: null });
         await tc.sendPairingToTelegram({ qr: 'fresh-qr', registered: false });
         assert.ok(!tgSent.some(s => s.method === 'sendPhoto'), 'QR photo never sent');
-        assert.ok(tgSent.some(s => String(s.body.text || '').includes('number deyar age')), 'pair-button notice instead of QR/code');
+        assert.ok(tgSent.some(s => bodyText(s.body).includes('Pair button')), 'pair-button notice instead of QR/code');
         // QR spam debounce: repeated qr events inside 5 min send nothing.
         tgSent.length = 0;
         for (let i = 0; i < 5; i++) await tc.sendPairingToTelegram({ qr: 'qr-' + i, registered: false });
         assert.strictEqual(tgSent.length, 0, 'repeated QR events debounced, no spam');
         tgSent.length = 0;
         await tc.sendPairingToTelegram({ error: 'boom' });
-        assert.ok(tgSent.some(s => String(s.body.text || '').includes('Pairing code generate hoy nai')), 'error notice sent');
+        assert.ok(tgSent.some(s => bodyText(s.body).includes('Pairing code generate হয় নাই')), 'error notice sent');
         assert.ok(JSON.stringify(tgSent[0].body.reply_markup || {}).includes('pair'), 'error has Pair button');
     } finally { globalThis.fetch = realFetch; }
 
