@@ -3,15 +3,15 @@ const path = require('path');
 const isAdmin = require('../lib/isAdmin');
 const { formatUserLabel } = require('../lib/displayName');
 
-const warningsFilePath = path.join(process.cwd(), 'data', 'warnings.json');
+const warningsFile = () => require('../lib/botScope').scopedDataPath('warnings.json');
 
 function loadWarnings() {
     try {
-        fs.mkdirSync(path.dirname(warningsFilePath), { recursive: true });
-        if (!fs.existsSync(warningsFilePath)) {
-            fs.writeFileSync(warningsFilePath, '{}', 'utf8');
+        fs.mkdirSync(path.dirname(warningsFile()), { recursive: true });
+        if (!fs.existsSync(warningsFile())) {
+            fs.writeFileSync(warningsFile(), '{}', 'utf8');
         }
-        const raw = fs.readFileSync(warningsFilePath, 'utf8');
+        const raw = fs.readFileSync(warningsFile(), 'utf8');
         const parsed = raw.trim() ? JSON.parse(raw) : {};
         return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
     } catch (error) {

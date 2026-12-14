@@ -5,13 +5,13 @@ const path = require('path');
 const settings = require('../settings');
 const { sendInteractiveCard } = require('../lib/buttonEngine');
 
-const RULES_FILE = path.join(__dirname, '../data/groupRules.json');
+const rulesFile = () => require('../lib/botScope').scopedDataPath('groupRules.json');
 
 const DEFAULT_RULES = `📢 গ্রুপের সকল সদস্যদের প্রতি বিশেষ অনুরোধ 📢\n\nএই গ্রুপটি সবার জন্য একটি সুন্দর আলাপ-আলোচনার স্থান।\n\nতাই গ্রুপের পরিবেশ সুন্দর ও বন্ধুত্বপূর্ণ রাখতে সবাইকে কিছু বিষয় মেনে চলার অনুরোধ করা হচ্ছে। 🤝\n\n✅ সবার সাথে ভদ্র ও সম্মানজনক আচরণ করুন।\n✅ শালীন ও সুন্দর ভাষায় কথা বলুন।\n✅ একে অপরের মতামতকে সম্মান করুন।\n\n🚫 যা সম্পূর্ণ নিষিদ্ধ: ❌ খারাপ বা অশালীন ভাষা ব্যবহার।\n\n❌ কাউকে অপমান বা খারাপ আচরণ করা।\n❌ কোনো ধরনের লিংক শেয়ার করা।\n❌ অপ্রয়োজনীয় স্প্যাম বা ঝামেলা সৃষ্টি করা।\n\n⚠️ নিয়ম ভঙ্গ করলে প্রয়োজনীয় ব্যবস্থা নেওয়া হতে পারে।\n\n🌸 আসুন, সবাই মিলে একটি সুন্দর, ভদ্র ও বন্ধুত্বপূর্ণ কমিউনিটি গড়ে তুলি। ❤️✨`;
 
 function loadAll() {
     try {
-        const data = JSON.parse(fs.readFileSync(RULES_FILE, 'utf8'));
+        const data = JSON.parse(fs.readFileSync(rulesFile(), 'utf8'));
         return data && typeof data === 'object' ? data : {};
     } catch {
         return {};
@@ -19,10 +19,10 @@ function loadAll() {
 }
 
 function saveAll(all) {
-    fs.mkdirSync(path.dirname(RULES_FILE), { recursive: true });
-    const tempFile = RULES_FILE + '.tmp';
+    fs.mkdirSync(path.dirname(rulesFile()), { recursive: true });
+    const tempFile = rulesFile() + '.tmp';
     fs.writeFileSync(tempFile, JSON.stringify(all, null, 2), 'utf8');
-    fs.renameSync(tempFile, RULES_FILE);
+    fs.renameSync(tempFile, rulesFile());
 }
 
 function normalizeJid(jid) {

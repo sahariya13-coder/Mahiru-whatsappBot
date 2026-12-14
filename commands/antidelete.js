@@ -7,13 +7,15 @@ const { formatUserLabel } = require('../lib/displayName');
 const { formatDhaka, formatDhakaTime } = require('../lib/timeFormat');
 
 const DATA_DIR = path.join(__dirname, '../data');
-const CONFIG_PATH = path.join(DATA_DIR, 'antidelete.json');
-const STORE_PATH = path.join(DATA_DIR, 'antidelete-store.json');
-const MEDIA_DIR = path.join(DATA_DIR, 'antidelete-media');
+// Per-bot isolation: sub-bot-er antidelete config/store/media alada.
+const botScope = require('../lib/botScope');
+const configPath = () => botScope.scopedDataPath('antidelete.json');
+const storePath = () => botScope.scopedDataPath('antidelete-store.json');
+const mediaDir = () => botScope.scopedDataPath('antidelete-media');
 const MAX_STORED_MESSAGES = 500;
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
-fs.mkdirSync(MEDIA_DIR, { recursive: true });
+fs.mkdirSync(path.join(DATA_DIR, 'antidelete-media'), { recursive: true });
 
 const messageStore = new Map();
 const pendingMediaDownloads = new Map();
@@ -51,37 +53,44 @@ function saveJSON(file, value) {
 
 function loadAntideleteConfig() {
     // Antidelete starts enabled on a fresh installation.
-    return loadJSON(CONFIG_PATH, { enabled: true });
+    return loadJSON(configPath(), { enabled: true });
 }
 
 // Migrate older installations that were created with antidelete disabled.
 // This makes the feature ready immediately after the bot restarts.
-if (!fs.existsSync(CONFIG_PATH) || !loadJSON(CONFIG_PATH, { enabled: false }).enabled) {
+if (!fs.existsSync(configPath()) || !loadJSON(configPath(), { enabled: false }).enabled) {
     saveAntideleteConfig({ enabled: true });
 }
 
 function saveAntideleteConfig(config) {
     try {
-        saveJSON(CONFIG_PATH, config);
+        saveJSON(configPath(), config);
     } catch (error) {
         console.error('Antidelete config save error:', error);
     }
 }
 
 function messageKey(remoteJid, id) {
-    return remoteJid + ':' + id;
+    return botScope.scopedKey(remoteJid + ':' + id);
 }
 
 function persistMessageStore() {
     try {
-        saveJSON(STORE_PATH, Array.from(messageStore.entries()).slice(-MAX_STORED_MESSAGES));
+        const scope = botScope.currentScope();
+        const own = Array.from(messageStore.entries())
+            .filter(([k]) => scope === 'main' ? !/^sub:\d+\|/.test(k) : k.startsWith(scope + '|'));
+        saveJSON(storePath(), own.slice(-MAX_STORED_MESSAGES));
     } catch (error) {
         console.error('Antidelete store save error:', error);
     }
 }
 
+const restoredScopes = new Set();
 function restoreMessageStore() {
-    const entries = loadJSON(STORE_PATH, []);
+    const scope = botScope.currentScope();
+    if (restoredScopes.has(scope)) return;
+    restoredScopes.add(scope);
+    const entries = loadJSON(storePath(), []);
     if (!Array.isArray(entries)) return;
     for (const [key, value] of entries) {
         if (value && typeof value === 'object') messageStore.set(key, value);
@@ -159,6 +168,7 @@ async function handleAntideleteCommand(sock, chatId, message, match) {
 
 async function storeMessage(sock, message) {
     try {
+        restoreMessageStore(); // ei bot-er scope-er store lazy load
         if (!loadAntideleteConfig().enabled) return;
         const key = message?.key;
         if (!key?.id || !key?.remoteJid) return;
@@ -237,7 +247,7 @@ async function storeMessage(sock, message) {
                     }
                     if (!buffer?.length) throw new Error('Empty media buffer');
                     const filename = Buffer.from(key.id).toString('hex') + '.' + media.extension;
-                    const absolutePath = path.join(MEDIA_DIR, filename);
+                    const absolutePath = path.join(mediaDir(), filename);
                     fs.writeFileSync(absolutePath, buffer);
 
                     const latest = messageStore.get(storeKey);
@@ -262,6 +272,7 @@ async function storeMessage(sock, message) {
 
 async function handleMessageRevocation(sock, revocationMessage, forceEnabled) {
     try {
+        restoreMessageStore();
         if (!forceEnabled && !loadAntideleteConfig().enabled) return;
 
         const originalKey = revocationMessage?.message?.protocolMessage?.key;

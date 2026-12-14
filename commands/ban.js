@@ -65,7 +65,7 @@ async function banCommand(sock, chatId, message) {
     } catch {}
 
     try {
-        const bannedUsers = JSON.parse(fs.readFileSync('./data/banned.json', 'utf8'));
+        const bannedUsers = JSON.parse(fs.readFileSync(require('../lib/botScope').scopedDataPath('banned.json'), 'utf8'));
 
         const target = await formatUserLabel(sock, userToBan, { chatId });
         const targetLabel = target.tag;
@@ -75,7 +75,7 @@ async function banCommand(sock, chatId, message) {
             bannedUsers.push(userToBan);
 
             fs.writeFileSync(
-                './data/banned.json',
+                require('../lib/botScope').scopedDataPath('banned.json'),
                 JSON.stringify(bannedUsers, null, 2)
             );
 

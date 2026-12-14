@@ -415,6 +415,11 @@ function notifyAiReplyToTelegram(sock, chatId, { senderName = '', userText = '',
     } catch {}
 }
 async function handleMessages(sock, messageUpdate, printLog) {
+    // Per-bot data isolation: puro message handling ei bot-er scope-e
+    // cholbe, data store gula slot onujayi alada file/key pabe.
+    return require('./lib/botScope').runWithSock(sock, () => handleMessagesScoped(sock, messageUpdate, printLog));
+}
+async function handleMessagesScoped(sock, messageUpdate, printLog) {
     let chatId = null;
     // Silent ON (Msk 2026-12-14 clarification): normal user/sudo-r
     // jonno complete silence, kintu bot OWNER nijer command use korte
@@ -3186,6 +3191,9 @@ async function handleMessages(sock, messageUpdate, printLog) {
 }
 
 async function handleGroupParticipantUpdate(sock, update) {
+    return require('./lib/botScope').runWithSock(sock, () => handleGroupParticipantUpdateScoped(sock, update));
+}
+async function handleGroupParticipantUpdateScoped(sock, update) {
     try { if (require('./lib/botMode').isWhatsAppSilentSock(sock)) return; } catch {}
     try {
         const { id, participants, action, author, source, subject: eventGroupName } = update || {};
