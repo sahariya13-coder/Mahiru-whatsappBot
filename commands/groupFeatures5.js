@@ -8,6 +8,7 @@ const { formatUserLabel } = require('../lib/displayName');
 const { sendInteractiveCard } = require('../lib/buttonEngine');
 const botScope = require('../lib/botScope');
 const crypto = require('crypto');
+const { formatDhaka } = require('../lib/timeFormat');
 
 const onOff = (b) => b ? '🟢 ON' : '🔴 OFF';
 async function senderIsAdmin(sock, chatId, senderId, message, ctx) {
@@ -172,8 +173,11 @@ function pollText(c, ended = false) {
         `${i + 1}. ${o} — ${counts[i]} vote${total ? ` (${Math.round(counts[i] * 100 / total)}%)` : ''}`);
     return `📊 *Poll${ended || !c.poll.open ? ' Result' : ''}*\n${c.poll.q}\n\n${lines.join('\n')}\n\nমোট vote: ${total}${c.poll.open ? '\nVote: .poll vote <number>' : ''}`;
 }
+// Ekta message-i (Msk 2026-12-15): card+poll duita na, shudhu
+// poll, poll question-e mul tottho. Barti lekha nai.
 const gaText = (c) => c.giveaway?.open
-    ? `🎁 *Giveaway চলতাছে*\n• Prize: ${c.giveaway.prize}\n• Winner: ${c.giveaway.winnerCount || 1} জন\n• Entry: ${Object.keys(c.giveaway.entries).length} জন\n\nযোগ দিতে নিচের 🎁 Join option-এ tap করো 👇\nTap করলেই join — কোনো message/reply যাবে না, admin-only group-এও সবাই পারবে।`
+    ? `🎁 Giveaway\n• Prize: ${String(c.giveaway.prize).slice(0, 100)}\n• Winner: ${c.giveaway.winnerCount || 1} জন` +
+      (c.giveaway.endsAt ? `\n⏰ End: ${formatDhaka(c.giveaway.endsAt)}` : '')
     : '🎁 এখন কোনো Giveaway নাই।\nAdmin: .giveaway start <prize> [minute] [w<winner>]';
 
 // ---- Giveaway shared (WhatsApp command + Telegram control) ----
@@ -219,8 +223,8 @@ async function prizeVaultCmd(sock, chatId, parts, rest, message) {
                     participant: message.message.extendedTextMessage.contextInfo.participant },
                     message: quoted };
                 const buf = await downloadMediaMessage(qm, 'buffer', {});
-                if (!buf?.length || buf.length > 10 * 1024 * 1024)
-                    return send(sock, chatId, '🎁 File 10 MB-এর বেশি হইলে রাখা যাইবো না।', message);
+                if (!buf?.length || buf.length > 100 * 1024 * 1024)
+                    return send(sock, chatId, '🎁 File 100 MB-এর বেশি হইলে রাখা যাইবো না। (WhatsApp limit 100 MB)', message);
                 const mime = mediaMsg.mimetype || 'application/octet-stream';
                 const rec = F.addPrize({ name, type: 'file', mime,
                     fileName: mediaMsg.fileName || (name + '.' + (mime.split('/')[1] || 'bin')),
@@ -254,15 +258,9 @@ async function gaTelegramReport(sock, text) {
     try { await require('../lib/telegramControl').sendTelegramNotice(text, null, { sock }); } catch {}
 }
 const gaEditAt = new Map();
-async function gaEditEntryCount(sock, chatId) {
-    try {
-        const c = F.getCfg(chatId), key = c.giveaway?.postKey;
-        if (!key?.id || !c.giveaway?.open) return;
-        const k = gaKey(chatId), now = Date.now();
-        if (now - (gaEditAt.get(k) || 0) < 15000) return;
-        gaEditAt.set(k, now);
-        await sock.sendMessage(chatId, { text: gaText(c), edit: key });
-    } catch {}
+async function gaEditEntryCount() {
+    // Ekta poll message-i, entry count vote count-e live dekha jay.
+    // Alada card/edit/message na (Msk 2026-12-15).
 }
 async function startGiveaway(sock, chatId, prize, mins, by, message, winnerCount = 1, prizeId = '') {
     clearGaTimer(chatId);
@@ -287,18 +285,13 @@ async function startGiveaway(sock, chatId, prize, mins, by, message, winnerCount
     // admin-only group-e non-admin-er oi message atke jay. Ekmatro
     // tap-only poth native Poll vote: message jay na, admin-only
     // group-eo member vote dite pare. Tai card-er niche native
-    // poll, '🎁 Join' option tap = chupchap join (handlePollVote).
+    // poll ekta message-i, '🎁 Join' option tap = chupchap join.
     // Poll pathano fail hole purano quick_reply button fallback —
     // tap silent + tap message delete try (upore join handler).
     let pollSent = null;
     try {
-        const card = await sendInteractiveCard(sock, chatId, {
-            body: gaText(c), headerTitle: '🎁 Giveaway',
-            buttons: [], quoted: message || null,
-        }).catch(() => null);
-        if (card?.key) F.setCfg(chatId, c => { if (c.giveaway) c.giveaway.postKey = card.key; });
         pollSent = await sock.sendMessage(chatId, { poll: {
-            name: `🎁 Giveaway Join — Prize: ${String(prize).slice(0, 100)}`,
+            name: gaText(c),
             values: [GA_JOIN_OPTION, GA_NO_OPTION], selectableCount: 1,
         } });
     } catch (e) { console.warn('[GROUP5] giveaway poll:', e.message); pollSent = null; }

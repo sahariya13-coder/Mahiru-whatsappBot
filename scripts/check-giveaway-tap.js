@@ -43,9 +43,14 @@ function encryptVote(secret, pollMsgId, creator, voter, optionName) {
                 return { key: { id: 'M' + sent.length, remoteJid: jid } };
             },
         };
-        // Start: card + native poll, quick_reply button nai
-        await G.startGiveaway(sock, chat, 'Paid file', 0, 'admin', null, 1);
+        // Start: ekta message-i — shudhu native poll, card nai,
+        // barti lekha nai, End time line ache
+        await G.startGiveaway(sock, chat, 'Paid file', 30, 'admin', null, 1);
+        assert.strictEqual(sent.length, 1, 'ekta message-i: ' + JSON.stringify(sent));
         const pollSend = sent.find(s => s.content.poll);
+        assert(/^🎁 Giveaway\n• Prize: Paid file\n• Winner: 1 জন\n⏰ End: \d{2}\/\d{2}\/\d{4}, \d{1,2}:\d{2} (AM|PM)$/.test(pollSend.content.poll.name),
+            'exact format + End: ' + pollSend.content.poll.name);
+        assert(!/tap|message|reply|admin-only/i.test(pollSend.content.poll.name), 'barti lekha nai');
         assert(pollSend, 'native poll pathano hoise');
         assert.deepStrictEqual(pollSend.content.poll.values, [G.GA_JOIN_OPTION, G.GA_NO_OPTION]);
         assert.strictEqual(pollSend.content.poll.selectableCount, 1);
@@ -66,15 +71,15 @@ function encryptVote(secret, pollMsgId, creator, voter, optionName) {
         assert.strictEqual(await G.handlePollVote(sock, voteMsg(G.GA_JOIN_OPTION)), true);
         ga = F.getCfg(chat).giveaway;
         assert.strictEqual(ga.entries[voter], 'Voter', 'tap-e join');
-        assert(sent.slice(before).every(x => x.content.edit), 'join-e reply na, shudhu entry edit try');
+        assert.strictEqual(sent.length, before, 'join-e kono message na');
         // Abar tap (already) — entry ekta-i, message nai
         await G.handlePollVote(sock, voteMsg(G.GA_JOIN_OPTION));
         assert.strictEqual(Object.keys(F.getCfg(chat).giveaway.entries).length, 1);
-        assert(sent.slice(before).every(x => x.content.edit));
+        assert.strictEqual(sent.length, before, 'abar tap-eo message na');
         // No option = leave, silent
         await G.handlePollVote(sock, voteMsg(G.GA_NO_OPTION));
         assert.strictEqual(Object.keys(F.getCfg(chat).giveaway.entries).length, 0, 'leave');
-        assert(sent.slice(before).every(x => x.content.edit), 'leave-eo reply na');
+        assert.strictEqual(sent.length, before, 'leave-eo message na');
 
         // Prize Vault: text prize winner private-e, group-e na
         const rec = F.addPrize({ name: 'Paid file prize', type: 'text', text: 'SECRET-PRIZE-TEXT' });
@@ -117,5 +122,8 @@ function encryptVote(secret, pollMsgId, creator, voter, optionName) {
     assert(main.includes('pollUpdateMessage') && main.includes('groupFeatures5.handlePollVote'), 'main poll hook');
     const cmd = fs.readFileSync(path.join(__dirname, '..', 'commands', 'groupFeatures5.js'), 'utf8');
     assert(!cmd.includes('reaction'), 'reaction system na');
+    assert(cmd.includes('100 * 1024 * 1024') && cmd.includes('WhatsApp limit 100 MB'), 'WA prize 100MB');
+    const tg = fs.readFileSync(path.join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
+    assert(tg.includes('20 * 1024 * 1024') && tg.includes('Telegram bot limit 20 MB'), 'TG prize 20MB');
     console.log('check-giveaway-tap OK');
 })().catch(e => { console.error(e); process.exit(1); });
