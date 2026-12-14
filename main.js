@@ -1043,6 +1043,16 @@ async function handleMessages(sock, messageUpdate, printLog) {
             }
         }
 
+        // System gate voice-er poreo: voice note-e bola .update type
+        // command transcription-e rewrite hoy, tai ekhane abar gate —
+        // na hole sub-bot-e voice diye system command chole jeto.
+        if (require('./lib/systemCommands').blockedOnSub(sock, userMessage)) {
+            await sock.sendMessage(chatId, {
+                text: '🔒 এই system command sub-bot-এ চলবে না। শুধু main Bot-এ Bot Owner use করতে পারবে।'
+            }, { quoted: message });
+            return;
+        }
+
         if (userMessage.startsWith('.')) {
             console.log(`📝 Command used in ${isGroup ? 'group' : 'private'}: ${userMessage}`);
             const usedCommand = userMessage.split(/\s+/)[0].slice(1);
@@ -1242,7 +1252,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
             // Reference v1.0.3 owner-agent bridge: recognize natural-language owner tasks
             // without replacing Mahiru's existing chatbot flow.
-            if (!isGroup) {
+            if (!isGroup && sock?.__mahiruBotKind !== 'sub') {
                 try {
                     const configuredOwner = message.key.fromMe ||
                         await isOwnerOrSudo.isBotOwner(senderId, sock, chatId, message);

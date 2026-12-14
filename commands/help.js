@@ -9,6 +9,9 @@ const ownerAccess = require('../lib/isOwner');
 const menuIndex = require('../lib/menuIndex');
 
 async function isPrivilegedMenuRequest(sock, chatId, message) {
+    // Sub-bot-e owner/system category dekhabe na (Msk 2026-12-14):
+    // sub-owner fromMe holeo system command sub-e nai.
+    if (sock?.__mahiruBotKind === 'sub') return false;
     if (message?.key?.fromMe === true) return true;
 
     const key = message?.key || {};

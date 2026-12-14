@@ -17,11 +17,10 @@ for (const cmd of ['.update', '.update https://x/y.zip', '.restart', '.shutdown'
     '.cleartmp', '.clean', '.deepclean', '.backup', '.backup restore', '.bk',
     '.restore', '.transfer export confirm', '.broadcast hi', '.sudo add',
     '.adm', '.addowner', '.delowner', '.ownerlist', '.lockdown',
-    '.setpin 1234', '.firewall', '.resetapi', '.mode public', '.cmd list',
-    '.syshealth', '.maint', '.fx', '.reload', '.takeover', '.block',
-    '.unblock', '.ban', '.unban', '.gact', '.gdeact', '.gdelete',
+    '.setpin 1234', '.firewall', '.resetapi', '.cmd list',
+    '.syshealth', '.maint', '.fx', '.reload', '.takeover', '.gact', '.gdeact', '.gdelete',
     '.pair 01xxxxxxxxx', '.subbot list', '.settings', '.ownerpref',
-    '.voicestudio', '.memory', '.callblock', '.guard']) {
+    '.voicestudio', '.memory', '.callblock', '.guard', '.sch list', '.tasks', '.stop']) {
     assert(sys.blockedOnSub(sub, cmd), 'sub-e blocked howa uchit: ' + cmd);
     assert(!sys.blockedOnSub(main, cmd), 'main-e gate lagbe na: ' + cmd);
     assert(!sys.blockedOnSub({}, cmd), 'untagged legacy main: ' + cmd);
@@ -31,7 +30,7 @@ for (const cmd of ['.ping', '.menu', '.help', '.joke', '.song x', '.kick',
     '.mute', '.promote', '.tagall', '.antilink on', '.welcome on',
     '.chatbot on', '.pairmode web', '.setpp', '.anticall on',
     '.pmblocker on', '.autostatus on', '.antidelete on', '.rules',
-    '.updatex', '.backupx', '.model', '.pairmode']) {
+    '.updatex', '.backupx', '.model', '.pairmode', '.mode public', '.ban', '.unban', '.block', '.unblock']) {
     assert(!sys.blockedOnSub(sub, cmd), 'sub-e chola uchit: ' + cmd);
 }
 assert.strictEqual(sys.commandNameOf('  .Update now'), 'update');
@@ -71,3 +70,12 @@ assert(normalText.includes('System command'), 'normal help-e system note');
 assert(!normalText.includes('GitHub থেকে latest code'), 'normal help-e update item na');
 
 console.log('check-sub-system-commands: OK');
+
+// Voice gate transcription-er pore, owner-agent sub-e bondho, WA menu
+// owner category sub-e dekhabe na
+const voiceAt = mainJs.indexOf('convertSpokenCommandToBotCommand');
+assert(mainJs.indexOf('blockedOnSub', voiceAt) > voiceAt, 'voice pore gate');
+assert(mainJs.includes("sock?.__mahiruBotKind !== 'sub'"), 'owner-agent sub guard');
+assert(fs.readFileSync(path.join(ROOT, 'commands/help.js'), 'utf8')
+    .includes("sock?.__mahiruBotKind === 'sub') return false"), 'menu owner cat sub-e hide');
+console.log('check-sub-system-commands follow-up: OK');
