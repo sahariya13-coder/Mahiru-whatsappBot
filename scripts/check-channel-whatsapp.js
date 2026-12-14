@@ -168,7 +168,7 @@ const cw = require('../lib/channelToWhatsApp');
         sendMessage: async (jid, payload) => {
             sent2.push([jid, payload]);
             const key = { remoteJid: jid, id: 'WA' + (++waSeq), fromMe: true };
-            const message = payload.image ? { imageMessage: { caption: payload.caption, url: 'https://mmg.whatsapp.net/x', mediaKey: 'k' } }
+            const message = payload.image ? { imageMessage: { caption: payload.caption, url: 'https://mmg.whatsapp.net/x', mediaKey: new Uint8Array([7,8,9]), fileSha256: Buffer.from([4,5,6]), jpegThumbnail: new Uint8Array([1]) } }
                 : payload.document ? { documentMessage: { caption: payload.caption, fileName: payload.fileName } }
                 : { conversation: payload.text };
             return { key, message };
@@ -204,6 +204,16 @@ const cw = require('../lib/channelToWhatsApp');
     assert.strictEqual(ed2.results[0].edited, 1, JSON.stringify(ed2));
     const imgEdit = relayed[relayed.length - 1][1].protocolMessage.editedMessage.imageMessage;
     assert(imgEdit.caption.includes('400') && imgEdit.url, JSON.stringify(imgEdit));
+    // Restart simulation: record file theke load hole media proto-r byte
+    // field asol Buffer-e revive hote hobe, na hole WhatsApp photo
+    // caption edit reject/ignore kore (text edit hoy, photo hoy na).
+    assert(imgEdit.mediaKey instanceof Uint8Array && Buffer.from(imgEdit.mediaKey).equals(Buffer.from([7,8,9])),
+        'restart/load-er por mediaKey Buffer na: ' + JSON.stringify(imgEdit.mediaKey));
+    assert(imgEdit.fileSha256 instanceof Uint8Array && Buffer.from(imgEdit.fileSha256).equals(Buffer.from([4,5,6])));
+    const reloaded = cw.load(file2).posts[cw.postKeyOf(-1001, 32, m2.id)];
+    assert(Buffer.isBuffer(reloaded.proto.imageMessage.mediaKey));
+    // Purano record shape (numeric-key object) o revive hobe.
+    assert(cw.reviveBytes({ mediaKey: { 0: 7, 1: 8 } }).mediaKey.equals(Buffer.from([7,8])));
     // question edit-eo AI uttor banabe na (guard fallback original)
     const depsQ = { ...deps2, generateReply: async () => ({ ok: true,
         text: 'Config use korte app khulo tarpor import kore connect koro tahole hobe sobar' }) };
