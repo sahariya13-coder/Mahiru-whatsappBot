@@ -137,6 +137,7 @@ const { incrementMessageCount, topMembers } = require('./commands/topmembers');
 const ownerCommand = require('./commands/owner');
 const deleteCommand = require('./commands/delete');
 const { handleAntilinkCommand, handleLinkDetection } = require('./commands/antilink');
+const groupFeatures5 = require('./commands/groupFeatures5');
 const { handleAntitagCommand, handleTagDetection } = require('./commands/antitag');
 const { Antilink } = require('./lib/antilink');
 const { handleMentionDetection, mentionToggleCommand, setMentionCommand } = require('./commands/mention');
@@ -1248,6 +1249,9 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
             if (!require('./lib/telegramExtra').isLinkWhitelisted(userMessage)) {
                 await Antilink(message, sock);
             }
+            // 5 group features: duplicate / anti-spam / watermark
+            if (await groupFeatures5.onGroupMessage(sock, chatId, message, userMessage, senderId,
+                { isOwnerOrSudo: senderIsOwnerOrSudo })) return;
         }
 
         // PM blocker: allow .mode to reach its Owner/Sudo authorization gate.
@@ -2181,6 +2185,16 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                 const messageText = rawText.slice(4).trim();
                 const replyMessage = message.message?.extendedTextMessage?.contextInfo?.quotedMessage || null;
                 await tagCommand(sock, chatId, senderId, messageText, replyMessage, message);
+                break;
+            }
+
+            case /^\.(duplicate|dup|antispam|spam|watermark|wm|poll|giveaway|ga)(\s|$)/i.test(userMessage): {
+                if (!isGroup) {
+                    await sock.sendMessage(chatId, { text: 'এই command শুধু group-এ চলবে।' }, { quoted: message });
+                    return;
+                }
+                await groupFeatures5.handle(sock, chatId, userMessage, senderId, message,
+                    { isOwnerOrSudo: senderIsOwnerOrSudo });
                 break;
             }
 

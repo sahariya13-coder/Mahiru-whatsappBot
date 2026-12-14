@@ -1,0 +1,168 @@
+'use strict';
+/** WhatsApp commands + message hook for the 5 group features.
+ * Config = group admin / owner / sudo. Vote/join = everyone.
+ * Toggle status text-e ON/OFF lekha thake (Msk toggle rule). */
+const F = require('../lib/groupFeatures5');
+const isAdmin = require('../lib/isAdmin');
+const { formatUserLabel } = require('../lib/displayName');
+
+const onOff = (b) => b ? '🟢 ON' : '🔴 OFF';
+async function senderIsAdmin(sock, chatId, senderId, message, ctx) {
+    if (message?.key?.fromMe || ctx?.isOwnerOrSudo) return true;
+    try { return Boolean((await isAdmin(sock, chatId, senderId)).isSenderAdmin); }
+    catch { return false; }
+}
+const send = (sock, chatId, text, message, extra = {}) =>
+    sock.sendMessage(chatId, { text, ...extra }, message ? { quoted: message } : undefined);
+
+async function handle(sock, chatId, userMessage, senderId, message, ctx = {}) {
+    const parts = userMessage.trim().split(/\s+/);
+    const cmd = parts[0].toLowerCase();
+    const arg = (parts[1] || '').toLowerCase();
+    const rest = userMessage.trim().slice(parts[0].length).trim();
+    const admin = await senderIsAdmin(sock, chatId, senderId, message, ctx);
+    const needAdmin = async () => { if (!admin) await send(sock, chatId,
+        '🔒 এই setting শুধু Group Admin / Owner বদলাইতে পারবে।', message); return admin; };
+
+    if (cmd === '.duplicate' || cmd === '.dup') {
+        if (arg === 'on' || arg === 'off') { if (!await needAdmin()) return;
+            const c = F.setCfg(chatId, c => c.dup.on = arg === 'on');
+            return send(sock, chatId, `♻️ *Duplicate Detection*\n• Status: ${onOff(c.dup.on)}\n• Action: ${c.dup.action}\nএকই post আবার আসলে ${c.dup.action === 'delete' ? 'delete হইবো' : 'warn যাইবো'}।`, message); }
+        if (arg === 'set' && ['delete', 'warn'].includes((parts[2] || '').toLowerCase())) {
+            if (!await needAdmin()) return;
+            const c = F.setCfg(chatId, c => { c.dup.action = parts[2].toLowerCase(); c.dup.on = true; });
+            return send(sock, chatId, `♻️ *Duplicate Detection*\n• Status: ${onOff(c.dup.on)}\n• Action: ${c.dup.action}`, message); }
+        const c = F.getCfg(chatId);
+        return send(sock, chatId, `♻️ *Duplicate Detection*\n• Status: ${onOff(c.dup.on)}\n• Action: ${c.dup.action}\n\n.duplicate on / off\n.duplicate set delete | warn`, message);
+    }
+    if (cmd === '.antispam' || cmd === '.spam') {
+        if (arg === 'on' || arg === 'off') { if (!await needAdmin()) return;
+            const c = F.setCfg(chatId, c => c.spam.on = arg === 'on');
+            return send(sock, chatId, spamText(c), message); }
+        if (arg === 'set') { if (!await needAdmin()) return;
+            const limit = Math.min(50, Math.max(2, parseInt(parts[2]) || 5));
+            const win = Math.min(300, Math.max(3, parseInt(parts[3]) || 10));
+            const c = F.setCfg(chatId, c => { c.spam.limit = limit; c.spam.windowSec = win; c.spam.on = true; });
+            return send(sock, chatId, spamText(c), message); }
+        if (arg === 'slow') { if (!await needAdmin()) return;
+            const sec = Math.min(3600, Math.max(0, parseInt(parts[2]) || 0));
+            const c = F.setCfg(chatId, c => { c.spam.slowSec = sec; if (sec) c.spam.on = true; });
+            return send(sock, chatId, spamText(c), message); }
+        return send(sock, chatId, spamText(F.getCfg(chatId)), message);
+    }
+    if (cmd === '.watermark' || cmd === '.wm') {
+        if (arg === 'on' || arg === 'off') { if (!await needAdmin()) return;
+            const c = F.setCfg(chatId, c => c.wm.on = arg === 'on');
+            return send(sock, chatId, wmText(c), message); }
+        if (arg === 'set' && rest.slice(3).trim()) { if (!await needAdmin()) return;
+            const c = F.setCfg(chatId, c => { c.wm.text = rest.slice(3).trim().slice(0, 40); c.wm.on = true; });
+            return send(sock, chatId, wmText(c), message); }
+        if (arg === 'channel') { if (!await needAdmin()) return;
+            const c = F.setCfg(chatId, c => c.wm.chan = (parts[2] || '').toLowerCase() === 'on');
+            return send(sock, chatId, wmText(c), message); }
+        return send(sock, chatId, wmText(F.getCfg(chatId)), message);
+    }
+    if (cmd === '.poll') {
+        if (arg === 'create') { if (!await needAdmin()) return;
+            const segs = rest.slice(6).split('|').map(s => s.trim()).filter(Boolean);
+            if (segs.length < 3) return send(sock, chatId,
+                'ব্যবহার: .poll create প্রশ্ন | option 1 | option 2', message);
+            const c = F.setCfg(chatId, c => F.pollCreate(c, segs[0], segs.slice(1), senderId));
+            return send(sock, chatId, pollText(c), message); }
+        if (arg === 'vote') {
+            const idx = parseInt(parts[2]) - 1; let r;
+            const c = F.setCfg(chatId, c => r = F.pollVote(c, senderId, idx));
+            if (r !== 'ok') return send(sock, chatId, r === 'closed'
+                ? '📊 এখন কোনো Poll চলতাছে না।' : '📊 ঠিক number দাও, যেমন .poll vote 1', message);
+            return send(sock, chatId, pollText(c), message); }
+        if (arg === 'end') { if (!await needAdmin()) return;
+            const c = F.setCfg(chatId, c => { if (c.poll) c.poll.open = false; });
+            return send(sock, chatId, pollText(c, true), message); }
+        return send(sock, chatId, pollText(F.getCfg(chatId)), message);
+    }
+    if (cmd === '.giveaway' || cmd === '.ga') {
+        if (arg === 'start') { if (!await needAdmin()) return;
+            const m = rest.slice(5).trim().match(/^(.*?)(?:\s+(\d+)\s*m?)?$/);
+            const prize = (m?.[1] || '').trim() || 'Giveaway';
+            const mins = m?.[2] ? parseInt(m[2]) : 0;
+            const c = F.setCfg(chatId, c => F.giveawayStart(c, prize, senderId, mins));
+            return send(sock, chatId, gaText(c), message); }
+        if (arg === 'join') {
+            let r; const c = F.setCfg(chatId, c =>
+                r = F.giveawayJoin(c, senderId, message?.pushName || ''));
+            return send(sock, chatId, r === 'ok' ? '🎁 Giveaway-তে যোগ হইছো! শুভকামনা 🍀'
+                : r === 'already' ? '🎁 তুমি আগেই যোগ হইছো।'
+                : '🎁 এখন কোনো Giveaway চলতাছে না।', message); }
+        if (arg === 'end') { if (!await needAdmin()) return;
+            let out; const c = F.setCfg(chatId, c => out = F.giveawayEnd(c));
+            if (!out?.winner) return send(sock, chatId, '🎁 Giveaway শেষ — কেউ যোগ হয় নাই।', message);
+            const info = await formatUserLabel(sock, out.winner, { chatId }).catch(() => null);
+            return send(sock, chatId,
+                `🎉 *Giveaway Winner*\n• Prize: ${c.giveaway.prize}\n• Winner: ${info ? info.tag : 'একজন member'}\n• মোট entry: ${out.total}`,
+                message, info ? { mentions: info.mentions } : {}); }
+        return send(sock, chatId, gaText(F.getCfg(chatId)), message);
+    }
+}
+const spamText = (c) => `🛡️ *Anti-Spam*\n• Status: ${onOff(c.spam.on)}\n• Limit: ${c.spam.windowSec} second-এ ${c.spam.limit} message\n• Slowmode: ${c.spam.slowSec ? c.spam.slowSec + ' second' : 'OFF'}\n• Mute: ${c.spam.muteMin} minute থাইকা বাড়বে\n\n.antispam on / off\n.antispam set 5 10\n.antispam slow 10 (0 = বন্ধ)`;
+const wmText = (c) => `💧 *Auto Watermark*\n• Status: ${onOff(c.wm.on)}\n• Text: ${c.wm.text}\n• Channel post: ${onOff(c.wm.chan)}\n\n.watermark on / off\n.watermark set MSK\n.watermark channel on / off`;
+function pollText(c, ended = false) {
+    if (!c.poll) return '📊 এখন কোনো Poll নাই।\nAdmin: .poll create প্রশ্ন | option 1 | option 2';
+    const counts = F.pollResults(c), total = counts.reduce((a, b) => a + b, 0);
+    const lines = c.poll.options.map((o, i) =>
+        `${i + 1}. ${o} — ${counts[i]} vote${total ? ` (${Math.round(counts[i] * 100 / total)}%)` : ''}`);
+    return `📊 *Poll${ended || !c.poll.open ? ' Result' : ''}*\n${c.poll.q}\n\n${lines.join('\n')}\n\nমোট vote: ${total}${c.poll.open ? '\nVote: .poll vote <number>' : ''}`;
+}
+const gaText = (c) => c.giveaway?.open
+    ? `🎁 *Giveaway চলতাছে*\n• Prize: ${c.giveaway.prize}\n• Entry: ${Object.keys(c.giveaway.entries).length} জন\n\nযোগ দিতে: .giveaway join`
+    : '🎁 এখন কোনো Giveaway নাই।\nAdmin: .giveaway start <prize> [minute]';
+
+// Message hook: spam / duplicate / watermark. Returns true = message
+// handled/deleted, main flow thambe. Admin/owner/sudo exempt.
+async function onGroupMessage(sock, chatId, message, userMessage, senderId, ctx = {}) {
+    try {
+        if (message?.key?.fromMe) return false;
+        const c = F.getCfg(chatId);
+        const msg = message?.message || {};
+        const isImage = Boolean(msg.imageMessage);
+        if (!c.spam.on && !c.dup.on && !(c.wm.on && isImage)) return false;
+        if (await senderIsAdmin(sock, chatId, senderId, message, ctx)) return false;
+        const del = () => sock.sendMessage(chatId, { delete: message.key }).catch(() => {});
+        if (c.spam.on && !String(userMessage || '').startsWith('.')) {
+            const r = F.spamCheck(chatId, senderId, c);
+            if (r.action !== 'ok') {
+                await del();
+                if (r.action === 'warn') await send(sock, chatId,
+                    '⚠️ Spam কইরো না — আবার হইলে mute হইবা।', null);
+                if (r.action === 'mute') await send(sock, chatId,
+                    `🔇 Spam-এর জন্য ${r.mins} minute mute।`, null);
+                return true;
+            }
+        }
+        if (c.dup.on) {
+            const mediaKey = msg.imageMessage?.fileSha256 || msg.videoMessage?.fileSha256 ||
+                msg.documentMessage?.fileSha256;
+            const key = mediaKey ? 'media|' + Buffer.from(mediaKey).toString('base64')
+                : (F.normText(userMessage).length >= 10 ? 'text|' + F.normText(userMessage) : '');
+            if (key && F.checkDuplicate(chatId, key, senderId)) {
+                if (c.dup.action === 'delete') await del();
+                await send(sock, chatId, '♻️ এই post-টা আগেই হইছে — duplicate পাঠাইয়ো না।', null);
+                return c.dup.action === 'delete';
+            }
+        }
+        if (c.wm.on && isImage) {
+            const { downloadMediaMessage } = require('@whiskeysockets/baileys');
+            const buf = await downloadMediaMessage(message, 'buffer', {}).catch(() => null);
+            if (buf) {
+                const out = await F.applyWatermark(buf, c.wm.text).catch(() => null);
+                if (out) {
+                    await sock.sendMessage(chatId,
+                        { image: out, caption: msg.imageMessage.caption || '' });
+                    await del();
+                    return true;
+                }
+            }
+        }
+    } catch (e) { console.warn('[GROUP5]', e.message); }
+    return false;
+}
+module.exports = { handle, onGroupMessage };

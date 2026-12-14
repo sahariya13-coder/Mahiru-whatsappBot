@@ -84,6 +84,11 @@ const MENU_CATEGORIES = Object.freeze({
             { cmd: 'mute / unmute', desc: 'গ্রুপ লক বা আনলক' },
             { cmd: 'antilink / antibadword / antitag', run: 'antilink toggle', desc: 'গ্রুপ প্রোটেকশন শিল্ড' },
             { cmd: 'welcome / goodbye / groupinfo', run: 'welcome toggle', desc: 'গ্রুপ ওয়েলকাম ও তথ্য' },
+            { cmd: 'duplicate on / off / set', run: 'duplicate', desc: 'একই post দুইবার যাবে না' },
+            { cmd: 'antispam on / off / set / slow', run: 'antispam', desc: 'Flood ঠেকানো + Slowmode' },
+            { cmd: 'watermark on / off / set', run: 'watermark', desc: 'ছবিতে Auto Watermark' },
+            { cmd: 'poll create / vote / result / end', run: 'poll', desc: 'Group Poll / Vote' },
+            { cmd: 'giveaway start / join / end', run: 'giveaway', desc: 'Giveaway random winner' },
             { cmd: 'rules', desc: 'গ্রুপের Rules দেখা (Admin: .rules set / reset / delete)' },
             { cmd: 'sudo add / del / list', run: 'sudo list', desc: 'নিজের Bot-এর আলাদা Sudo (শুধু Bot-এর মালিক)' }
         ]
