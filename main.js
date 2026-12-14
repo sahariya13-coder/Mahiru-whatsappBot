@@ -895,7 +895,7 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
 
         // Handle .mode before group activation, ban, PM-blocker and System Control gates.
         // Authorization is still enforced here using the verified Owner/Sudo identity.
-        if (/^\.mode(?:\s|$)/i.test(userMessage)) {
+        if (/^\.mode(?:\s|$)/i.test(userMessage) && !/^\.mode\s+step$/i.test(userMessage)) { // .mode step -> stepFlow hook niche
             if (!message.key.fromMe && !senderIsOwnerOrSudo) {
                 await sock.sendMessage(chatId, {
                     text: 'শুধু Bot Owner/Sudo এই কমান্ড ব্যবহার করতে পারবে।'

@@ -89,7 +89,7 @@ const MENU_CATEGORIES = Object.freeze({
             { cmd: 'report (খারাপ message-এ reply)', desc: 'Admin-এর Telegram-এ Report Card — Delete/Warn/Kick/Ignore' },
             { cmd: 'antispam on / off / set / slow', run: 'antispam', desc: 'Flood ঠেকানো + Slowmode' },
             { cmd: 'watermark on / off / set / color / position / size / opacity / channel', run: 'watermark', desc: 'ছবিতে Auto Watermark (default উপরে ডান পাশে, color/position/size/opacity customize)' },
-            { cmd: 'poll create / vote / result / end', run: 'poll', desc: 'Group Poll / Vote — .poll create খালি দিলে ধাপে ধাপে Question → Option একটা একটা → Done; এক লাইনেও: .poll create প্রশ্ন | Option1 | Option2' },
+            { cmd: 'poll create / vote / result / end', run: 'poll', desc: 'Group Poll / Vote — .poll খালি দিলে ধাপে ধাপে Question → Option একটা একটা → Done → Confirm; এক লাইনেও: .poll create প্রশ্ন | Option1 | Option2' },
             { cmd: 'giveaway start / join / list / winners / end / cancel', run: 'giveaway', desc: 'Giveaway Join button + random winner — .giveaway start খালি দিলে ধাপে ধাপে Prize → Minute → Winner; এক লাইনেও হয়' },
             { cmd: 'rules', desc: 'গ্রুপের Rules দেখা (Admin: .rules set / reset / delete)' },
             { cmd: 'sudo add / del / list', run: 'sudo list', desc: 'নিজের Bot-এর আলাদা Sudo (শুধু Bot-এর মালিক)' },

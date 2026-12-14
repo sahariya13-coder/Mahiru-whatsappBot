@@ -7,7 +7,7 @@ const botScope = require('../lib/botScope');
 // Audit: multi-input command list
 const ids = sf.FLOWS.map(f => f.id);
 console.log('Step flow audit (' + ids.length + '): ' + ids.join(', '));
-assert(ids.length >= 20, 'kompokkhe 20ta multi-input command step hobe');
+assert(ids.length >= 50, 'kompokkhe 20ta multi-input command step hobe');
 for (const id of ['poll', 'giveaway', 'catalog-add', 'order-status', 'schedule',
     'rule-add', 'dcmd-add', 'trigger-add', 'antispam-set', 'translate', 'fban'])
     assert(ids.includes(id), id + ' flow nai');
@@ -33,6 +33,8 @@ sf.answer('g1@g.us', 'u1@lid', 'হ্যাঁ');
 r = sf.answer('g1@g.us', 'u1@lid', 'না');
 assert(r.reply.includes('Done'), r.reply);
 r = sf.answer('g1@g.us', 'u1@lid', 'Done');
+assert(r.reply.includes('Confirm'), r.reply);
+r = sf.answer('g1@g.us', 'u1@lid', 'হ্যাঁ');
 assert.strictEqual(r.done, '.poll create কালকে class আছে? | হ্যাঁ | না');
 assert(!sf.hasPending('g1@g.us', 'u1@lid'));
 
@@ -46,6 +48,8 @@ r = sf.answer('g1@g.us', 'u1@lid', 'abc'); // bhul number -> abar jiggesh
 assert(r.reply.includes('⚠️'), r.reply);
 sf.answer('g1@g.us', 'u1@lid', '10');
 r = sf.answer('g1@g.us', 'u1@lid', '3');
+assert(r.reply.includes('Confirm'), r.reply);
+r = sf.answer('g1@g.us', 'u1@lid', 'হ্যাঁ');
 assert.strictEqual(r.done, '.giveaway start 100MB 10 w3');
 
 // Cancel + Back + Skip
@@ -57,6 +61,8 @@ assert(r.reply.includes('নাম'), r.reply);
 sf.answer('c1', 'u1@lid', 'Paid File');
 sf.answer('c1', 'u1@lid', '100');
 r = sf.answer('c1', 'u1@lid', 'Skip');
+assert(r.reply.includes('Confirm'), r.reply);
+r = sf.answer('c1', 'u1@lid', 'হ্যাঁ');
 assert.strictEqual(r.done, '.catalog add Paid File | 100');
 f = sf.findFlow('.rule add');
 sf.start('c1', 'u1@lid', f.flow, f.match, null);
@@ -70,10 +76,12 @@ sf.start('c1', 'u1@lid', f.flow, f.match, null);
 sf.answer('c1', 'u1@lid', 'here'); sf.answer('c1', 'u1@lid', '১০ মিনিট পর');
 sf.answer('c1', 'u1@lid', 'হ্যালো');
 r = sf.answer('c1', 'u1@lid', 'Skip');
+r = sf.answer('c1', 'u1@lid', 'হ্যাঁ');
 assert.strictEqual(r.done, '.sch here | ১০ মিনিট পর | হ্যালো');
 f = sf.findFlow('.order paid');
 sf.start('c1', 'u1@lid', f.flow, f.match, null);
 r = sf.answer('c1', 'u1@lid', 'MSK-1024');
+r = sf.answer('c1', 'u1@lid', 'হ্যাঁ');
 assert.strictEqual(r.done, '.order paid MSK-1024');
 
 // Main/sub isolation: sub scope-e pending main-e dekha jabe na
@@ -84,6 +92,37 @@ botScope.runWithScope('sub:1', () => {
     assert(sf.hasPending('g1@g.us', 'u1@lid'));
     sf.cancelPending('g1@g.us', 'u1@lid');
 });
+
+
+// Bare .poll + baki multi-input + khali single-input
+assert(sf.findFlow('.poll').flow.id === 'poll');
+assert(!sf.findFlow('.poll vote 1'));
+assert(!sf.findFlow('.poll end'));
+for (const [cmd, id] of [['.watermark set','watermark-set'],['.duplicate set','duplicate-set'],
+    ['.rules set','rules-set'],['.welcome set','welcome-set'],['.hidetag','hidetag'],
+    ['.catalog trigger add','catalog-trigger-add'],['.ownerpref','ownerpref'],
+    ['.addowner','addowner'],['.sudo add','sudo-add'],['.gset','gset'],
+    ['.mode step','mode-step'],['.pair','pair'],['.namecard','namecard'],
+    ['.apk','single-apk'],['.play','single-play'],['.sajano','single-sajano']])
+    assert.strictEqual(sf.findFlow(cmd)?.flow.id, id, cmd);
+assert(!sf.findFlow('.apk VLC')); // ek-line complete
+assert(!sf.findFlow('.mode group public'));
+
+// Confirm-e na = batil, back = ager dhap
+f = sf.findFlow('.apk');
+sf.start('c1', 'u1@lid', f.flow, f.match, null);
+r = sf.answer('c1', 'u1@lid', 'VLC');
+assert(r.reply.includes('Confirm') && r.reply.includes('VLC'), r.reply);
+r = sf.answer('c1', 'u1@lid', 'না');
+assert(r.reply.includes('বাতিল'), r.reply);
+assert(!sf.hasPending('c1', 'u1@lid'));
+f = sf.findFlow('.gset');
+sf.start('c1', 'u1@lid', f.flow, f.match, null);
+sf.answer('c1', 'u1@lid', '123@g.us'); sf.answer('c1', 'u1@lid', 'antilink');
+r = sf.answer('c1', 'u1@lid', 'on');
+assert(r.reply.includes('Confirm'), r.reply);
+r = sf.answer('c1', 'u1@lid', 'হ্যাঁ');
+assert.strictEqual(r.done, '.gset 123@g.us antilink on');
 
 // Main hook + Silent answer gate ache
 const fs = require('fs');
