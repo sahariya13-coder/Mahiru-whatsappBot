@@ -149,9 +149,9 @@ async function rulesCommand(sock, chatId, message, rawText = '', options = {}) {
     // owner's WhatsApp, full rules text, no radio/Select). Classic
     // listMessage does NOT render there (proven 2026-12-13: welcome
     // list invisible, rules list reply vanished), so never use it.
-    // When invoked from the RULES button tap, send unquoted: the tap
-    // bubble is auto-deleted afterwards and a quote of it must not
-    // drag the reply down with it.
+    // When invoked from the RULES button tap, send unquoted so the
+    // card stands on its own. Nobody's message is deleted; only
+    // this rules card auto-deletes after 2 minutes (below).
     let sent;
     try {
         sent = await sendRulesCard(sock, chatId, {

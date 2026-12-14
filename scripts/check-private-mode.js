@@ -24,9 +24,12 @@ assert.strictEqual(pm.isPrivateBlocked({ data: {}, isGroup: true }), false);
 const main = fs.readFileSync(require('path').join(__dirname, '..', 'main.js'), 'utf8');
 const gate = main.indexOf('if (privateBlocked) return;');
 assert(gate > 0, 'early private gate missing');
-for (const marker of ['matchAutoReply', 'resolveMenuSelection', 'isRulesViewTrigger) {', 'await handleChatbotResponse(', 'addCommandReaction(sock, message)']) {
+for (const marker of ['matchAutoReply', 'resolveMenuSelection', 'await handleChatbotResponse(', 'addCommandReaction(sock, message)']) {
     assert(main.indexOf(marker) > gate, marker + ' must be after private gate');
 }
+// Rules exception (Msk 2026-12-14): private থাকলেও সবাই RULES
+// use করতে পারবে, তাই rules handling gate-এর আগেই থাকবে।
+assert(main.indexOf('isRulesViewTrigger) {') < gate, 'rules must run before private gate');
 assert(main.includes('if (!privateBlocked && message.message?.buttonsResponseMessage)'));
 assert(main.includes("if (!privateBlocked && require('./lib/subPairCommand')"));
 // welcome/goodbye gated by group mode

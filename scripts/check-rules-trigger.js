@@ -63,5 +63,19 @@ function mockSock() {
     await rulesCommand(sock, '456@s.whatsapp.net',
         { key: { remoteJid: '456@s.whatsapp.net', id: 'M2' } }, '.rules set hacked');
     assert.ok(JSON.stringify(sock.sent[0].content).includes('শুধু গ্রুপে'), 'private set refused');
+    // Regression (Msk 2026-12-14): private mode-e normal user-er
+    // RULES tap rules handler porjonto pouchato na (privateBlocked
+    // return chilo handler-er age), ar tap bubble delete hoto.
+    // Rules handling private gate-er AGE thakte hobe, ar clicker-er
+    // message delete-er kono path thaka jabe na.
+    const mainSrc = require('fs').readFileSync(require('path').join(__dirname, '../main.js'), 'utf8');
+    const rulesIdx = mainSrc.indexOf('if (isRulesViewTrigger) {');
+    const gateIdx = mainSrc.indexOf('if (privateBlocked) return;');
+    assert.ok(rulesIdx !== -1 && gateIdx !== -1 && rulesIdx < gateIdx,
+        'rules handling must run before private-mode gate');
+    assert.ok(!mainSrc.includes('shouldDeleteTapBubble(message.key'),
+        'tap bubble must never be deleted');
+    assert.ok(!/rules_view[\s\S]{0,300}delete: message\.key/.test(mainSrc),
+        'legacy rules_view tap must not delete clicker message');
     console.log('check-rules-trigger: all pass');
 })().catch(error => { console.error(error); process.exit(1); });

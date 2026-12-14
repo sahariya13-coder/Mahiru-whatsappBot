@@ -546,7 +546,20 @@ async function handleMessages(sock, messageUpdate, printLog) {
             extractTapDisplayText({ message: unwrappedMessage });
         const isRulesViewTrigger = interactiveCommand === '.rules' ||
             isRulesTriggerText(rawText) ||
-            isRulesTriggerText(tapDisplayText);
+            isRulesTriggerText(tapDisplayText) ||
+            (rawText === 'rules_view' && Boolean(unwrappedMessage?.listResponseMessage));
+
+        // Rules view exception (Msk 2026-12-14): bot private থাকলেও
+        // সবাই RULES button / .rules use করতে পারবে। তাই private-mode
+        // gate-এর আগেই এখানে handle — আগে gate-এর পরে ছিল বলে
+        // private mode-এ normal user-এর tap handler পর্যন্ত
+        // পৌঁছাতোই না, rules আসতো না। কারো message delete হবে না;
+        // শুধু bot-এর rules card-টাই 2 minute পর auto-delete হয়
+        // (rulesCommand-এর ভিতরে schedule করা)।
+        if (isRulesViewTrigger) {
+            await rulesCommand(sock, chatId, message, '.rules', { quoted: false });
+            return;
+        }
 
         // Telegram Inbox: record recent WhatsApp messages (name/link shown, no number/LID).
         try {
@@ -816,33 +829,6 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 }
                 console.log('[MENU] Number reply ->', rawText, 'in', chatId);
             }
-        }
-
-        // Legacy rules list rows are display-only. Only an actual
-        // list-row tap bubble from another member may be deleted —
-        // never a bot/own message, never the rules reply itself.
-        if (rawText === 'rules_view' && unwrappedMessage?.listResponseMessage && !message.key.fromMe) {
-            try { await sock.sendMessage(chatId, { delete: message.key }); } catch {}
-            return;
-        }
-
-        // Rules view: handle immediately, before mode/activation/ban
-        // gates — every user, group or private, any mode. Covers the
-        // welcome RULES button tap (id or display label), plain
-        // 'rules'/'RULES 📜' typed standalone or as a quoted reply to
-        // the welcome, and exact '.rules'. Editing (.rules set/...)
-        // is not exact-trigger, so it still goes through normal gates.
-        if (isRulesViewTrigger) {
-            const isButtonTap = isButtonTapMessage(message);
-            // Send the rules card FIRST, unquoted, so deleting the
-            // tap bubble afterwards can never remove the reply.
-            const sent = await rulesCommand(sock, chatId, message, '.rules', { quoted: false });
-            // Then delete ONLY the tap bubble (guarded against ever
-            // targeting the reply's own key).
-            if (isButtonTap && shouldDeleteTapBubble(message.key, sent?.key)) {
-                try { await sock.sendMessage(chatId, { delete: message.key }); } catch {}
-            }
-            return;
         }
 
         // Handle .mode before group activation, ban, PM-blocker and System Control gates.
