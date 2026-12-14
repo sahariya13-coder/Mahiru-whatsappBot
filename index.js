@@ -1138,6 +1138,49 @@ global.__mahiruSetMainBotMode = async (mode) => {
 };
 global.__mahiruSetMainBotEnabled = async (enabled) =>
     global.__mahiruSetMainBotMode(enabled ? 'on' : 'off');
+// Main Bot Logout (Msk 2026-12-14 18:08, owner only via Telegram):
+// Logout != Full OFF/Silent — session sesh. WhatsApp notice age
+// (silent-e na), sock.logout(), session data clear, mode 'on' jate
+// /start-e pairing prompt ase. Telegram control + sub-bot cholbe.
+let mainLogoutInProgress = false;
+global.__mahiruLogoutMainBot = async () => {
+    if (mainLogoutInProgress) throw new Error('Logout already চলছে, একটু wait করো.');
+    if (mainPowerInProgress || restartMainInProgress || repairMainInProgress)
+        throw new Error('Bot-এর অন্য কাজ চলছে, একটু পরে Logout try করো.');
+    mainLogoutInProgress = true;
+    try {
+        const power = require('./lib/mainBotPower');
+        const prevMode = power.getMode();
+        if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+        try { invalidateActiveAuth?.(); } catch (_) {}
+        const old = activeSocket;
+        activeSocket = null; // old socket's close handler ignores itself
+        if (prevMode === 'on' && old?.user) {
+            try {
+                await Promise.race([
+                    sendToBotInboxAndOwner(old, { text:
+                        '🚨 *MAHIRU BOT LOGGED OUT*\n\n' +
+                        'Main Bot logout করা হয়েছে — session শেষ, আবার চালু করতে নতুন করে pair করতে হবে।\n' +
+                        '⏰ সময়: ' + formatDhaka() }),
+                    new Promise(r => setTimeout(r, 8000))
+                ]);
+            } catch (_) {}
+        }
+        try { await old?.logout?.(); } catch (_) {}
+        try { old?.end?.(new Error('telegram-main-logout')); } catch (_) {}
+        try { old?.ws?.close?.(); } catch (_) {}
+        await delay(400);
+        try { fs.rmSync(path.resolve('./session'), { recursive: true, force: true }); } catch (_) {}
+        try { require('./lib/selfHealer').purgeCredsSnapshots('telegram-main-logout'); } catch (_) {}
+        try { require('./lib/pairingGate').clearPairing('main'); } catch (_) {}
+        try { require('./lib/telegramControl').setPairingInfo({ code: null, qr: null, registered: false, qrNoticeAt: 0, codeMessageId: null, sentCode: null, number: null }); } catch (_) {}
+        power.setMode('on'); // /start-e pairing prompt dekhabe
+        console.log('[MAIN LOGOUT] Session clear — Telegram theke pair korlei abar connect hobe.');
+        return { loggedOut: true };
+    } finally {
+        mainLogoutInProgress = false;
+    }
+};
 global.__mahiruRestartMainBot = async () => {
     require('./lib/pairingGate').assertSocketAllowed('main');
     // Restart from Full OFF implies ON; Silent ON stays silent.
