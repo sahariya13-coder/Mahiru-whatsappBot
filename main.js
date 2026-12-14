@@ -140,6 +140,7 @@ const { handleAntilinkCommand, handleLinkDetection } = require('./commands/antil
 const groupFeatures5 = require('./commands/groupFeatures5');
 const { apkCommand } = require('./commands/apk');
 const { reportCommand, errDoctorCommand } = require('./commands/features2815');
+const { payVerifyCommand, noteCommand, shadowCommand, shadowIntercept, inboxChatbotCommand } = require('./commands/features1215');
 const { sajanoCommand, logDoctorCommand, serverStatusCommand, learnCommand, handleLearnReaction, handleTeachMessage } = require('./commands/features451117');
 const { handleAntitagCommand, handleTagDetection } = require('./commands/antitag');
 const { Antilink } = require('./lib/antilink');
@@ -1331,6 +1332,10 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
             if (!isPublic && !isOwnerOrSudoCheck && !isGroup) {
                 console.log('[MAHIRU AI] Skipped: Inbox Mode private — AI reply hobe na');
             }
+            if (!isGroup && !message.key.fromMe) {
+                try { const f12 = require('./lib/features1215'); const note = f12.shouldNotifyNote(senderId);
+                    if (note) await require('./lib/telegramControl').sendTelegramNotice(f12.noteCardText(note, rawText || userMessage), null, { sock, force: true }); } catch {}
+            }
             if ((isPublic || isOwnerOrSudoCheck) && botToggle(sock, 'chatbot', true)) {
                 await handleChatbotResponse(
                     sock,
@@ -1995,6 +2000,7 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
             }
 
             case userMessage.startsWith('.kick'): {
+                if (await shadowIntercept(sock, chatId, message, senderId, 'kick')) break;
                 const mentionedJidListKick = message.message.extendedTextMessage?.contextInfo?.mentionedJid || [];
                 await kickCommand(sock, chatId, senderId, mentionedJidListKick, message);
                 break;
@@ -2069,6 +2075,7 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
             }
 
             case userMessage.startsWith('.delete') || userMessage.startsWith('.del'):
+                if (await shadowIntercept(sock, chatId, message, senderId, 'delete')) break;
                 await deleteCommand(sock, chatId, message, senderId);
                 break;
 
@@ -2216,6 +2223,25 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                 break;
             }
 
+            case /^\.(payverify|paymentverify)(\s|$)/i.test(userMessage): {
+                await payVerifyCommand(sock, chatId, message, senderId, rawText.replace(/^\.(payverify|paymentverify)\s*/i, '').trim());
+                break;
+            }
+            case /^\.(note|custnote)(\s|$)/i.test(userMessage): {
+                if (!senderIsOwnerOrSudo && !message.key.fromMe) { await sock.sendMessage(chatId, { text: '📝 Customer Note শুধু Bot Owner/Sudo পারবে।' }, { quoted: message }); break; }
+                await noteCommand(sock, chatId, message, senderId, rawText.replace(/^\.(note|custnote)\s*/i, '').trim());
+                break;
+            }
+            case /^\.(shadowadmin|shadow)(\s|$)/i.test(userMessage): {
+                if (!senderIsOwnerOrSudo && !message.key.fromMe) { await sock.sendMessage(chatId, { text: '👤 Shadow Admin শুধু Bot Owner/Sudo manage পারবে।' }, { quoted: message }); break; }
+                await shadowCommand(sock, chatId, message, senderId, rawText.replace(/^\.(shadowadmin|shadow)\s*/i, '').trim());
+                break;
+            }
+            case /^\.inboxchatbot(\s|$)/i.test(userMessage): {
+                if (!senderIsOwnerOrSudo && !message.key.fromMe) { await sock.sendMessage(chatId, { text: '📥 Inbox Chatbot শুধু Bot Owner/Sudo বদলাইতে পারবে।' }, { quoted: message }); break; }
+                await inboxChatbotCommand(sock, chatId, message, rawText.replace(/^\.inboxchatbot\s*/i, '').trim());
+                break;
+            }
             case /^\.(sajano|postsajano)(\s|$)/i.test(userMessage): {
                 await sajanoCommand(sock, chatId, message, senderId,
                     rawText.replace(/^\.(sajano|postsajano)\s*/i, '').trim());

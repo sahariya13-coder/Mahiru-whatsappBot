@@ -2016,6 +2016,11 @@ async function handleChatbotResponse(sock, chatId, message, userMessage = '', se
         // Per-bot chatbot toggle: sub owner nijer bot-er Chatbot
         // ON/OFF korte parbe, main-er global bodlabe na.
         const chatbotOn = (() => { try { return require('../lib/subBotSettings').enabledForSock(sock, 'chatbot', botConfig.globalEnabled !== false); } catch { return botConfig.globalEnabled !== false; } })();
+        if (!isGroup && (() => { try { return !require('../lib/features1215').inboxChatbotOn(); } catch { return false; } })()) {
+            console.log('[MAHIRU AI] Skipped: Inbox Chatbot OFF (Group Chatbot alada, cholbe)');
+            if (textRaw) saveMemory(chatId, 'user', textRaw, message, 'text');
+            return;
+        }
         if (!chatbotOn) {
             console.log('[MAHIRU AI] Skipped: chatbot OFF — Telegram Toggles > Chatbot ON ba .chatbot on dile AI reply cholbe');
             if (!isGroup && textRaw) saveMemory(chatId, 'user', textRaw, message, 'text');

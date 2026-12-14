@@ -92,7 +92,11 @@ const MENU_CATEGORIES = Object.freeze({
             { cmd: 'giveaway start / join / list / winners / end / cancel', run: 'giveaway', desc: 'Giveaway Join button + random winner (সংখ্যা set করা যায়)' },
             { cmd: 'rules', desc: 'গ্রুপের Rules দেখা (Admin: .rules set / reset / delete)' },
             { cmd: 'sudo add / del / list', run: 'sudo list', desc: 'নিজের Bot-এর আলাদা Sudo (শুধু Bot-এর মালিক)' },
-            { cmd: 'tempadmin add / del / list <সময়>', run: 'tempadmin list', desc: 'Temporary Admin — শুধু Bot admin (group admin না), সময় মনমতো (30m/3h/1d), মেয়াদ শেষে auto remove' }
+            { cmd: 'tempadmin add / del / list <সময়>', run: 'tempadmin list', desc: 'Temporary Admin — শুধু Bot admin (group admin না), সময় মনমতো (30m/3h/1d), মেয়াদ শেষে auto remove' },
+            { cmd: 'payverify (payment screenshot-এ reply)', desc: 'Payment Verify — amount/TrxID format+duplicate check, Telegram-এ Approve card' },
+            { cmd: 'note <লেখা> / note list / note del (reply/@mention)', run: 'note list', desc: 'Customer Note & Tag — private note, message দিলেই Telegram card' },
+            { cmd: 'shadowadmin add / del / list', run: 'shadowadmin list', desc: 'Shadow Admin — নতুন Admin-এর kick/delete আগে approval' },
+            { cmd: 'inboxchatbot on / off', run: 'inboxchatbot', desc: 'Inbox Chatbot আলাদা toggle (Inbox OFF, Group ON থাকবে)' }
         ]
     },
     ai: {
@@ -116,6 +120,10 @@ const MENU_CATEGORIES = Object.freeze({
             { cmd: 'adm add / del / list / status / purge', run: 'adm list', desc: 'Owner-only Sudo কন্ট্রোল' },
             { cmd: 'tempadmin add / del / list <সময়>', run: 'tempadmin list', desc: 'Temporary Admin — শুধু Bot admin (group admin না), সময় মনমতো (30m/3h/1d/7d), মেয়াদ শেষে auto remove + alert; Telegram Owner Commands থেকেও control' },
             { cmd: 'chatbot on / off / status', run: 'chatbot toggle', desc: 'Mahiru AI কন্ট্রোল' },
+            { cmd: 'payverify (payment screenshot-এ reply)', desc: 'Payment Screenshot Verify — amount/TrxID format+duplicate, Approve তুমিই' },
+            { cmd: 'note <লেখা> / note list / note del', run: 'note list', desc: 'Customer Note & Tag — private note, Telegram card' },
+            { cmd: 'shadowadmin add / del / list', run: 'shadowadmin list', desc: 'Shadow Admin — নতুন Admin-এর kick/delete আগে তোমার approval' },
+            { cmd: 'inboxchatbot on / off', run: 'inboxchatbot', desc: 'Inbox Chatbot আলাদা toggle — Inbox OFF, Group Chatbot ON থাকবে; Telegram Toggles-এও আছে' },
             { cmd: 'gai on / off', run: 'gai toggle', desc: 'Group AI কন্ট্রোল' },
             { cmd: 'iai on / off', run: 'iai toggle', desc: 'Inbox AI কন্ট্রোল' },
             { cmd: 'human on / off', run: 'human toggle', desc: 'Human persona কন্ট্রোল' },
@@ -255,7 +263,7 @@ const CATEGORY_ALIASES = Object.freeze({
     short: 'shortcuts', shortcut: 'shortcuts', shortcuts: 'shortcuts', pro: 'shortcuts',
     group: 'group', grp: 'group', g: 'group', admin: 'group',
     ai: 'ai', mahiru: 'ai', voice: 'ai', chatbot: 'ai',
-    owner: 'owner', root: 'owner', security: 'owner', sudo: 'owner', adm: 'owner', tempadmin: 'owner', tadmin: 'owner',
+    owner: 'owner', root: 'owner', security: 'owner', sudo: 'owner', adm: 'owner', tempadmin: 'owner', tadmin: 'owner', payverify: 'owner', paymentverify: 'owner', note: 'owner', custnote: 'owner', shadowadmin: 'owner', shadow: 'owner', inboxchatbot: 'owner',
     media: 'media', dl: 'media', download: 'media', downloader: 'media', music: 'media',
     tools: 'tools', tool: 'tools', util: 'tools', general: 'tools',
     sticker: 'sticker', img: 'sticker', image: 'sticker',
