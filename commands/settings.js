@@ -38,7 +38,9 @@ const STAT_THROTTLE_MS = 3000;
 const jsonFileCache = new Map(); // fileName -> { mtime, lastStatAt, data }
 
 function readJsonCached(fileName, fallback) {
-    const filePath = path.join(DATA_DIR, fileName);
+    const filePath = (fileName === 'userGroupData.json' || fileName === 'antibot.json')
+        ? require('../lib/localData').resolveLocalDataFile(path.join(DATA_DIR, fileName))
+        : path.join(DATA_DIR, fileName);
     const now = Date.now();
     const cached = jsonFileCache.get(fileName);
 

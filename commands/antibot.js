@@ -10,7 +10,7 @@ const { lidToMention, findParticipant, buildComparableIds } = require('../lib/ji
 const { formatUserLabel } = require('../lib/displayName');
 const { incrementWarningCount, resetWarningCount } = require('../lib/index');
 
-const STATE_FILE = path.join(__dirname, '../data/antibot.json');
+const STATE_FILE = require('../lib/localData').resolveLocalDataFile(path.join(__dirname, '../data/antibot.json'));
 const recent = new Map(); // msgId -> ts
 
 function loadState() {

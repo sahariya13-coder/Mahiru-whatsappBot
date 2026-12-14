@@ -37,3 +37,6 @@ data/mahiru_healer_state.json
 data/mahiru_outbox_queue.json
 session-sub1/
 session-sub2/
+
+# Live runtime copies of tracked data files (deploy pull must not wipe)
+data/*.local.json

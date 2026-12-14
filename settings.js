@@ -204,7 +204,7 @@ function sanitizeAdminFilesOnce() {
 
     // ২. data/userGroupData.json থেকে সব ব্লকড সুডো ক্লিন
     try {
-        const ugPath = path.join(dataDir, 'userGroupData.json');
+        const ugPath = require('./lib/localData').resolveLocalDataFile(path.join(dataDir, 'userGroupData.json'));
         if (fs.existsSync(ugPath)) {
             const ug = JSON.parse(fs.readFileSync(ugPath, 'utf8'));
             if (Array.isArray(ug?.sudo)) {
