@@ -49,17 +49,17 @@ const cb = (data, from) => ({ callback_query: { id: 'cb' + Math.random(), from: 
 const last = () => JSON.stringify(sent[sent.length - 1] || {});
 
 (async () => {
-    assert.strictEqual(pm.getPairingMode(1, tmp), 'android', 'default Android');
+    assert.strictEqual(pm.getPairingMode(1, tmp), 'web', 'default Web');
     // Own user: screen (amar Bot, Sub-Bot label nai) -> Web -> Android
     let r = await tc.handleTelegramUpdate(cb('subpairmode:1', 999), deps);
     assert.strictEqual(r.action, 'subpairmode-menu', r.action);
     assert.ok(last().includes('আমার Bot') && !last().includes('Sub-Bot 1'), 'normal screen-e slot label nai: ' + last());
     assert.ok(last().includes('nav:back') && last().includes('menu'), 'Back + Main Menu');
     r = await tc.handleTelegramUpdate(cb('subpairmode:1:web', 999), deps);
-    assert.strictEqual(r.action, 'pairmode-saved', r.action);
+    assert.strictEqual(r.action, 'pairmode-already', r.action + ' (default Web-i ache)');
     assert.strictEqual(pm.getPairingMode(1, tmp), 'web');
-    assert.strictEqual(pm.getPairingMode(2, tmp), 'android', 'onner/new bot default Android-i');
-    assert.strictEqual(pm.getPairingMode(null, tmp), 'android', 'global/main default bodlay nai');
+    assert.strictEqual(pm.getPairingMode(2, tmp), 'web', 'onner/new bot default Web-i');
+    assert.strictEqual(pm.getPairingMode(null, tmp), 'web', 'global/main default Web-i thakbe');
     assert.strictEqual(repairCalls, 0, 'mode change-e re-pair/session break nai');
     r = await tc.handleTelegramUpdate(cb('subpairmode:1:android', 999), deps);
     assert.strictEqual(r.action, 'pairmode-saved');
@@ -71,9 +71,9 @@ const last = () => JSON.stringify(sent[sent.length - 1] || {});
     // Owner: main + jekono sub unchanged
     r = await tc.handleTelegramUpdate(cb('pairmode', 111), deps);
     assert.strictEqual(r.action, 'pairmode-menu', r.action);
-    r = await tc.handleTelegramUpdate(cb('subpairmode:2:web', 111), deps);
+    r = await tc.handleTelegramUpdate(cb('subpairmode:2:android', 111), deps);
     assert.strictEqual(r.action, 'pairmode-saved', r.action);
-    assert.strictEqual(pm.getPairingMode(2, tmp), 'web', 'owner jekono sub mode parbe');
+    assert.strictEqual(pm.getPairingMode(2, tmp), 'android', 'owner jekono sub mode parbe, choice persist');
     assert.strictEqual(repairCalls, 0);
     fs.rmSync(tmp, { recursive: true, force: true });
     if (stateBefore) fs.writeFileSync(stateFile, stateBefore);

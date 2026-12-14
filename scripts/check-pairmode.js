@@ -1,6 +1,6 @@
 'use strict';
 // Pairing Mode (Msk 2026-12-13): Android companion pairing for view-once.
-//  - default is 'android' for every new pairing (Msk 2026-12-14);
+//  - default is 'web' for every new pairing (Msk 2026-12-14 20:20);
 //    a registered session keeps its paired identity on resume
 //  - mode persisted per main bot + per sub-bot slot
 //  - confirm flow: backup FIRST (abort on failure), session archived
@@ -20,27 +20,27 @@ fs.mkdirSync(path.join(tmp, 'data'), { recursive: true });
 fs.writeFileSync(path.join(tmp, 'data', 'keep.json'), '{"keep":true}');
 
 // 1. Defaults + persistence (main + sub slot independent).
-assert.strictEqual(pm.DEFAULT_MODE, 'android');
-assert.strictEqual(pm.getPairingMode(null, tmp), 'android', 'default main mode is android');
-assert.strictEqual(pm.getPairingMode(1, tmp), 'android', 'default sub mode is android');
+assert.strictEqual(pm.DEFAULT_MODE, 'web');
+assert.strictEqual(pm.getPairingMode(null, tmp), 'web', 'default main mode is web');
+assert.strictEqual(pm.getPairingMode(1, tmp), 'web', 'default sub mode is web');
 assert.strictEqual(pm.explicitPairingMode(null, tmp), null, 'nothing set yet');
-// Socket identity: new pairing = Android default; registered session
+// Socket identity: new pairing = Web default; registered session
 // keeps paired identity (platform wins, legacy no-config = web).
-assert.strictEqual(pm.effectiveSocketMode({ registered: false }, null, tmp), 'android', 'new main pair android');
-assert.strictEqual(pm.effectiveSocketMode({ registered: false }, 1, tmp), 'android', 'new sub/self pair android');
-assert.strictEqual(pm.effectiveSocketMode(null, 1, tmp), 'android');
+assert.strictEqual(pm.effectiveSocketMode({ registered: false }, null, tmp), 'web', 'new main pair web default');
+assert.strictEqual(pm.effectiveSocketMode({ registered: false }, 1, tmp), 'web', 'new sub/self pair web default');
+assert.strictEqual(pm.effectiveSocketMode(null, 1, tmp), 'web');
 assert.strictEqual(pm.effectiveSocketMode({ registered: true, platform: 'android' }, null, tmp), 'android');
 assert.strictEqual(pm.effectiveSocketMode({ registered: true, platform: 'web' }, null, tmp), 'web', 'web-paired session resumes web');
 assert.strictEqual(pm.effectiveSocketMode({ registered: true }, null, tmp), 'web', 'legacy registered, no config -> web resume');
 pm.setPairingMode('web', null, tmp);
 assert.strictEqual(pm.getPairingMode(null, tmp), 'web', 'explicit web respected');
-assert.strictEqual(pm.getPairingMode(1, tmp), 'android', 'sub slot unaffected by main mode');
+assert.strictEqual(pm.getPairingMode(1, tmp), 'web', 'sub slot unaffected by main mode');
 assert.strictEqual(pm.effectiveSocketMode({ registered: false }, null, tmp), 'web', 'explicit web new pair');
 pm.setPairingMode('android', null, tmp);
 assert.strictEqual(pm.effectiveSocketMode({ registered: true, platform: 'web' }, null, tmp), 'web', 'default flip never breaks connected web session');
 pm.setPairingMode('web', 2, tmp);
 assert.strictEqual(pm.getPairingMode(2, tmp), 'web');
-assert.strictEqual(pm.getPairingMode(1, tmp), 'android');
+assert.strictEqual(pm.getPairingMode(1, tmp), 'web', 'explicit android choice persist check niche');
 pm.setPairingMode('web', null, tmp);
 assert.throws(() => pm.setPairingMode('ios', null, tmp), /web.*android/);
 assert.strictEqual(pm.normalizeMode('ANDROID'), 'android');
@@ -52,7 +52,7 @@ assert.strictEqual(pm.normalizeMode('junk'), null);
 // Browsers.android('13') sent display "Android (13)" -> 400 bad-request.)
 const Browsers = { macOS: (b) => ['Mac OS', b, '14.4.1'], android: (b) => [b, 'Android', ''] };
 assert.deepStrictEqual(pm.browserForMode(Browsers, 'web'), ['Mac OS', 'Chrome', '14.4.1']);
-assert.deepStrictEqual(pm.browserForMode(Browsers, undefined), ['Chrome', 'Android', ''], 'unknown -> android default');
+assert.deepStrictEqual(pm.browserForMode(Browsers, undefined), ['Mac OS', 'Chrome', '14.4.1'], 'unknown -> web default');
 // Android identity MUST be identical pairing + resume (2026-12-13
 // restore loop: ['Android','Chrome'] pairing registered CHROME/WEB,
 // resume ['Chrome','Android'] presented ANDROID_PHONE -> 401 loop).
