@@ -399,6 +399,16 @@ async function sendGroupNoticeWithRetry(sock, groupId, content, attempts = 3) {
     return false;
 }
 
+// AI reply -> Telegram notice (Msk 2026-12-14 16:56). Fire-and-forget.
+function notifyAiReplyToTelegram(sock, chatId, { senderName = '', userText = '', replyText = '', groupName = '' } = {}) {
+    try {
+        require('./lib/telegramControl').notifyAiReply({
+            sock, chatId, senderName, userText, replyText,
+            groupName: groupName || (String(chatId).endsWith('@g.us')
+                ? (sock?.store?.chats?.[chatId]?.name || sock?.store?.chats?.[chatId]?.subject || '') : '')
+        }).catch(() => {});
+    } catch {}
+}
 async function handleMessages(sock, messageUpdate, printLog) {
     let chatId = null;
     // Silent ON / Full OFF (Msk 2026-12-14): connected but responds to
@@ -713,7 +723,8 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 if (rawText && !rawText.trim().startsWith('.') && !isRulesViewTrigger) {
                     const ruleReply = tgExtra.matchAutoReply(chatId, rawText);
                     if (ruleReply) {
-                        await sock.sendMessage(chatId, { text: ruleReply }, { quoted: message }).catch(() => {});
+                        const sentRule = await sock.sendMessage(chatId, { text: ruleReply }, { quoted: message }).catch(() => null);
+                        if (sentRule) notifyAiReplyToTelegram(sock, chatId, { senderName: message.pushName || '', userText: rawText, replyText: ruleReply, groupName: groupLabel });
                     } else if (tgExtra.getAiAutoReply(chatId)) {
                         (async () => {
                             try {
@@ -723,7 +734,10 @@ async function handleMessages(sock, messageUpdate, printLog) {
                                     ai.chatWithMahiruAI(`Reply in ${langName}, short and natural, like Mahiru. Message: ${rawText}`),
                                     new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 25000))]);
                                 const reply = String(r?.text || r?.reply || r || '').trim();
-                                if (reply) await sock.sendMessage(chatId, { text: reply.slice(0, 2000) }, { quoted: message });
+                                if (reply) {
+                                    await sock.sendMessage(chatId, { text: reply.slice(0, 2000) }, { quoted: message });
+                                    notifyAiReplyToTelegram(sock, chatId, { senderName: message.pushName || '', userText: rawText, replyText: reply.slice(0, 2000), groupName: groupLabel });
+                                }
                             } catch {}
                         })();
                     } else if (!isGroup && tgExtra.getAfk().enabled) {
@@ -1223,6 +1237,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                         });
                         if (ownerResult?.handled && ownerResult.reply) {
                             await sock.sendMessage(chatId, { text: ownerResult.reply }, { quoted: message });
+                            notifyAiReplyToTelegram(sock, chatId, { senderName: message.pushName || '', userText: rawText || userMessage, replyText: ownerResult.reply });
                             return;
                         }
                     }

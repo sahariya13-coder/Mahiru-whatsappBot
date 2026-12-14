@@ -1382,6 +1382,33 @@ async function extractPayloadFromMessage(sock, chatId, message, textRaw) {
 // ==================================================
 // ৬. মাল্টি-ইউজার চ্যাট প্রসেসর (Mahiru v1.0 ULTIMATE)
 // ==================================================
+
+// AI reply -> Telegram notice (Msk 2026-12-14 16:56): inbox/group-e
+// chatbot reply gele Telegram control-eo card asbe. Fire-and-forget,
+// reply path kokhono block/fail kore na.
+function notifyAiReplySafe(sock, chatId, meta = {}) {
+    try {
+        const groupName = chatId?.endsWith('@g.us')
+            ? (sock?.store?.chats?.[chatId]?.name || sock?.store?.chats?.[chatId]?.subject || '')
+            : '';
+        require('../lib/telegramControl').notifyAiReply({
+            sock, chatId, groupName,
+            senderName: meta.pushName || meta.message?.pushName || '',
+            userText: meta.userText || '',
+            replyText: meta.replyText || '',
+            voice: Boolean(meta.voice)
+        }).catch(() => {});
+    } catch {}
+}
+async function sendAiReply(sock, chatId, payload, options, meta = {}) {
+    const result = await safeSend(sock, chatId, payload, options);
+    const replyText = String(payload?.text || payload?.caption || '').trim();
+    if (replyText || payload?.audio) {
+        notifyAiReplySafe(sock, chatId, { ...meta, replyText: replyText || meta.replyText || '', voice: Boolean(payload?.audio) });
+    }
+    return result;
+}
+
 async function runChatProcessing(sock, chatId, batch) {
     let presenceStarted = false;
     try {
@@ -1396,6 +1423,7 @@ async function runChatProcessing(sock, chatId, batch) {
         if (!combinedText) return;
 
         const rawUserCombined = rawUserTexts.map((t) => String(t || '').trim()).filter(Boolean).join('\n').trim();
+        const aiSend = (payload, options, replyText = '') => sendAiReply(sock, chatId, payload, options, { message, pushName, userText: rawUserCombined || combinedText, replyText });
         const isGroup = chatId.endsWith('@g.us');
         const isSuper = isSuperOwnerCaller(sock, chatId, message);
         const senderAltId = message?.key?.participantAlt || message?.key?.remoteJidAlt || '';
@@ -1425,7 +1453,7 @@ async function runChatProcessing(sock, chatId, batch) {
                 ? `Hi! I'm ${id.assistantName}, ${id.ownerName}'s assistant. I can't place WhatsApp calls directly, but I've notified ${id.ownerName}—he'll call you back as soon as he's free.`
                 : `আমি ${id.ownerName}-এর অ্যাসিস্ট্যান্ট ${id.assistantName} বলছি। আমি সরাসরি কল দিতে পারি না, তবে আপনার কল রিকোয়েস্টটি ${id.ownerName}-কে জানিয়ে দিয়েছি—উনি ফ্রি হলেই কল করবেন।`;
 
-            await safeSend(sock, chatId, { text: politeReply }, { quoted: message });
+            await aiSend({ text: politeReply }, { quoted: message });
 
             const nowTs = Date.now();
             if (settings?.mahiru?.persona?.forwardCallRequestsToOwner !== false && (nowTs - (callAlertMap.get(chatKey) || 0) > CALL_ALERT_COOLDOWN_MS)) {
@@ -1447,14 +1475,14 @@ async function runChatProcessing(sock, chatId, batch) {
             });
             if (fw.blocked) {
                 logActivity('security', `${pushName || 'একজন member'} (https://wa.me/${senderPhone})`, `[${fw.threatCode}] ${combinedText.slice(0, 80)}`);
-                await safeSend(sock, chatId, { text: fw.safeReply }, { quoted: message });
+                await aiSend({ text: fw.safeReply }, { quoted: message });
                 if (fw.shouldAlertOwner) {
                     sendOwnerAlert(sock, 'প্রাইভেসি ফায়ারওয়াল অ্যালার্ট 🛡️', `👤 ${pushName || 'একজন member'} (https://wa.me/${senderPhone})\n⚠️ থ্রেট: \`${fw.threatCode}\``).catch(() => {});
                 }
                 return;
             }
         } else if (!isVip && detectPromptInjection(rawUserCombined || combinedText)) {
-            await safeSend(sock, chatId, { text: '🔒 দুঃখিত, সিকিউরিটি পলিসির কারণে গোপন তথ্য শেয়ার করা সম্ভব নয়।' }, { quoted: message });
+            await aiSend({ text: '🔒 দুঃখিত, সিকিউরিটি পলিসির কারণে গোপন তথ্য শেয়ার করা সম্ভব নয়।' }, { quoted: message });
             return;
         }
 
@@ -1473,17 +1501,17 @@ async function runChatProcessing(sock, chatId, batch) {
             if (abuseCheck.triggered) {
                 logActivity('abuse', `${pushName || 'একজন member'} (https://wa.me/${senderPhone})`, `${abuseCheck.reason} -> ${abuseCheck.decision}`);
                 if (abuseCheck.decision === 'warn') {
-                    await safeSend(sock, chatId, { text: '⚠️ অনুগ্রহ করে *ভদ্রভাবে* কথা বলুন এবং স্প্যাম করবেন না।' }, { quoted: message });
+                    await aiSend({ text: '⚠️ অনুগ্রহ করে *ভদ্রভাবে* কথা বলুন এবং স্প্যাম করবেন না।' }, { quoted: message });
                     return;
                 }
                 if (abuseCheck.decision === 'off') {
                     setChatDisabled(chatId, chatKey, true);
-                    await safeSend(sock, chatId, { text: `🚫 বারবার ${abuseCheck.reason}-এর কারণে এই চ্যাটে অটো-রিপ্লাই *বন্ধ* করা হলো।` }, { quoted: message });
+                    await aiSend({ text: `🚫 বারবার ${abuseCheck.reason}-এর কারণে এই চ্যাটে অটো-রিপ্লাই *বন্ধ* করা হলো।` }, { quoted: message });
                     return;
                 }
                 if (abuseCheck.decision === 'block') {
                     setChatDisabled(chatId, chatKey, true);
-                    await safeSend(sock, chatId, { text: `🚫 বারবার ${abuseCheck.reason}-এর কারণে আপনাকে *ব্লক* করা হচ্ছে।` }, { quoted: message });
+                    await aiSend({ text: `🚫 বারবার ${abuseCheck.reason}-এর কারণে আপনাকে *ব্লক* করা হচ্ছে।` }, { quoted: message });
                     const blockJid = resolveBlockableJid(chatId, message);
                     await new Promise((r) => setTimeout(r, 800));
                     await sock.updateBlockStatus(blockJid, 'block').catch(() => {});
@@ -1519,10 +1547,10 @@ async function runChatProcessing(sock, chatId, batch) {
             sock.sendPresenceUpdate('composing', chatId).catch(() => {});
             const otgImages = await fetchOtgGuideImages().catch(() => []);
             for (const img of otgImages.slice(0, 2)) {
-                await safeSend(sock, chatId, { image: img.buffer, caption: img.caption }).catch(() => {});
+                await aiSend({ image: img.buffer, caption: img.caption }).catch(() => {});
             }
             const guideMsg = getOtgExplainerText(style);
-            await safeSend(sock, chatId, { text: guideMsg }, { quoted: message });
+            await aiSend({ text: guideMsg }, { quoted: message });
             saveMemory(chatId, 'user', combinedText, message, 'text');
             saveMemory(chatId, 'assistant', guideMsg, message, 'text');
             return;
@@ -1537,7 +1565,7 @@ async function runChatProcessing(sock, chatId, batch) {
 
             if (handoff?.shouldPauseBot && handoff.customerNotice) {
                 const finalNotice = await enforceReplyLanguage(handoff.customerNotice, scriptInfo.mode, style);
-                await safeSend(sock, chatId, { text: finalNotice }, { quoted: message });
+                await aiSend({ text: finalNotice }, { quoted: message });
                 saveMemory(chatId, 'user', combinedText, message, isVoiceInput ? 'voice' : 'text');
                 saveMemory(chatId, 'assistant', finalNotice, message, 'text');
                 return;
@@ -1727,19 +1755,19 @@ async function runChatProcessing(sock, chatId, batch) {
                 });
                 if (tts?.ok && tts.buffer) {
                     console.log(`🎙️ ${id.assistantName} v${getVersionClean()} Voice via ${tts.provider} [mood:${tts.mood} | ${tts.ms}ms]`);
-                    await safeSend(sock, chatId, { audio: tts.buffer, mimetype: tts.mimetype, ptt: true }, { quoted: message });
+                    await aiSend({ audio: tts.buffer, mimetype: tts.mimetype, ptt: true }, { quoted: message }, cleanReply);
                     return;
                 }
             }
             if (forceVoice) {
                 const sentOldVoice = await sendVoiceReply(sock, chatId, message, cleanReply, role, style, rawUserCombined || combinedText, audioMood).catch(() => false);
-                if (sentOldVoice) return;
+                if (sentOldVoice) { notifyAiReplySafe(sock, chatId, { message, pushName, userText: rawUserCombined || combinedText, replyText: cleanReply, voice: true }); return; }
             }
         }
 
         const payload = { text: cleanReply };
         if (cardMode) payload.contextInfo = buildPremiumRichCard(cardMode);
-        await safeSend(sock, chatId, payload, { quoted: message });
+        await aiSend(payload, { quoted: message });
 
         maybeSendMoodSticker(sock, chatId, rawUserCombined || combinedText, role).catch(() => {});
     } catch (err) {
@@ -1909,7 +1937,7 @@ async function handleChatbotResponse(sock, chatId, message, userMessage = '', se
                 rawText: textRaw, chatId, isGroup, isOwner: callerIsOwner, pushName: message?.pushName || ''
             });
             if (trig?.matched && trig.reply) {
-                await safeSend(sock, chatId, { text: trig.reply }, { quoted: message });
+                await sendAiReply(sock, chatId, { text: trig.reply }, { quoted: message }, { message, pushName: message?.pushName || '', userText: textRaw });
                 saveMemory(chatId, 'user', textRaw, message, 'text');
                 saveMemory(chatId, 'assistant', trig.reply, message, 'text');
                 return;
@@ -1918,7 +1946,7 @@ async function handleChatbotResponse(sock, chatId, message, userMessage = '', se
 
         const parsed = await extractPayloadFromMessage(sock, chatId, message, textRaw);
         if (parsed.earlyDirectReply) {
-            await safeSend(sock, chatId, { text: parsed.earlyDirectReply }, { quoted: message });
+            await sendAiReply(sock, chatId, { text: parsed.earlyDirectReply }, { quoted: message }, { message, pushName: message?.pushName || '', userText: textRaw });
             return;
         }
         if (!parsed.finalText) return;
