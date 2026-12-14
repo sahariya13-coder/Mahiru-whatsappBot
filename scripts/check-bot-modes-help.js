@@ -41,8 +41,11 @@ const help = require('../lib/telegramHelp');
     // --- Gates in code: every WhatsApp entry checks mode ---
     const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
     assert.ok(read('main.js').includes('isWhatsAppSilentSock'), 'main handler gate');
-    assert.ok((read('main.js').match(/isWhatsAppSilentSock/g) || []).length >= 3, 'messages+participants+status gates');
-    assert.ok(read('lib/subBots.js').includes("getSubBotMode(slot) !== 'on'"), 'sub handler gate');
+    // Silent owner exception: messages gate owner command pass kore,
+    // participants+status gate silent-i thake.
+    assert.ok(read('main.js').includes('isSilentOwnerCommand'), 'silent owner command gate');
+    assert.ok((read('main.js').match(/isWhatsAppSilentSock/g) || []).length >= 2, 'participants+status gates');
+    assert.ok(read('lib/subBots.js').includes("getSubBotMode(slot) === 'off'"), 'sub handler gate');
     assert.ok(read('lib/subBots.js').includes('setSubBotMode'), 'sub mode setter');
     assert.ok(read('index.js').includes('__mahiruSetMainBotMode'), 'main mode hook');
     assert.ok(read('lib/ownerNotify.js').includes('isWhatsAppSilentSock'), 'notice/error silent gate');

@@ -416,10 +416,17 @@ function notifyAiReplyToTelegram(sock, chatId, { senderName = '', userText = '',
 }
 async function handleMessages(sock, messageUpdate, printLog) {
     let chatId = null;
-    // Silent ON / Full OFF (Msk 2026-12-14): connected but responds to
-    // NOTHING on WhatsApp — no command/reply/reaction/typing/notice for
-    // anyone incl. owner/sudo. Only Telegram control turns it back ON.
-    try { if (require('./lib/botMode').isWhatsAppSilentSock(sock)) return; } catch {}
+    // Silent ON (Msk 2026-12-14 clarification): normal user/sudo-r
+    // jonno complete silence, kintu bot OWNER nijer command use korte
+    // parbe (main-e Bot Owner, sub-e sub owner). Full OFF-e karo-i na.
+    try {
+        const mode = require('./lib/botMode').modeForSock(sock);
+        if (mode === 'off') return;
+        if (mode === 'silent') {
+            const first = messageUpdate?.messages?.[0];
+            if (!(await require('./lib/silentOwner').isSilentOwnerCommand(sock, first))) return;
+        }
+    } catch {}
 
     try {
         const { messages, type } = messageUpdate;

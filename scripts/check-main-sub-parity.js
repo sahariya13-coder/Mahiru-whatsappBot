@@ -81,5 +81,22 @@ assert(!pair.isSubPairCommand('.pairmode'));
     sent.length = 0;
     await pair.handleSubPairCommand({ sock, chatId: 'g@g.us', message: {}, rawText: '.pair 8801000000000', isGroup: true, isOwner: true, subBots: fakeSubBots });
     assert(!sent.some(t => t.includes('ABCD-1234')), 'group-e code na');
+    // Sub socket event parity: main-er prottek event sub-eo ache
+    // (anticall/autostatus/late view-once/groups.upsert/status/reaction).
+    const subSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'subBots.js'), 'utf8');
+    for (const ev of ['messages.upsert', 'messages.update', 'contacts.update', 'call',
+        'groups.update', 'message-receipt.update', 'group-participants.update',
+        'groups.upsert', 'status.update', 'messages.reaction', 'connection.update', 'creds.update']) {
+        assert.ok(subSrc.includes("sock.ev.on('" + ev + "'"), 'sub event missing: ' + ev);
+    }
+    assert.ok(subSrc.includes('notifyError'), 'error routing parity');
+    const cwSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'channelToWhatsApp.js'), 'utf8');
+    assert.ok(cwSrc.includes('getSocks'), 'channel post sub fallback');
+    const so = require('../lib/silentOwner');
+    assert.ok(so.looksLikeCommand({ message: { conversation: '.ping' } }));
+    assert.ok(!so.looksLikeCommand({ message: { conversation: 'hello' } }));
+    const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+    assert.ok(mainSrc.includes('isSilentOwnerCommand'), 'silent owner gate main.js');
     console.log('check-main-sub-parity OK');
 })().catch(e => { console.error(e); process.exit(1); });
+// Silent owner exception assert (source-level; live WhatsApp test Msk).

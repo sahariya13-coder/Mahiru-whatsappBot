@@ -640,9 +640,17 @@ async function createXeonBotInc() {
 
     // Message handling
     XeonBotInc.ev.on('messages.upsert', async chatUpdate => {
-        // Silent ON / Full OFF: complete WhatsApp silence (no command,
-        // reply, reaction, typing, notice — owner/sudo too).
-        try { if (require('./lib/mainBotPower').getMode() !== 'on') return; } catch (_) {}
+        // Silent ON: normal/sudo complete silence, owner command cholbe
+        // (main.js owner verify kore). Full OFF-e kichui na.
+        try {
+            const mode = require('./lib/mainBotPower').getMode();
+            if (mode === 'off') return;
+            if (mode === 'silent') {
+                const so = require('./lib/silentOwner');
+                chatUpdate = { ...chatUpdate, messages: (chatUpdate.messages || []).filter(m => so.looksLikeCommand(m)) };
+                if (!chatUpdate.messages.length) return;
+            }
+        } catch (_) {}
         try {
             const batch = chatUpdate.messages || [];
             // Clear message retry cache to prevent memory bloat
@@ -1360,6 +1368,7 @@ persistentDataReady.then(async () => {
         require('./lib/subBots').initSubBots({
             handleMessages, handleGroupParticipantUpdate, handleStatus,
             notify: (text) => require('./lib/telegramControl').sendTelegramNotice(text),
+            notifyError: (errs, source) => notifyOwnerError(errs, source),
             notifyEvent: (ev) => require('./lib/telegramControl').notifySubBotEvent(ev)
         });
     } catch (subBotError) { console.error('[SUBBOT] Startup failed:', subBotError?.message || subBotError); }
