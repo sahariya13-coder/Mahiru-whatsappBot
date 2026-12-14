@@ -34,6 +34,7 @@ async function sendBundleToTelegram(bundle, header) {
 }
 
 async function handleTransferMessage(sock, message, chatId, senderId, rawText) {
+    if (sock?.__mahiruBotKind === 'sub') return false;
     const text = String(rawText || '').trim();
     if (!/^\.transfer(?:\s|$)/i.test(text)) return false;
     if (String(chatId || '').endsWith('@g.us')) {

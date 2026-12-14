@@ -225,6 +225,9 @@ function writeRestoreFiles(payload) {
 
 
 async function handleBackupMessage(sock, message, chatId, senderId, rawText) {
+    // System command (Msk 2026-12-14): global backup/restore
+    // sub-bot-e cholbe na, pending restore document-o na.
+    if (sock?.__mahiruBotKind === 'sub') return false;
     const text = String(rawText || '').trim();
     const owner = await isOwnerMessage(senderId, message, sock, chatId);
     const requestKey = String(senderId || chatId);

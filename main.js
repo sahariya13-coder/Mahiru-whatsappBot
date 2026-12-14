@@ -537,6 +537,18 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
         let userMessage = String(rawText || '').toLowerCase().replace(/\.\s+/g, '.').trim();
 
+        // System command gate (Msk 2026-12-14 21:00): sub-bot-e
+        // .update-er moto system command (pura bot/host/global)
+        // thakbe na, sub-owner shoho keu use korte parbe na.
+        // Main bot-e Bot Owner ager motoi parbe. Sob intercept-er
+        // age (pair/backup/transfer shoho) ekhanei gate.
+        if (!privateBlocked && require('./lib/systemCommands').blockedOnSub(sock, userMessage)) {
+            await sock.sendMessage(chatId, {
+                text: '🔒 এই system command sub-bot-এ চলবে না। শুধু main Bot-এ Bot Owner use করতে পারবে।'
+            }, { quoted: message });
+            return;
+        }
+
         // Existing .subbot WhatsApp pairing/management: intercept before
         // rules/mode/activation/session gates so it works via a connected
         // sub-bot socket while main is disconnected, and via main when
@@ -985,6 +997,14 @@ async function handleMessages(sock, messageUpdate, printLog) {
             }
         }
 
+        // System gate abar (voice transcription-e command ashle-o):
+        // sub-bot-e backup/transfer/system intercept cholbe na.
+        if (require('./lib/systemCommands').blockedOnSub(sock, userMessage)) {
+            await sock.sendMessage(chatId, {
+                text: '🔒 এই system command sub-bot-এ চলবে না। শুধু main Bot-এ Bot Owner use করতে পারবে।'
+            }, { quoted: message });
+            return;
+        }
         // Owner-only backup and restore flow (also intercepts the requested backup document).
         if (await handleBackupMessage(sock, message, chatId, senderId, rawText)) return;
         if (await handleTransferMessage(sock, message, chatId, senderId, rawText)) return;
