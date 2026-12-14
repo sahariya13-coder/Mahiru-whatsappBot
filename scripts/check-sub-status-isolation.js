@@ -72,3 +72,14 @@ assert(help.SUB_CONTROL_CATEGORY.commands.some((c) => c.cmd.startsWith('chatbot'
 assert(!help.SUB_CONTROL_CATEGORY.commands.some((c) => /update|settings|backup/.test(c.cmd)), 'menu-te system command nai');
 
 console.log('check-sub-status-isolation: OK');
+
+// Antidelete media folder auto-create (ENOENT 2026-12-14 21:52)
+const botScope = require('../lib/botScope');
+botScope.runWithScope('sub:987652', () => {
+    const dir = botScope.scopedDataDir('antidelete-media');
+    assert(fs.existsSync(dir), 'sub antidelete-media folder auto-create');
+    fs.rmSync(path.join(ROOT, 'data', 'sub-987652'), { recursive: true, force: true });
+});
+assert(fs.readFileSync(path.join(ROOT, 'commands/antidelete.js'), 'utf8').includes("error?.code === 'ENOENT'"),
+    'ENOENT graceful skip');
+console.log('check-sub-status-isolation antidelete-dir OK');

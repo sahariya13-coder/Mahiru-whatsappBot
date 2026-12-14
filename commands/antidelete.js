@@ -11,7 +11,7 @@ const DATA_DIR = path.join(__dirname, '../data');
 const botScope = require('../lib/botScope');
 const configPath = () => botScope.scopedDataPath('antidelete.json');
 const storePath = () => botScope.scopedDataPath('antidelete-store.json');
-const mediaDir = () => botScope.scopedDataPath('antidelete-media');
+const mediaDir = () => botScope.scopedDataDir('antidelete-media');
 const MAX_STORED_MESSAGES = 500;
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -247,7 +247,9 @@ async function storeMessage(sock, message) {
                     }
                     if (!buffer?.length) throw new Error('Empty media buffer');
                     const filename = Buffer.from(key.id).toString('hex') + '.' + media.extension;
-                    const absolutePath = path.join(mediaDir(), filename);
+                    const dir = mediaDir();
+                    fs.mkdirSync(dir, { recursive: true });
+                    const absolutePath = path.join(dir, filename);
                     fs.writeFileSync(absolutePath, buffer);
 
                     const latest = messageStore.get(storeKey);
@@ -259,7 +261,9 @@ async function storeMessage(sock, message) {
                         try { fs.unlinkSync(absolutePath); } catch {}
                     }
                 } catch (error) {
-                    console.error('Antidelete media download error:', error.message);
+                    // Missing folder/file-e error report na, gracefully skip.
+                    if (error?.code === 'ENOENT') console.warn('[antidelete] media file/folder missing, skip:', error.message);
+                    else console.error('Antidelete media download error:', error.message);
                 }
             })();
             pendingMediaDownloads.set(storeKey, downloadTask);
