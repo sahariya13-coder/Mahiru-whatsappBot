@@ -133,6 +133,26 @@ const cw = require('../lib/channelToWhatsApp');
         2, { generateReply: async (o) => ({ ok: true, text: o.userText }) });
     assert.deepStrictEqual(albU, ['Config : 1023\nAdmin : @MSKBro0\nValidity 2 days high speed',
         'Config : 1024\nAdmin : @MSKBro0\nValidity 2 days high speed']);
+    // AI uttor banabe na (Msk 2026-12-15): question post-e AI answer dile
+    // original-i jabe; notun number/link invent holeo original.
+    const qPost = 'Ajke ki notun config asche? Keu janle bolo sobai please taratari';
+    const qAns = await cw.aiArrange(qPost,
+        { generateReply: async () => ({ ok: true, text: 'Ha bhai, ajke notun config esheche, ekhoni download kore nao, speed onek bhalo hobe inshaallah sobar jonno' }) });
+    assert.strictEqual(qAns, qPost, qAns);
+    const numInv = await cw.aiArrange('Config ready ache sobai download kore nao ekhoni please sobai mile',
+        { generateReply: async () => ({ ok: true, text: '*Config ready*\nValidity 30 days\nSobai download kore nao' }) });
+    assert(!numInv.includes('30'), numInv);
+    const linkInv = await cw.aiArrange('Config ready ache sobai download kore nao ekhoni please sobai mile',
+        { generateReply: async () => ({ ok: true, text: '*Config ready*\nhttps://evil.example.com/x\nSobai download kore nao' }) });
+    assert(!linkInv.includes('evil.example.com'), linkInv);
+    // Prompt-e uttor nishedh sposhto thakte hobe
+    let seenPrompt = '';
+    await cw.aiArrange('Config ready ache sobai download kore nao ekhoni please sobai mile',
+        { generateReply: async (o) => { seenPrompt = o.systemPrompt; return { ok: true, text: o.userText }; } });
+    assert(/NEVER answer/.test(seenPrompt), seenPrompt);
+    // Sajano output (word original thekei) guard pass korbe
+    assert.strictEqual(cw.aiOutputSafe('Offer ajke sesh dam 500 taka',
+        '*Offer*\n• Dam: 500 taka'), true);
     // telegramControl wiring
     const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
     for (const needle of ["'chanwa'", 'channel_post', "kind: 'chanwa-channel'", 'chanwa:groups:', 'chanwa:toggle:', 'chanwa:delyes:'])
