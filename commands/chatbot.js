@@ -87,7 +87,6 @@ const {
     saveLeadIfImportant,
     getLeads,
     clearLeads,
-    buildPremiumRichCard,
     pickSmartReaction,
     needsLiveSearch,
     generateWithFailover,
@@ -1841,25 +1840,8 @@ async function runChatProcessing(sock, chatId, batch) {
         if (!isAuthOwner) saveLeadIfImportant(chatId, pushName, rawUserCombined || combinedText, message);
         ingestInteraction(chatKey, rawUserCombined || combinedText, cleanReply, { pushName, role }).catch(() => {});
 
-        // গ্রুপে অ্যান্টি-লিংক শিল্ড: কখনোই রিচ-কার্ড গ্রুপে যাবে না
-        const now = Date.now();
-        const serviceCooldownMs = (botConfig.serviceCardHours ?? 6) * 60 * 60 * 1000;
-        const welcomeCooldownMs = (botConfig.welcomeCardDays ?? 7) * 24 * 60 * 60 * 1000;
+        // Msk: AI reply-te card/link/chobi na, shudhu lekha (reply bondho na)
         const hasLink = /https?:\/\//i.test(cleanReply);
-        const isServiceQuery = ['root', 'unbrick', 'vpn', 'dev'].includes(effectiveDomain) && intentResult.intent !== 'POLICY_REFUSAL';
-
-        let cardMode = null;
-        if (!isGroup && !willSendVoice && !isAuthOwner && !hasLink && !mediaKind && intentResult.intent !== 'POLICY_REFUSAL' && intentResult.intent !== 'PRIVACY_PROBE') {
-            if (isServiceQuery && (now - (profile.lastServiceCardAt || 0) > serviceCooldownMs)) {
-                cardMode = (effectiveDomain === 'root' || effectiveDomain === 'unbrick') ? 'root' : 'service';
-                profile.lastServiceCardAt = now;
-                saveProfiles();
-            } else if (role === 'auto' && !researchContext && intentResult.intent === 'GREETING' && (now - (profile.lastWelcomeCardAt || 0) > welcomeCooldownMs)) {
-                cardMode = 'welcome';
-                profile.lastWelcomeCardAt = now;
-                saveProfiles();
-            }
-        }
 
         const hasSpeakableText = cleanReply.replace(/[\s\p{P}\p{S}]/gu, '').length >= 3;
         const voiceAllowed = voiceEngineMod?.shouldSendVoiceReply
@@ -1870,7 +1852,7 @@ async function runChatProcessing(sock, chatId, batch) {
             : willSendVoice;
 
         const shouldVoice = Boolean(
-            voiceAllowed && hasSpeakableText && !hasLink && !mediaKind && !cardMode && !isStickerOnly && cleanReply.length <= 360
+            voiceAllowed && hasSpeakableText && !hasLink && !mediaKind && !isStickerOnly && cleanReply.length <= 360
         );
 
         if (shouldVoice) {
@@ -1891,7 +1873,6 @@ async function runChatProcessing(sock, chatId, batch) {
         }
 
         const payload = { text: cleanReply };
-        if (cardMode) payload.contextInfo = buildPremiumRichCard(cardMode);
         await aiSend(payload, { quoted: message });
 
         maybeSendMoodSticker(sock, chatId, rawUserCombined || combinedText, role).catch(() => {});
