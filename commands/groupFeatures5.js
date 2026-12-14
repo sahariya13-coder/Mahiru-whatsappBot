@@ -7,6 +7,7 @@ const isAdmin = require('../lib/isAdmin');
 const { formatUserLabel } = require('../lib/displayName');
 const { sendInteractiveCard } = require('../lib/buttonEngine');
 const botScope = require('../lib/botScope');
+const crypto = require('crypto');
 
 const onOff = (b) => b ? '🟢 ON' : '🔴 OFF';
 async function senderIsAdmin(sock, chatId, senderId, message, ctx) {
@@ -131,6 +132,15 @@ async function handle(sock, chatId, userMessage, senderId, message, ctx = {}) {
         if (arg === 'join') {
             let r; F.setCfg(chatId, c =>
                 r = F.giveawayJoin(c, senderId, message?.pushName || ''));
+            // Button tap (Msk 2026-12-15): '🎁 Join' reply message-o
+            // thakbe na, bot confirm-o na — chupchap join, tap
+            // message-ta delete try (bot admin hole muche jabe).
+            const m0 = message?.message || {};
+            if (m0.interactiveResponseMessage || m0.buttonsResponseMessage ||
+                m0.templateButtonReplyMessage || m0.listResponseMessage) {
+                await sock.sendMessage(chatId, { delete: message.key }).catch(() => {});
+                return;
+            }
             return send(sock, chatId, r === 'ok' ? '🎁 Giveaway-তে যোগ হইছো! শুভকামনা 🍀'
                 : r === 'already' ? '🎁 তুমি আগেই যোগ হইছো।'
                 : '🎁 এখন কোনো Giveaway চলতাছে না।', message); }
@@ -157,7 +167,7 @@ function pollText(c, ended = false) {
     return `📊 *Poll${ended || !c.poll.open ? ' Result' : ''}*\n${c.poll.q}\n\n${lines.join('\n')}\n\nমোট vote: ${total}${c.poll.open ? '\nVote: .poll vote <number>' : ''}`;
 }
 const gaText = (c) => c.giveaway?.open
-    ? `🎁 *Giveaway চলতাছে*\n• Prize: ${c.giveaway.prize}\n• Winner: ${c.giveaway.winnerCount || 1} জন\n• Entry: ${Object.keys(c.giveaway.entries).length} জন\n\nযোগ দিতে নিচের Join button-এ tap করো 👇`
+    ? `🎁 *Giveaway চলতাছে*\n• Prize: ${c.giveaway.prize}\n• Winner: ${c.giveaway.winnerCount || 1} জন\n• Entry: ${Object.keys(c.giveaway.entries).length} জন\n\nযোগ দিতে নিচের 🎁 Join option-এ tap করো 👇\nTap করলেই join — কোনো message/reply যাবে না, admin-only group-এও সবাই পারবে।`
     : '🎁 এখন কোনো Giveaway নাই।\nAdmin: .giveaway start <prize> [minute] [w<winner>]';
 
 // ---- Giveaway shared (WhatsApp command + Telegram control) ----
@@ -187,13 +197,41 @@ async function startGiveaway(sock, chatId, prize, mins, by, message, winnerCount
         if (t.unref) t.unref();
         gaTimers.set(gaKey(chatId), t);
     }
+    // Join tap-only (Msk 2026-12-15): quick_reply/template/list —
+    // sob button tap-ei WhatsApp group-e reply message pathay,
+    // admin-only group-e non-admin-er oi message atke jay. Ekmatro
+    // tap-only poth native Poll vote: message jay na, admin-only
+    // group-eo member vote dite pare. Tai card-er niche native
+    // poll, '🎁 Join' option tap = chupchap join (handlePollVote).
+    // Poll pathano fail hole purano quick_reply button fallback —
+    // tap silent + tap message delete try (upore join handler).
+    let pollSent = null;
+    try {
+        await sendInteractiveCard(sock, chatId, {
+            body: gaText(c), headerTitle: '🎁 Giveaway',
+            buttons: [], quoted: message || null,
+        }).catch(() => {});
+        pollSent = await sock.sendMessage(chatId, { poll: {
+            name: `🎁 Giveaway Join — Prize: ${String(prize).slice(0, 100)}`,
+            values: [GA_JOIN_OPTION, GA_NO_OPTION], selectableCount: 1,
+        } });
+    } catch (e) { console.warn('[GROUP5] giveaway poll:', e.message); pollSent = null; }
+    const secret = pollSent?.message?.messageContextInfo?.messageSecret;
+    if (pollSent?.key?.id && secret) {
+        return F.setCfg(chatId, c => { if (c.giveaway?.open) {
+            c.giveaway.pollMsgId = pollSent.key.id;
+            c.giveaway.pollSecret = Buffer.from(secret).toString('base64');
+            c.giveaway.joinMode = 'poll';
+        } });
+    }
+    console.warn('[GROUP5] giveaway poll secret/id nai — quick_reply fallback');
     await sendInteractiveCard(sock, chatId, {
         body: gaText(c),
         headerTitle: '🎁 Giveaway',
         buttons: [{ text: '🎁 Join', id: '.giveaway join', type: 'quick_reply' }],
         quoted: message || null,
     });
-    return c;
+    return F.setCfg(chatId, c => { if (c.giveaway?.open) c.giveaway.joinMode = 'button'; });
 }
 async function endGiveaway(sock, chatId, message) {
     clearGaTimer(chatId);
@@ -220,6 +258,77 @@ async function cancelGiveaway(sock, chatId, message) {
     const c = F.setCfg(chatId, c => F.giveawayCancel(c));
     await send(sock, chatId, '🎁 Giveaway cancel করা হইছে।', message);
     return c;
+}
+
+
+// ---- Giveaway native Poll join (tap-only, no message) ----
+const GA_JOIN_OPTION = '🎁 Join';
+const GA_NO_OPTION = '❌ Join করবো না';
+const gaOptionHash = (name) => crypto.createHash('sha256').update(name).digest('hex');
+const normJid = (j) => String(j || '').replace(/:\d+(?=@)/, '');
+function decryptGaVote(vote, pollEncKey, pollMsgId, creatorJid, voterJid) {
+    try {
+        const { decryptPollVote } = require('@whiskeysockets/baileys');
+        if (typeof decryptPollVote === 'function') {
+            const out = decryptPollVote(vote, { pollCreatorJid: creatorJid, pollMsgId, pollEncKey, voterJid });
+            return (out?.selectedOptions || []).map(h => Buffer.from(h).toString('hex'));
+        }
+    } catch {}
+    // Nijer decrypt (Baileys-er-i derivation): export na thakleo cholbe.
+    const sign = Buffer.concat([Buffer.from(pollMsgId), Buffer.from(creatorJid),
+        Buffer.from(voterJid), Buffer.from('Poll Vote'), Buffer.from([1])]);
+    const key0 = crypto.createHmac('sha256', Buffer.alloc(32)).update(pollEncKey).digest();
+    const decKey = crypto.createHmac('sha256', key0).update(sign).digest();
+    const payload = Buffer.from(vote.encPayload), iv = Buffer.from(vote.encIv);
+    const decipher = crypto.createDecipheriv('aes-256-gcm', decKey, iv);
+    decipher.setAAD(Buffer.from(`${pollMsgId}\0${voterJid}`));
+    decipher.setAuthTag(payload.subarray(payload.length - 16));
+    const plain = Buffer.concat([decipher.update(payload.subarray(0, payload.length - 16)), decipher.final()]);
+    // PollVoteMessage proto: field 1 repeated bytes (selectedOptions)
+    const hashes = []; let i = 0;
+    while (i < plain.length) {
+        const tag = plain[i++]; if (tag !== 0x0a) break;
+        let len = 0, shift = 0;
+        while (i < plain.length) { const b = plain[i++]; len |= (b & 0x7f) << shift; shift += 7; if (!(b & 0x80)) break; }
+        hashes.push(plain.subarray(i, i + len).toString('hex')); i += len;
+    }
+    return hashes;
+}
+// Poll vote ashle chupchap join/leave — group-e kono message na.
+// Entry count poll-er vote count-ei live dekha jay.
+async function handlePollVote(sock, message) {
+    try {
+        let m = message?.message || {};
+        for (let d = 0; d < 5; d++) {
+            const n = m.ephemeralMessage?.message || m.viewOnceMessage?.message ||
+                m.viewOnceMessageV2?.message || m.deviceSentMessage?.message;
+            if (!n) break; m = n;
+        }
+        const upd = m.pollUpdateMessage;
+        if (!upd?.vote || !upd.pollCreationMessageKey?.id) return false;
+        const chatId = message.key?.remoteJid;
+        if (!chatId?.endsWith('@g.us')) return false;
+        const ga = F.getCfg(chatId).giveaway;
+        if (!ga?.open || ga.pollMsgId !== upd.pollCreationMessageKey.id || !ga.pollSecret) return false;
+        const pollEncKey = Buffer.from(ga.pollSecret, 'base64');
+        const creators = [...new Set([normJid(sock?.user?.id), normJid(sock?.user?.lid),
+            normJid(upd.pollCreationMessageKey.participant),
+            normJid(upd.pollCreationMessageKey.participantAlt)].filter(Boolean))];
+        const voters = [...new Set([message.key.participant, message.key.participantAlt,
+            message.key.remoteJidAlt].map(normJid).filter(j => j && !j.endsWith('@g.us')))];
+        let selected = null, voterId = voters[0] || '';
+        outer: for (const creatorJid of creators) for (const voterJid of voters) {
+            try { selected = decryptGaVote(upd.vote, pollEncKey, ga.pollMsgId, creatorJid, voterJid); voterId = voterJid; break outer; }
+            catch {}
+        }
+        if (!selected) { console.warn('[GROUP5] giveaway poll vote decrypt fail'); return true; }
+        // Entry key: LID prefer (baki flow-r moto), na hole vote-er jid
+        const entryId = voters.find(j => j.endsWith('@lid')) || voterId;
+        if (selected.includes(gaOptionHash(GA_JOIN_OPTION)))
+            F.setCfg(chatId, c => F.giveawayJoin(c, entryId, message.pushName || ''));
+        else F.setCfg(chatId, c => F.giveawayLeave(c, entryId));
+        return true;
+    } catch (e) { console.warn('[GROUP5] giveaway poll vote:', e.message); return false; }
 }
 
 // Message hook: spam / duplicate / watermark. Returns true = message
@@ -275,4 +384,4 @@ async function onGroupMessage(sock, chatId, message, userMessage, senderId, ctx 
     } catch (e) { console.warn('[GROUP5]', e.message); }
     return false;
 }
-module.exports = { handle, onGroupMessage, startGiveaway, endGiveaway, cancelGiveaway, gaText };
+module.exports = { handle, onGroupMessage, startGiveaway, endGiveaway, cancelGiveaway, gaText, handlePollVote, GA_JOIN_OPTION, GA_NO_OPTION, gaOptionHash, decryptGaVote };

@@ -1,0 +1,106 @@
+'use strict';
+/* Giveaway Join tap-only (Msk 2026-12-15): native Poll vote = kono
+ * message na, admin-only group-eo sobai join. Vote encrypt kore
+ * handlePollVote diye join/leave + silent assert. */
+const assert = require('assert'), crypto = require('crypto'), fs = require('fs'), path = require('path');
+const Module = require('module');
+const origLoad = Module._load;
+Module._load = function (req, ...rest) {
+    if (req === '@whiskeysockets/baileys') return {}; // nijer decrypt path test
+    if (req.endsWith('lib/displayName')) return { formatUserLabel: async () => null };
+    if (req.endsWith('lib/isAdmin')) return async () => ({ isSenderAdmin: true });
+    return origLoad.call(this, req, ...rest);
+};
+const { runWithScope } = require('../lib/botScope');
+const F = require('../lib/groupFeatures5');
+const G = require('../commands/groupFeatures5');
+
+function encryptVote(secret, pollMsgId, creator, voter, optionName) {
+    const sign = Buffer.concat([Buffer.from(pollMsgId), Buffer.from(creator),
+        Buffer.from(voter), Buffer.from('Poll Vote'), Buffer.from([1])]);
+    const key0 = crypto.createHmac('sha256', Buffer.alloc(32)).update(secret).digest();
+    const decKey = crypto.createHmac('sha256', key0).update(sign).digest();
+    const hash = crypto.createHash('sha256').update(optionName).digest();
+    const plain = Buffer.concat([Buffer.from([0x0a, hash.length]), hash]);
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', decKey, iv);
+    cipher.setAAD(Buffer.from(`${pollMsgId}\0${voter}`));
+    const enc = Buffer.concat([cipher.update(plain), cipher.final(), cipher.getAuthTag()]);
+    return { encPayload: enc, encIv: iv };
+}
+
+(async () => {
+    await runWithScope('sub:97', async () => {
+        const chat = '777@g.us';
+        const sent = [];
+        const secret = crypto.randomBytes(32);
+        const sock = {
+            user: { id: '111:2@s.whatsapp.net', lid: '999:1@lid' },
+            sendMessage: async (jid, content, opts) => {
+                sent.push({ jid, content });
+                if (content.poll) return { key: { id: 'POLLMSG1', remoteJid: jid },
+                    message: { messageContextInfo: { messageSecret: secret } } };
+                return { key: { id: 'M' + sent.length, remoteJid: jid } };
+            },
+        };
+        // Start: card + native poll, quick_reply button nai
+        await G.startGiveaway(sock, chat, 'Paid file', 0, 'admin', null, 1);
+        const pollSend = sent.find(s => s.content.poll);
+        assert(pollSend, 'native poll pathano hoise');
+        assert.deepStrictEqual(pollSend.content.poll.values, [G.GA_JOIN_OPTION, G.GA_NO_OPTION]);
+        assert.strictEqual(pollSend.content.poll.selectableCount, 1);
+        let ga = F.getCfg(chat).giveaway;
+        assert.strictEqual(ga.joinMode, 'poll'); assert.strictEqual(ga.pollMsgId, 'POLLMSG1');
+        assert(ga.pollSecret, 'poll secret save');
+
+        // Vote Join: chupchap entry, group-e kono message na
+        const voter = '555@lid';
+        const voteMsg = (option) => ({
+            key: { remoteJid: chat, participant: voter, id: 'V1' }, pushName: 'Voter',
+            message: { pollUpdateMessage: {
+                pollCreationMessageKey: { id: 'POLLMSG1', remoteJid: chat, fromMe: true },
+                vote: encryptVote(secret, 'POLLMSG1', '999@lid', voter, option),
+            } },
+        });
+        const before = sent.length;
+        assert.strictEqual(await G.handlePollVote(sock, voteMsg(G.GA_JOIN_OPTION)), true);
+        ga = F.getCfg(chat).giveaway;
+        assert.strictEqual(ga.entries[voter], 'Voter', 'tap-e join');
+        assert.strictEqual(sent.length, before, 'join-e kono message/reply na');
+        // Abar tap (already) — entry ekta-i, message nai
+        await G.handlePollVote(sock, voteMsg(G.GA_JOIN_OPTION));
+        assert.strictEqual(Object.keys(F.getCfg(chat).giveaway.entries).length, 1);
+        assert.strictEqual(sent.length, before);
+        // No option = leave, silent
+        await G.handlePollVote(sock, voteMsg(G.GA_NO_OPTION));
+        assert.strictEqual(Object.keys(F.getCfg(chat).giveaway.entries).length, 0, 'leave');
+        assert.strictEqual(sent.length, before, 'leave-eo message na');
+
+        // Fallback: poll fail hole quick_reply card, tap silent + delete try
+        const sent2 = [];
+        const sock2 = { user: { id: '111@s.whatsapp.net' },
+            relayMessage: async () => { throw new Error('no relay'); },
+            sendMessage: async (jid, content) => { sent2.push(content);
+                if (content.poll) throw new Error('poll blocked');
+                return { key: { id: 'X1', remoteJid: jid } }; } };
+        await G.startGiveaway(sock2, chat, 'Prize2', 0, 'admin', null, 1);
+        assert.strictEqual(F.getCfg(chat).giveaway.joinMode, 'button', 'fallback button mode');
+        const tapMsg = { key: { remoteJid: chat, participant: '666@lid', id: 'TAP1' },
+            pushName: 'Tapper',
+            message: { interactiveResponseMessage: { body: { text: '🎁 Join' },
+                nativeFlowResponseMessage: { paramsJson: JSON.stringify({ id: '.giveaway join' }) } } } };
+        const n2 = sent2.length;
+        await G.handle(sock2, chat, '.giveaway join', '666@lid', tapMsg, { isOwnerOrSudo: false });
+        assert.strictEqual(F.getCfg(chat).giveaway.entries['666@lid'], 'Tapper', 'fallback tap join');
+        const after = sent2.slice(n2);
+        assert.strictEqual(after.length, 1, 'tap-e shudhu delete, confirm na: ' + JSON.stringify(after));
+        assert(after[0].delete && after[0].delete.id === 'TAP1', 'tap message delete try');
+        fs.rmSync(path.join(__dirname, '..', 'data', 'sub-97'), { recursive: true, force: true });
+    });
+    // main.js poll vote hook + help wording
+    const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+    assert(main.includes('pollUpdateMessage') && main.includes('groupFeatures5.handlePollVote'), 'main poll hook');
+    const cmd = fs.readFileSync(path.join(__dirname, '..', 'commands', 'groupFeatures5.js'), 'utf8');
+    assert(!cmd.includes('reaction'), 'reaction system na');
+    console.log('check-giveaway-tap OK');
+})().catch(e => { console.error(e); process.exit(1); });

@@ -488,6 +488,13 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
             if (botToggle(sock, 'antidelete', true)) await handleMessageRevocation(sock, message, sock?.__mahiruBotKind === 'sub');
             return;
         }
+        // Giveaway Join tap-only (Msk 2026-12-15): native Poll vote
+        // = kono message na, admin-only group-eo sobai join parbe.
+        // Chupchap entry, group-e reply/confirm kichui jabe na.
+        if (message.message?.pollUpdateMessage || message.message?.ephemeralMessage?.message?.pollUpdateMessage) {
+            await groupFeatures5.handlePollVote(sock, message).catch(() => {});
+            return;
+        }
         // Anti-Edit (Msk 2026-12-15): protocol type 14 = message edit।
         if (message.message?.protocolMessage?.type === 14) {
             if (botToggle(sock, 'antiedit', true)) await handleMessageEdit(sock, message);
