@@ -434,4 +434,5 @@ async function helpCommand(sock, chatId, message) {
     }
 }
 
+helpCommand.MENU_CATEGORIES = MENU_CATEGORIES;
 module.exports = helpCommand;

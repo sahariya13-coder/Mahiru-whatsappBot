@@ -625,8 +625,9 @@ async function createXeonBotInc() {
 
     // Message handling
     XeonBotInc.ev.on('messages.upsert', async chatUpdate => {
-        // Main Bot OFF: complete silence even if a socket lingers.
-        try { if (!require('./lib/mainBotPower').isEnabled()) return; } catch (_) {}
+        // Silent ON / Full OFF: complete WhatsApp silence (no command,
+        // reply, reaction, typing, notice — owner/sudo too).
+        try { if (require('./lib/mainBotPower').getMode() !== 'on') return; } catch (_) {}
         try {
             const batch = chatUpdate.messages || [];
             // Clear message retry cache to prevent memory bloat
@@ -688,6 +689,7 @@ async function createXeonBotInc() {
     // A message whose content arrives late (retry/decryption) can surface
     // via messages.update instead of a fresh upsert — store those too.
     XeonBotInc.ev.on('messages.update', async (updates) => {
+        try { if (require('./lib/mainBotPower').getMode() !== 'on') return; } catch (_) {}
         try {
             for (const u of updates || []) {
                 const updMsg = u?.update?.message;
@@ -912,6 +914,7 @@ async function createXeonBotInc() {
     const antiCallNotified = new Set();
 
     XeonBotInc.ev.on('call', async (calls) => {
+        try { if (require('./lib/mainBotPower').getMode() !== 'on') return; } catch (_) {}
         try {
             for (const call of calls || []) {
                 try {
@@ -1082,24 +1085,26 @@ let restartMainInProgress = false;
 // the saved session — no re-pair/QR/code. Confirm connected only after
 // WhatsApp actually opens (45s cap, honest pending state otherwise).
 let mainPowerInProgress = false;
-global.__mahiruSetMainBotEnabled = async (enabled) => {
+global.__mahiruSetMainBotMode = async (mode) => {
     const power = require('./lib/mainBotPower');
+    mode = require('./lib/botMode').normalizeMode(mode);
     if (mainPowerInProgress) throw new Error('ON/OFF already cholche, ektu wait koro.');
     mainPowerInProgress = true;
     const t0 = Date.now();
     try {
-        if (!enabled) {
-            power.setEnabled(false); // persist FIRST: no reconnect race
+        const prev = power.getMode();
+        if (mode === 'off') {
+            power.setMode('off'); // persist FIRST: no reconnect race
             if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
             const old = activeSocket;
-            activeSocket = null; // old close handler ignores itself
-            // OFF notice to own WhatsApp inbox before socket closes.
-            if (old?.user) {
+            activeSocket = null;
+            // OFF notice only from 'on'; from silent, stay silent.
+            if (prev === 'on' && old?.user) {
                 try {
                     await Promise.race([
                         sendToBotInboxAndOwner(old, { text:
                             '⚠️ *MAHIRU BOT OFF*\n\n' +
-                            '🔴 Main Bot OFF করা হয়েছে — session preserve আছে, Telegram থেকে ON করলেই re-pair ছাড়া reconnect হবে।\n' +
+                            '🔴 Main Bot Full OFF করা হয়েছে — session preserve আছে, Telegram থেকে ON করলেই re-pair ছাড়া reconnect হবে।\n' +
                             '⏰ সময়: ' + formatDhaka() }),
                         new Promise(r => setTimeout(r, 8000))
                     ]);
@@ -1107,11 +1112,13 @@ global.__mahiruSetMainBotEnabled = async (enabled) => {
             }
             try { old?.end?.(new Error('telegram-main-off')); } catch {}
             try { old?.ws?.close?.(); } catch {}
-            console.log('[MAIN POWER] OFF — socket bondho, session preserve, Telegram control cholche.');
-            return { enabled: false, connected: false, seconds: Math.round((Date.now() - t0) / 100) / 10 };
+            console.log('[MAIN POWER] Full OFF — socket bondho, session preserve, Telegram control cholche.');
+            return { mode, enabled: false, connected: false, seconds: Math.round((Date.now() - t0) / 100) / 10 };
         }
+        // 'on' or 'silent': socket connected. Entering silent sends NO
+        // WhatsApp notice — Telegram confirmation only.
         require('./lib/pairingGate').assertSocketAllowed('main');
-        power.setEnabled(true);
+        power.setMode(mode);
         if (!activeSocket?.user) {
             if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
             await startXeonBotInc();
@@ -1119,22 +1126,22 @@ global.__mahiruSetMainBotEnabled = async (enabled) => {
         const deadline = Date.now() + 45000;
         while (Date.now() < deadline) {
             if (activeSocket?.user && activeSocket.__mahiruConnectionState === 'open') break;
-            // Pairing socket (no session): user may exist pre-auth; only
-            // the open state above counts as connected.
             await delay(250);
         }
         const connected = !!(activeSocket?.user && activeSocket.__mahiruConnectionState === 'open');
         const seconds = Math.round((Date.now() - t0) / 100) / 10;
-        console.log(`[MAIN POWER] ON — ${connected ? 'WhatsApp connected' : 'socket started, WhatsApp ekhono open hoy nai (45s cap), auto-reconnect cholbe'} (${seconds}s)`);
-        return { enabled: true, connected, seconds };
+        console.log(`[MAIN POWER] ${mode === 'silent' ? 'Silent ON (connected, WhatsApp-e kono response na)' : 'ON'} — ${connected ? 'WhatsApp connected' : 'socket started, WhatsApp ekhono open hoy nai (45s cap)'} (${seconds}s)`);
+        return { mode, enabled: true, connected, seconds };
     } finally {
         mainPowerInProgress = false;
     }
 };
+global.__mahiruSetMainBotEnabled = async (enabled) =>
+    global.__mahiruSetMainBotMode(enabled ? 'on' : 'off');
 global.__mahiruRestartMainBot = async () => {
     require('./lib/pairingGate').assertSocketAllowed('main');
-    // Restart implies ON (owner explicitly wants the bot running).
-    try { require('./lib/mainBotPower').setEnabled(true); } catch (_) {}
+    // Restart from Full OFF implies ON; Silent ON stays silent.
+    try { const pw = require('./lib/mainBotPower'); if (pw.getMode() === 'off') pw.setMode('on'); } catch (_) {}
     if (restartMainInProgress) throw new Error('Restart already cholche, ektu wait koro.');
     if (repairMainInProgress) throw new Error('Re-pair cholche, restart ekhon hobe na.');
     restartMainInProgress = true;
@@ -1287,6 +1294,13 @@ persistentDataReady.then(async () => {
     owner = JSON.parse(fs.readFileSync('./data/owner.json'));
     setInterval(() => store.writeToFile(), settings.storeWriteInterval || 10000);
     try {
+        if (require('./lib/mainBotPower').isSilent()) {
+            console.log('[MAIN POWER] Boot-e Main Bot Silent ON ache — connected thakbe, WhatsApp-e kono response korbe na.');
+            require('./lib/telegramControl').sendTelegramNotice(
+                '🔇 Main Bot Silent ON ache — WhatsApp connected thakbe, kintu kono command/kichute response korbe na. Normal korte button chap dao.',
+                { inline_keyboard: [[{ text: '🟢 Main Bot ON Koro', callback_data: 'mainpower:on', style: 'success' }, { text: '📊 Status', callback_data: 'status' }]] }
+            ).catch(() => {});
+        }
         if (!require('./lib/mainBotPower').isEnabled()) {
             console.log('[MAIN POWER] Boot-e Main Bot OFF ache — WhatsApp connect hobe na, Telegram control + Sub-Bot cholbe.');
             require('./lib/telegramControl').sendTelegramNotice(

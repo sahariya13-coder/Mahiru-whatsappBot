@@ -401,6 +401,10 @@ async function sendGroupNoticeWithRetry(sock, groupId, content, attempts = 3) {
 
 async function handleMessages(sock, messageUpdate, printLog) {
     let chatId = null;
+    // Silent ON / Full OFF (Msk 2026-12-14): connected but responds to
+    // NOTHING on WhatsApp — no command/reply/reaction/typing/notice for
+    // anyone incl. owner/sudo. Only Telegram control turns it back ON.
+    try { if (require('./lib/botMode').isWhatsAppSilentSock(sock)) return; } catch {}
 
     try {
         const { messages, type } = messageUpdate;
@@ -3108,6 +3112,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
 }
 
 async function handleGroupParticipantUpdate(sock, update) {
+    try { if (require('./lib/botMode').isWhatsAppSilentSock(sock)) return; } catch {}
     try {
         const { id, participants, action, author, source, subject: eventGroupName } = update || {};
         const actionName = String(action || '').trim().toLowerCase();
@@ -3407,6 +3412,7 @@ module.exports = {
     handleMessages,
     handleGroupParticipantUpdate,
     handleStatus: async (sock, status) => {
+        try { if (require('./lib/botMode').isWhatsAppSilentSock(sock)) return; } catch {}
         await handleStatusUpdate(sock, status);
         const statusMessages = Array.isArray(status?.messages) ? status.messages : [status];
         for (const statusMessage of statusMessages) {
