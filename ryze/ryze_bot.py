@@ -3671,6 +3671,9 @@ def api_get_loyalty_profile(user):
 def api_get_partner_token(user, partner="onmobile-gamification"):
     return ryze_api_request(user, "GET", f"/api/v1/tps/partner-tokens/{partner}")
 
+def api_get_gamification_components(user):
+    return ryze_api_request(user, "GET", "/api/v1/components/gamification")
+
 def api_get_daily_checkin_gamification(user):
     return ryze_api_request(user, "GET", "/api/v1/campaigns/daily-checkin-gamification")
 
