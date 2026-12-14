@@ -229,14 +229,29 @@ async function prizeVaultCmd(sock, chatId, parts, rest, message) {
                     id: message.message.extendedTextMessage.contextInfo.stanzaId,
                     participant: message.message.extendedTextMessage.contextInfo.participant },
                     message: quoted };
-                const buf = await downloadMediaMessage(qm, 'buffer', {});
-                if (!buf?.length || buf.length > 100 * 1024 * 1024)
-                    return send(sock, chatId, '🎁 File 100 MB-এর বেশি হইলে রাখা যাইবো না। (WhatsApp limit 100 MB)', message);
+                // Stream koira temp-e, 2GB porjonto file (Msk file rule)
+                const fileRule = require('../lib/fileRule');
+                const stream = await downloadMediaMessage(qm, 'stream', {});
+                const os = require('os'); const path = require('path'); const fs = require('fs');
+                const { pipeline } = require('stream/promises');
+                const { Transform } = require('stream');
+                const tmpPath = path.join(os.tmpdir(), 'mahiru-prize-' + Date.now() + '.bin');
+                let bytes = 0;
+                try {
+                    await pipeline(stream, new Transform({ transform(c, e, cb) {
+                        bytes += c.length;
+                        if (bytes > fileRule.WA_MAX_BYTES) return cb(new Error('file-too-big'));
+                        cb(null, c);
+                    } }), fs.createWriteStream(tmpPath));
+                } catch (e) { try { fs.unlinkSync(tmpPath); } catch {}
+                    if (/file-too-big/.test(e.message))
+                        return send(sock, chatId, '🎁 File 2GB-এর বেশি — WhatsApp limit 2GB, রাখা যাইবো না।', message);
+                    throw e; }
                 const mime = mediaMsg.mimetype || 'application/octet-stream';
                 const rec = F.addPrize({ name, type: 'file', mime,
                     caption: text || mediaMsg.caption || '',
                     fileName: mediaMsg.fileName || (name + '.' + (mime.split('/')[1] || 'bin')),
-                    data: buf.toString('base64') });
+                    filePath: tmpPath, size: bytes });
                 return send(sock, chatId, `✅ Prize Vault-এ রাখা হইছে: ${rec.name} (নম্বর ${F.listPrizes().length})`, message);
             } catch (e) { return send(sock, chatId, '❌ File রাখা যায় নাই: ' + e.message, message); }
         }
@@ -294,14 +309,21 @@ async function deliverPrize(sock, winnerJid, item, prizeName, opts = {}) {
     const cap = String(item?.caption || '').trim();
     const head = `🎉 অভিনন্দন! Giveaway Winner হইছো\n• Prize: ${prizeName}` +
         (item ? `\n\nতোমার prize 👇` : '') + (cap ? `\n\n${cap}` : '');
-    if (item?.type === 'file' && item.data) {
-        const buf = Buffer.from(item.data, 'base64');
+    if (item?.type === 'file' && (item.fileStore || item.data)) {
+        const fileRule = require('../lib/fileRule');
         const mime = item.mime || 'application/octet-stream';
-        const content = mime.startsWith('image/') ? { image: buf, caption: head }
-            : mime.startsWith('video/') ? { video: buf, caption: head }
-            : mime.startsWith('audio/') ? { audio: buf, mimetype: mime }
-            : { document: buf, mimetype: mime, fileName: item.fileName || 'prize', caption: head };
-        if (mime.startsWith('audio/')) await sock.sendMessage(target, { text: head });
+        let content;
+        if (item.fileStore) {
+            const fp = F.prizeFilePath(item);
+            const size = item.size || require('fs').statSync(fp).size;
+            content = fileRule.waContent({ filePath: fp, size, mime,
+                fileName: item.fileName || 'prize', caption: head });
+        } else { // purano base64 prize
+            const buf = Buffer.from(item.data, 'base64');
+            content = fileRule.waContent({ buffer: buf, size: buf.length, mime,
+                fileName: item.fileName || 'prize', caption: head });
+        }
+        if (content.audio) await sock.sendMessage(target, { text: head });
         await sock.sendMessage(target, content);
     } else if (item) {
         await sock.sendMessage(target, { text: head + '\n\n' + (item.text || '') });

@@ -56,30 +56,12 @@ async function resolveFacebook(url) {
 async function sendVideo(sock, chatId, message, videoUrl, title) {
   const bot = (settings.botName || 'Mahiru Shiina').toUpperCase();
   const caption = title ? `*DOWNLOADED BY ${bot}*\n\n📝 ${title}` : `*DOWNLOADED BY ${bot}*`;
-
-  try {
-    await sock.sendMessage(
-      chatId,
-      { video: { url: videoUrl }, mimetype: 'video/mp4', caption },
-      { quoted: message }
-    );
-  } catch {
-    const { data } = await axios.get(videoUrl, {
-      responseType: 'arraybuffer',
-      timeout: 120000,
-      maxContentLength: 100 * 1024 * 1024,
-      headers: {
-        'User-Agent': APIs.UA,
-        Accept: 'video/mp4,video/*,*/*',
-        Referer: 'https://www.facebook.com/',
-      },
-    });
-    await sock.sendMessage(
-      chatId,
-      { video: Buffer.from(data), mimetype: 'video/mp4', caption },
-      { quoted: message }
-    );
-  }
+  // Boro hoileo file-i, link na (Msk file rule, 2GB porjonto stream)
+  const fileRule = require('../lib/fileRule');
+  await fileRule.sendUrlAsWaFile(sock, chatId, videoUrl, {
+    mime: 'video/mp4', fileName: 'facebook-video.mp4', caption, quoted: message,
+    headers: { 'User-Agent': APIs.UA, Accept: 'video/mp4,video/*,*/*', Referer: 'https://www.facebook.com/' },
+  });
 }
 
 async function facebookCommand(sock, chatId, message) {

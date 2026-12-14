@@ -109,18 +109,12 @@ async function instagramCommand(sock, chatId, message) {
                               text.includes('/reel/') || 
                               text.includes('/tv/');
 
-                if (isVideo) {
-                    await sock.sendMessage(chatId, {
-                        video: { url: mediaUrl },
-                        mimetype: "video/mp4",
-                        caption: "*Mahiru দিয়ে ডাউনলোড করা হয়েছে*"
-                    }, { quoted: message });
-                } else {
-                    await sock.sendMessage(chatId, {
-                        image: { url: mediaUrl },
-                        caption: "*Mahiru দিয়ে ডাউনলোড করা হয়েছে*"
-                    }, { quoted: message });
-                }
+                // Boro hoileo file-i (document), link na (Msk file rule)
+                await require('../lib/fileRule').sendUrlAsWaFile(sock, chatId, mediaUrl, {
+                    mime: isVideo ? 'video/mp4' : 'image/jpeg',
+                    fileName: isVideo ? 'instagram-video.mp4' : 'instagram-image.jpg',
+                    caption: "*Mahiru দিয়ে ডাউনলোড করা হয়েছে*", quoted: message,
+                });
                 
                 // Add small delay between downloads to prevent rate limiting
                 if (i < mediaToDownload.length - 1) {

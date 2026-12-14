@@ -1,7 +1,8 @@
 const { ttdl } = require('ruhend-scraper');
 const settings = require('../settings');
 const APIs = require('../lib/api');
-const { fetchWhatsAppVideo, slideshowToWhatsAppVideo } = require('../lib/waVideo');
+const { fetchWhatsAppVideoFile, slideshowToWhatsAppVideo } = require('../lib/waVideo');
+const fileRule = require('../lib/fileRule');
 
 const processedMessages = new Set();
 
@@ -129,22 +130,24 @@ async function tiktokCommand(sock, chatId, message) {
     await sock.sendMessage(chatId, { react: { text: '🔄', key: message.key } });
 
     const dl = await resolveTikTok(url);
-    let video;
-
     if (dl.images?.length && !dl.download) {
-      // CDN has no mp4 for photo posts — build one from images + audio
-      video = await slideshowToWhatsAppVideo(dl.images, dl.audio || null, TT_HEADERS);
+      const video = await slideshowToWhatsAppVideo(dl.images, dl.audio || null, TT_HEADERS);
+      await sock.sendMessage(chatId,
+        fileRule.waContent({ buffer: video, size: video.length, mime: 'video/mp4',
+          fileName: 'tiktok.mp4', caption: captionFor(dl.title) }),
+        { quoted: message });
     } else if (dl.download) {
-      video = await fetchWhatsAppVideo(dl.download, TT_HEADERS);
+      // Boro hoileo file-i (document), link na (Msk file rule)
+      const f = await fetchWhatsAppVideoFile(dl.download, TT_HEADERS);
+      try {
+        await sock.sendMessage(chatId,
+          fileRule.waContent({ filePath: f.path, size: f.size, mime: 'video/mp4',
+            fileName: 'tiktok.mp4', caption: captionFor(dl.title) }),
+          { quoted: message });
+      } finally { f.cleanup(); }
     } else {
       throw new Error('Invalid download response');
     }
-
-    await sock.sendMessage(
-      chatId,
-      { video, mimetype: 'video/mp4', caption: captionFor(dl.title) },
-      { quoted: message }
-    );
   } catch (err) {
     console.error('[tiktok]', err?.message || err);
     await sock.sendMessage(

@@ -2,7 +2,8 @@ const yts = require('yt-search');
 const settings = require('../settings');
 const APIs = require('../lib/api');
 const youtubeApi = require('../lib/mahiruYoutube');
-const { fetchWhatsAppVideo } = require('../lib/waVideo');
+const { fetchWhatsAppVideoFile } = require('../lib/waVideo');
+const fileRule = require('../lib/fileRule');
 
 function isYouTubeUrl(text) {
   return /youtube\.com|youtu\.be/i.test(text);
@@ -60,9 +61,9 @@ async function resolveVideo(videoUrl) {
       let lastError;
       for (let attempt = 1; attempt <= 2; attempt++) {
         try {
-          const buffer = await fetchWhatsAppVideo(download);
+          const file = await fetchWhatsAppVideoFile(download);
           console.log('[video] Downloaded via ' + name + (attempt > 1 ? ' (retry)' : ''));
-          return { title: result.title || 'Video', buffer, provider: name };
+          return { title: result.title || 'Video', file, provider: name };
         } catch (error) {
           lastError = error;
           console.log('[video] ' + name + ' transfer attempt ' + attempt + ' failed:', error?.message || error);
@@ -144,17 +145,17 @@ async function videoCommand(sock, chatId, message) {
     }
 
     const dl = await resolveVideo(videoUrl);
-    const videoBuffer = dl.buffer;
     const botName = settings.botName || 'Mahiru Shiina';
     const title = dl.title || preview.title || 'Video';
     const fileName = (title.replace(/[^\w\s-]/g, '').trim() || 'video') + '.mp4';
 
-    await sock.sendMessage(chatId, {
-      video: videoBuffer,
-      mimetype: 'video/mp4',
-      fileName,
-      caption: '*' + title + '*\n\n> *_ডাউনলোড করেছে ' + botName + '_*'
-    }, { quoted: message });
+    // Boro hoileo file-i (64MB-er beshi hoile document), link na (Msk)
+    try {
+      await sock.sendMessage(chatId, fileRule.waContent({
+        filePath: dl.file.path, size: dl.file.size, mime: 'video/mp4', fileName,
+        caption: '*' + title + '*\n\n> *_ডাউনলোড করেছে ' + botName + '_*',
+      }), { quoted: message });
+    } finally { dl.file.cleanup(); }
   } catch (err) {
     console.error('[video]', err?.message || err);
     await sock.sendMessage(chatId, {

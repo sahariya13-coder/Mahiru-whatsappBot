@@ -167,13 +167,12 @@ async function songCommand(sock, chatId, message, commandText = '') {
     }
 
     const audio = await getAudioDownload(video.url);
-    await sock.sendMessage(chatId, {
-      audio: { url: audio.url },
-      mimetype: 'audio/mpeg',
+    // Boro hoileo file-i (document), link na (Msk file rule)
+    await require('../lib/fileRule').sendUrlAsWaFile(sock, chatId, audio.url, {
+      mime: 'audio/mpeg', caption: songCaption, quoted: message,
       fileName: (String(audio.title || video.title || 'Mahiru-Song')
         .replace(/[^\w\s-]/g, '').trim().slice(0, 80) || 'Mahiru-Song') + '.mp3',
-      ptt: false
-    }, { quoted: message });
+    });
 
     console.log('[song] Audio sent through API URL');
   } catch (error) {

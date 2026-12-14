@@ -37,72 +37,28 @@ function pickBestVideo(videos) {
 }
 
 async function sendVideo(sock, chatId, message, videoUrl, quality) {
-  const cap = caption(quality);
-  try {
-    await sock.sendMessage(
-      chatId,
-      { video: { url: videoUrl }, mimetype: 'video/mp4', caption: cap },
-      { quoted: message }
-    );
-  } catch {
-    const res = await axios.get(videoUrl, {
-      responseType: 'arraybuffer',
-      timeout: 60000,
-      maxContentLength: 100 * 1024 * 1024,
-      headers: { 'User-Agent': APIs.UA, Accept: 'application/json', Referer: 'https://x.com/' },
-    });
-    await sock.sendMessage(
-      chatId,
-      { video: Buffer.from(res.data), mimetype: 'video/mp4', caption: cap },
-      { quoted: message }
-    );
-  }
+  const fileRule = require('../lib/fileRule');
+  await fileRule.sendUrlAsWaFile(sock, chatId, videoUrl, {
+    mime: 'video/mp4', fileName: 'twitter-video.mp4', caption: caption(quality),
+    quoted: message,
+    headers: { 'User-Agent': APIs.UA, Accept: 'application/json', Referer: 'https://x.com/' },
+  });
 }
 
 async function sendImage(sock, chatId, message, imageUrl) {
-  const cap = caption();
-  try {
-    await sock.sendMessage(chatId, { image: { url: imageUrl }, caption: cap }, { quoted: message });
-  } catch {
-    const res = await axios.get(imageUrl, {
-      responseType: 'arraybuffer',
-      timeout: 30000,
-      headers: { 'User-Agent': APIs.UA, Referer: 'https://x.com/' },
-    });
-    await sock.sendMessage(
-      chatId,
-      { image: Buffer.from(res.data), caption: cap },
-      { quoted: message }
-    );
-  }
+  const fileRule = require('../lib/fileRule');
+  await fileRule.sendUrlAsWaFile(sock, chatId, imageUrl, {
+    mime: 'image/jpeg', fileName: 'twitter-image.jpg', caption: caption(),
+    quoted: message, headers: { 'User-Agent': APIs.UA, Referer: 'https://x.com/' },
+  });
 }
 
 async function sendAudio(sock, chatId, message, audioUrl) {
-  const cap = caption('128kbps MP3');
-  try {
-    await sock.sendMessage(
-      chatId,
-      { audio: { url: audioUrl }, mimetype: 'audio/mpeg', caption: cap },
-      { quoted: message }
-    );
-  } catch {
-    const res = await axios.get(audioUrl, {
-      responseType: 'arraybuffer',
-      timeout: 60000,
-      maxContentLength: 50 * 1024 * 1024,
-      headers: { 'User-Agent': APIs.UA },
-    });
-    await sock.sendMessage(
-      chatId,
-      {
-        document: Buffer.from(res.data),
-        mimetype: 'audio/mpeg',
-        fileName: 'twitter_audio.mp3',
-        caption: cap,
-      },
-      { quoted: message }
-    );
-  }
+  const fileRule = require('../lib/fileRule');
+  await fileRule.sendUrlAsWaFile(sock, chatId, audioUrl, {
+    mime: 'audio/mpeg', fileName: 'twitter_audio.mp3', caption: caption('128kbps MP3'),
+    quoted: message, headers: { 'User-Agent': APIs.UA },
+  });
 }
 
 async function twitterCommand(sock, chatId, message) {
