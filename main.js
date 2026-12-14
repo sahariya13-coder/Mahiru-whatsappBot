@@ -553,9 +553,10 @@ async function handleMessages(sock, messageUpdate, printLog) {
         // সবাই RULES button / .rules use করতে পারবে। তাই private-mode
         // gate-এর আগেই এখানে handle — আগে gate-এর পরে ছিল বলে
         // private mode-এ normal user-এর tap handler পর্যন্ত
-        // পৌঁছাতোই না, rules আসতো না। কারো message delete হবে না;
-        // শুধু bot-এর rules card-টাই 2 minute পর auto-delete হয়
-        // (rulesCommand-এর ভিতরে schedule করা)।
+        // পৌঁছাতোই না, rules আসতো না। Card আসার পর clicker-এর
+        // tap message-টাও মুছে যায়, আর bot-এর rules card-টা
+        // 2 minute পর auto-delete হয় (দুইটাই rulesCommand-এর
+        // ভিতরে, card পাঠানো নিশ্চিত হওয়ার পর)।
         if (isRulesViewTrigger) {
             await rulesCommand(sock, chatId, message, '.rules', { quoted: false });
             return;

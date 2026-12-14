@@ -150,8 +150,11 @@ async function rulesCommand(sock, chatId, message, rawText = '', options = {}) {
     // listMessage does NOT render there (proven 2026-12-13: welcome
     // list invisible, rules list reply vanished), so never use it.
     // When invoked from the RULES button tap, send unquoted so the
-    // card stands on its own. Nobody's message is deleted; only
-    // this rules card auto-deletes after 2 minutes (below).
+    // card stands on its own. Msk (2026-12-14): clicker-er tap /
+    // .rules command message-tao muche jabe — kintu card pathano
+    // nishchit howar POREI (below), age na, jate rules na eshe
+    // message clear howar purono bug fira na ashe. Card nije
+    // 2 minute por auto-delete hoy.
     let sent;
     try {
         sent = await sendRulesCard(sock, chatId, {
@@ -163,8 +166,19 @@ async function rulesCommand(sock, chatId, message, rawText = '', options = {}) {
         sent = await sock.sendMessage(chatId, { text: getGroupRules(chatId) });
     }
     // Owner request: the rules message itself auto-deletes after
-    // 2 minutes (button tap and .rules alike). Only this message.
+    // 2 minutes (button tap and .rules alike).
     scheduleRulesAutoDelete(sock, chatId, sent);
+    // Card eshe geche nishchit — ekhon clicker-er tap bubble /
+    // .rules command message-ta muche dao (shudhu ei trigger
+    // message-tai, onno karo kono message na). Delete fail hole
+    // rules card thakbe, error chupchap log hobe.
+    if (message?.key?.remoteJid === chatId && shouldDeleteTapBubble(message.key, sent?.key)) {
+        try {
+            await sock.sendMessage(chatId, { delete: message.key });
+        } catch (error) {
+            console.error('[RULES] tap message delete failed:', error?.message || error);
+        }
+    }
     return sent;
 }
 
@@ -247,9 +261,10 @@ async function sendRulesList(sock, chatId, options = {}) {
     return sent;
 }
 
-// Auto-delete guard: only the user's RULES tap bubble may be deleted,
-// never the bot's rules reply. Refuse when keys are missing or the
-// tap key is the reply key (same message id).
+// Tap-delete guard: only the clicker's own RULES tap / .rules
+// trigger message may be deleted, never the bot's rules reply,
+// and only after the card was sent. Refuse when keys are missing
+// or the tap key is the reply key (same message id).
 const RULES_AUTO_DELETE_MS = 2 * 60 * 1000;
 
 // Delete ONLY the bot's own rules message after 2 minutes.
