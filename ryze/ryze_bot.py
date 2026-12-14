@@ -392,6 +392,68 @@ def referral_enabled():
     return get_referral_settings()["enabled"]
 def get_reward_days():
     return get_referral_settings()["reward_days"]
+
+# Bot pause + whitelist + admin-alert toggle: admin-settable,
+# persisted in DATA_DIR/ryze_admin_settings.json (merged feature set).
+_ADMIN_SETTINGS_LOCK = threading.Lock()
+_ADMIN_AWAIT = {}  # admin_id -> "pause_msg" | "whitelist_add" | "whitelist_del"
+_PAUSE_MSG_DEFAULT = "⏸️ Bot এখন সাময়িকভাবে বন্ধ আছে। একটু পরে আবার try করো।"
+def _admin_settings_path():
+    base = os.environ.get("DATA_DIR", "").strip() or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "ryze")
+    return os.path.join(base, "ryze_admin_settings.json")
+def get_ryze_admin_settings():
+    d = {}
+    try:
+        with open(_admin_settings_path(), encoding="utf-8") as f:
+            d = json.load(f) or {}
+    except Exception:
+        d = {}
+    wl = []
+    for x in (d.get("whitelist") or []):
+        try:
+            xi = int(x)
+            if xi > 0 and xi not in wl:
+                wl.append(xi)
+        except Exception:
+            pass
+    msg = str(d.get("pause_message") or "").strip() or _PAUSE_MSG_DEFAULT
+    return {"paused": bool(d.get("paused", False)), "pause_message": msg[:500],
+            "whitelist": wl[:500], "admin_alerts": bool(d.get("admin_alerts", True))}
+def save_ryze_admin_settings(paused=None, pause_message=None, whitelist=None, admin_alerts=None):
+    with _ADMIN_SETTINGS_LOCK:
+        cur = get_ryze_admin_settings()
+        if paused is not None: cur["paused"] = bool(paused)
+        if pause_message is not None:
+            cur["pause_message"] = (str(pause_message).strip() or _PAUSE_MSG_DEFAULT)[:500]
+        if whitelist is not None:
+            wl = []
+            for x in whitelist:
+                try:
+                    xi = int(x)
+                    if xi > 0 and xi not in wl:
+                        wl.append(xi)
+                except Exception:
+                    pass
+            cur["whitelist"] = wl[:500]
+        if admin_alerts is not None: cur["admin_alerts"] = bool(admin_alerts)
+        path = _admin_settings_path(); os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f: json.dump(cur, f)
+        os.replace(tmp, path)
+        return cur
+def is_whitelisted(user_id):
+    try:
+        uid = int(user_id)
+    except Exception:
+        return False
+    return uid == ADMIN_ID or uid in get_ryze_admin_settings()["whitelist"]
+def bot_paused_for(user_id):
+    return get_ryze_admin_settings()["paused"] and not is_whitelisted(user_id)
+def build_pause_text(lang="en"):
+    st = get_ryze_admin_settings()
+    return ("⏸️ <b>BOT PAUSED</b>\n"
+            f"<blockquote>{esc(st['pause_message'])}</blockquote>\n"
+            f"<i>{L(lang, 'Daily auto-claim keeps running in the background.', 'Daily auto-claim background-এ চলতেই থাকবে।')}</i>")
 SUBSCRIPTION_DAYS = 90
 SUBSCRIPTION_SECONDS = SUBSCRIPTION_DAYS * 86400
 _BOT_USERNAME_CACHE = None
@@ -882,6 +944,10 @@ def ensure_private_message(message):
             pass
         return False
     if getattr(message, "from_user", None):
+        if bot_paused_for(message.from_user.id):
+            _u = get_user(message.from_user.id)
+            ui_send(message.chat.id, build_pause_text(get_user_lang(_u)))
+            return False
         _txt = (getattr(message, "text", "") or "").strip().lower()
         if not _txt.startswith(("/start", "/menu")):
             allowed, _ = check_user_anti_spam(message.from_user.id, kind="msg")
@@ -900,6 +966,15 @@ def ensure_private_callback(call):
             pass
         return False
     if getattr(call, "from_user", None):
+        if getattr(call, "data", None) != "close_message" and bot_paused_for(call.from_user.id):
+            try:
+                ui_answer(call.id, "Bot paused", show_alert=True)
+            except Exception:
+                pass
+            _u = get_user(call.from_user.id)
+            render_view(call.message.chat.id, build_pause_text(get_user_lang(_u)),
+                        message_id=call.message.message_id)
+            return False
         allowed, hard_muted = check_user_anti_spam(call.from_user.id, kind="cb")
         if not allowed:
             if not hard_muted:
@@ -1738,6 +1813,9 @@ BOT_COMMANDS = [
     BotCommand("refer", f"Referral Link & {SUBSCRIPTION_DAYS}-Day Plan"),
     BotCommand("login", "Login with Ryze Number"),
     BotCommand("logout", "Logout Account"),
+    BotCommand("sims", "My SIM Accounts"),
+    BotCommand("streak", "Streak & Total Earned"),
+    BotCommand("help", "Help & Commands"),
 ]
 
 COIN_PACKS = [
@@ -1999,6 +2077,7 @@ _NAV_SCREENS = frozenset({
     "logout_confirm", "admin_refresh_report", "admin_ref_show",
     "admin_ref_stats", "admin_ref_reset", "admin_ref_set_target",
     "admin_ref_set_reward", "admin_fj_list", "admin_fj_add", "admin_restore_show",
+    "my_sims", "my_streak", "show_help", "admin_bot_control",
 })
 _NAV_SCREEN_PREFIXES = ("admin_page_", "buy_coin_", "ep_slots_", "ep_packs_", "ep_grid_")
 # Actions whose result is a new screen: Back from the result returns to the
@@ -2956,8 +3035,12 @@ def update_user_streak(user_id, coins_gained):
 
 # ================= ADMIN REPORTING & ALERTS =================
 def send_admin_alert(text, reply_markup=None):
-    """Sends notification to Admin with fallback if HTML parsing fails."""
+    """Sends notification to Admin with fallback if HTML parsing fails.
+    Instant alerts (login/claim/exchange) follow the admin-alert toggle;
+    batch reports (reply_markup given) always go through."""
     if not ADMIN_ID:
+        return
+    if reply_markup is None and not get_ryze_admin_settings()["admin_alerts"]:
         return
     try:
         ui_send(ADMIN_ID, text, reply_markup=reply_markup, parse_mode="HTML")
@@ -3152,6 +3235,8 @@ def build_admin_report_markup(page=0, total_pages=1):
     _rs = get_referral_settings()
     markup.row(pbtn("📥 Restore Backup", callback_data="admin_restore_show", style="primary"), pbtn("📦 Backup Now", callback_data="admin_export_db", style="primary"))
     markup.row(pbtn(f"👥 Refer Control · 🎯 {_rs['target']} · {'🟢 ON' if _rs['enabled'] else '🔴 OFF'}", callback_data="admin_ref_show", style="primary"))
+    _as = get_ryze_admin_settings()
+    markup.row(pbtn(f"⏸️ Bot Control · {'🔴 PAUSED' if _as['paused'] else '🟢 ON'} · 🔔 Alerts {'ON' if _as['admin_alerts'] else 'OFF'}", callback_data="admin_bot_control", style="primary"))
     markup.row(
         pbtn("🏠 Home", callback_data="main_menu", style="primary"),
         pbtn("🎡 Emoji Picker", callback_data="ep_slots_0", style="primary"),
@@ -4581,6 +4666,140 @@ def show_referral_view(chat_id, user, message_id=None, gate_notice=False, expire
     add_footer_buttons(markup, lang=lang)
     render_view(chat_id, text, reply_markup=markup, message_id=message_id, reply_to_message_id=reply_to_message_id)
 
+def show_my_sims_view(chat_id, user, message_id=None, reply_to_message_id=None):
+    """My SIMs screen: own SIM accounts, active status, auto-claim state."""
+    lang = get_user_lang(user)
+    uid = (user or {}).get("user_id") or chat_id
+    sims = get_user_sims(uid, active_only=False)
+    lines = [build_header("📱 <b>MY SIMS</b>", "📱 <b>আমার SIM</b>", lang)]
+    lines.append(f"• {L(lang, 'Connected', 'সংযুক্ত')}: <code>{len(sims)}/{MAX_SIMS_PER_USER}</code>")
+    if sims:
+        for i, sim in enumerate(sims, 1):
+            active = bool(sim.get("is_active"))
+            logged = bool(sim.get("access_token"))
+            badge = "🟢 ACTIVE" if active and logged else ("⚪ Logged in" if logged else "🔴 Logged out")
+            auto = "🟢 ON" if sim.get("auto_claim", 1) != 0 else "🔴 OFF"
+            lines.append(
+                f"<blockquote><b>{i}. SIM</b> <code>{esc(sim.get('msisdn') or 'N/A')}</code> — {badge}\n"
+                f"• Auto-Claim: {auto}\n"
+                f"• {L(lang, 'Streak', 'স্ট্রিক')}: <code>{_as_int(sim.get('streak_days'), 0)}d</code> · "
+                f"{L(lang, 'Coins', 'কয়েন')}: <code>{_as_int(sim.get('current_coins'), 0):,}</code></blockquote>"
+            )
+    else:
+        lines.append(f"<i>{L(lang, 'No SIM connected yet. Login first.', 'এখনো কোনো SIM সংযুক্ত নাই। আগে login করো।')}</i>")
+    markup = InlineKeyboardMarkup()
+    if not sims:
+        markup.row(pbtn(L(lang, "🔑 Login Account", "🔑 লগইন করুন"), callback_data="start_login", style="success"))
+    markup.row(
+        pbtn(L(lang, "🔥 Streak", "🔥 স্ট্রিক"), callback_data="my_streak", style="primary"),
+        pbtn(L(lang, "⏰ Auto-Claim", "⏰ অটো-ক্লেইম"), callback_data="autoclaim_menu", style="primary")
+    )
+    add_footer_buttons(markup, lang=lang)
+    render_view(chat_id, "\n".join(lines), reply_markup=markup,
+                message_id=message_id, reply_to_message_id=reply_to_message_id)
+
+def show_streak_view(chat_id, user, message_id=None, reply_to_message_id=None):
+    """Streak screen: streak days, total earned, last claim (Dhaka 12-hour)."""
+    lang = get_user_lang(user)
+    u = user or {}
+    streak = _as_int(u.get("streak_days"), 0)
+    total = _as_int(u.get("total_claimed"), 0)
+    coins = _as_int(u.get("current_coins"), 0)
+    last_date = esc(u.get("last_claim_date") or L(lang, "Not claimed yet", "এখনো claim হয় নাই"))
+    last_coins = _as_int(u.get("last_claim_coins"), 0)
+    now_str = datetime.now(BST).strftime("%d/%m/%Y, %I:%M %p")
+    text = build_header("🔥 <b>STREAK & EARNINGS</b>", "🔥 <b>স্ট্রিক ও আয়</b>", lang) + (
+        "<blockquote>"
+        f"🔥 <b>{L(lang, 'Streak', 'স্ট্রিক')}:</b> <code>{streak} {L(lang, 'days', 'দিন')}</code>\n"
+        f"🏆 <b>{L(lang, 'Total Earned', 'মোট আয়')}:</b> <code>+{total:,} Coins</code>\n"
+        f"🪙 <b>{L(lang, 'Coin Balance', 'কয়েন ব্যালেন্স')}:</b> <code>{coins:,} Coins</code>\n"
+        f"📅 <b>{L(lang, 'Last Claim', 'শেষ claim')}:</b> <code>{last_date}</code>"
+        + (f" (+{last_coins:,} Coins)" if last_coins else "") + "\n"
+        f"🕒 <b>{L(lang, 'Time', 'সময়')}:</b> <code>{now_str}</code>"
+        "</blockquote>"
+    )
+    markup = InlineKeyboardMarkup()
+    markup.row(pbtn(L(lang, "🎁 Claim Daily Rewards", "🎁 দৈনিক ক্লেইম"), callback_data="claim_daily_coins", style="success"))
+    markup.row(
+        pbtn(L(lang, "📱 My SIMs", "📱 আমার SIM"), callback_data="my_sims", style="primary"),
+        pbtn(L(lang, "⏰ Auto-Claim", "⏰ অটো-ক্লেইম"), callback_data="autoclaim_menu", style="primary")
+    )
+    add_footer_buttons(markup, lang=lang)
+    render_view(chat_id, text, reply_markup=markup,
+                message_id=message_id, reply_to_message_id=reply_to_message_id)
+
+def build_help_text(user=None):
+    """Help screen: English command names + Bangla explanation, role-filtered."""
+    lang = get_user_lang(user)
+    uid = (user or {}).get("user_id") or 0
+    lines = [build_header("📖 <b>HELP & COMMANDS</b>", "📖 <b>হেল্প ও কমান্ড</b>", lang)]
+    lines.append("• <code>/start</code> — Main Menu, সব button এখান থেকে")
+    lines.append("• <code>/claim</code> — দৈনিক coin, spin ও reward claim")
+    lines.append("• <code>/balance</code> — balance, data ও minute দেখা")
+    lines.append("• <code>/coins</code> — coin balance ও Coin Store")
+    lines.append("• <code>/buy</code> — coin দিয়ে free MB কেনা")
+    lines.append("• <code>/autoclaim</code> — auto-claim সময় ও ON/OFF")
+    lines.append("• <code>/sims</code> — আমার SIM account ও status")
+    lines.append("• <code>/streak</code> — streak দিন ও মোট আয়")
+    lines.append("• <code>/refer</code> — referral link ও plan")
+    lines.append("• <code>/login</code> — Ryze number দিয়ে login")
+    lines.append("• <code>/logout</code> — account logout")
+    lines.append("• <code>/help</code> — এই help screen")
+    if int(uid or 0) == ADMIN_ID:
+        lines.append("\n👑 <b>Admin Commands</b>")
+        lines.append("• <code>/admin</code> — Admin Panel, user list ও Bot Control")
+        lines.append("• <code>/pause</code> — bot pause/resume (whitelist ছাড়া সবাই বন্ধ)")
+        lines.append("• <code>/whitelist</code> — pause-এর মধ্যেও চলবে এমন user list")
+        lines.append("• <code>/alerts</code> — admin instant alert ON/OFF")
+        lines.append("• <code>/claimall</code> — সবার auto-claim এখনই চালানো")
+        lines.append("• <code>/refertarget</code> — refer target, reward ও force-join")
+        lines.append("• <code>/backup</code> — backup file পাঠানো")
+        lines.append("• <code>/restore</code> — backup থেকে restore")
+        lines.append("• <code>/user</code> — একজন user-এর control")
+        lines.append("• <code>/allow</code> — login permission দেওয়া/তোলা")
+        lines.append("• <code>/emoji</code> — premium emoji picker")
+        lines.append("• <code>/autostatus</code> — auto-claim status report")
+        lines.append("• <code>/broadcast</code> — সব user-কে message পাঠানো")
+    return "\n".join(lines)
+
+def show_help_view(chat_id, user, message_id=None, reply_to_message_id=None):
+    lang = get_user_lang(user)
+    markup = InlineKeyboardMarkup()
+    markup.row(
+        pbtn(L(lang, "📱 My SIMs", "📱 আমার SIM"), callback_data="my_sims", style="primary"),
+        pbtn(L(lang, "🔥 Streak", "🔥 স্ট্রিক"), callback_data="my_streak", style="primary")
+    )
+    add_footer_buttons(markup, lang=lang)
+    render_view(chat_id, build_help_text(user), reply_markup=markup,
+                message_id=message_id, reply_to_message_id=reply_to_message_id)
+
+def build_bot_control_admin():
+    """Admin Bot Control: pause/resume, pause message, whitelist, alerts.
+    Toggle state list on top, buttons edit the same message in place."""
+    st = get_ryze_admin_settings()
+    paused = st["paused"]; alerts = st["admin_alerts"]; wl = st["whitelist"]
+    lines = [apply_flow("", title="Bot Control") + "\n"]
+    lines.append(f"1. Bot Pause — {'ON' if paused else 'OFF'} {'✅' if paused else '❌'}")
+    lines.append(f"2. Admin Alerts — {'ON' if alerts else 'OFF'} {'✅' if alerts else '❌'}")
+    lines.append(f"\n⏸️ <b>Bot:</b> {'🔴 PAUSED — শুধু Admin + Whitelist চলবে, auto-claim background-এ চলবে' if paused else '🟢 ON — সবার জন্য খোলা'}")
+    lines.append(f"💬 <b>Pause Message:</b> {esc(st['pause_message'])}")
+    lines.append(f"👥 <b>Whitelist:</b> <code>{len(wl)}</code> user" + (": " + ", ".join(f"<code>{x}</code>" for x in wl[:20]) if wl else ""))
+    markup = InlineKeyboardMarkup(row_width=2)
+    markup.row(
+        pbtn("▶️ Resume Bot" if paused else "⏸️ Pause Bot", callback_data="admin_bot_pause_toggle",
+             style="success" if paused else "danger"),
+        pbtn("🔔 Admin Alerts ON" if alerts else "🔕 Admin Alerts OFF", callback_data="admin_bot_alerts_toggle",
+             style="success" if alerts else "danger")
+    )
+    markup.row(pbtn("💬 Pause Message", callback_data="admin_bot_pause_msg", style="primary"))
+    markup.row(
+        pbtn("➕ Whitelist Add", callback_data="admin_bot_wl_add", style="success"),
+        pbtn("🗑 Whitelist Remove", callback_data="admin_bot_wl_del", style="danger")
+    )
+    markup.row(pbtn("⬅️ Admin Panel", callback_data="admin_page_0", style="primary"),
+               pbtn("❌ Close", callback_data="close_message", style="danger"))
+    return "\n".join(lines), markup
+
 def _render_single_login_blocked(chat_id, user, message_id=None, reply_to_message_id=None):
     lang = get_user_lang(user)
     phone = esc((user or {}).get("msisdn") or "N/A")
@@ -4648,6 +4867,11 @@ def build_main_menu(user=None):
         markup.row(
             pbtn(L(lang, "⏰ Auto-Claim", "⏰ অটো-ক্লেইম"), callback_data="autoclaim_menu", style="primary"),
             pbtn(L(lang, "👥 Refer & Plan", "👥 রেফার ও প্ল্যান"), callback_data="refer_menu", style="primary")
+        )
+        markup.row(
+            pbtn(L(lang, "📱 My SIMs", "📱 আমার SIM"), callback_data="my_sims", style="primary"),
+            pbtn(L(lang, "🔥 Streak", "🔥 স্ট্রিক"), callback_data="my_streak", style="primary"),
+            pbtn(L(lang, "📖 Help", "📖 হেল্প"), callback_data="show_help", style="primary")
         )
         markup.row(pbtn(L(lang, "🚪 Logout", "🚪 লগআউট"), callback_data="logout_prompt", style="danger"))
     elif is_subscription_active(user):
@@ -6110,6 +6334,41 @@ def handle_callbacks(call):
                 finally:
                     if os.path.exists(_p["path"]): os.remove(_p["path"])
 
+    elif data in ("my_sims", "my_streak", "show_help"):
+        _safe_answer()
+        if data == "my_sims":
+            show_my_sims_view(call.message.chat.id, user or {"user_id": user_id}, message_id=call.message.message_id)
+        elif data == "my_streak":
+            show_streak_view(call.message.chat.id, user or {"user_id": user_id}, message_id=call.message.message_id)
+        else:
+            show_help_view(call.message.chat.id, user or {"user_id": user_id}, message_id=call.message.message_id)
+
+    elif data == "admin_bot_control" or data.startswith("admin_bot_"):
+        if user_id != ADMIN_ID:
+            _safe_answer("⛔ Admin only", show_alert=True)
+        elif data in ("admin_bot_pause_msg", "admin_bot_wl_add", "admin_bot_wl_del"):
+            _ADMIN_AWAIT[user_id] = {"admin_bot_pause_msg": "pause_msg",
+                                     "admin_bot_wl_add": "whitelist_add",
+                                     "admin_bot_wl_del": "whitelist_del"}[data]
+            _safe_answer()
+            _prompt = {"pause_msg": "💬 <b>Pause Message</b>\n\nBot pause থাকলে user যেই message দেখবে, ওইটা type করে পাঠাও:",
+                       "whitelist_add": "➕ <b>Whitelist Add</b>\n\nUser-এর Telegram numeric ID type করে পাঠাও:",
+                       "whitelist_del": "🗑 <b>Whitelist Remove</b>\n\nUser-এর Telegram numeric ID type করে পাঠাও:"}[_ADMIN_AWAIT[user_id]]
+            _m = InlineKeyboardMarkup(row_width=1)
+            _m.row(pbtn("❌ Cancel", callback_data="admin_bot_control", style="danger"))
+            render_view(call.message.chat.id, _prompt, reply_markup=_m, message_id=call.message.message_id)
+        else:
+            if data == "admin_bot_pause_toggle":
+                _st = save_ryze_admin_settings(paused=not get_ryze_admin_settings()["paused"])
+                _safe_answer("⏸️ Bot paused" if _st["paused"] else "▶️ Bot resumed", show_alert=True)
+            elif data == "admin_bot_alerts_toggle":
+                _st = save_ryze_admin_settings(admin_alerts=not get_ryze_admin_settings()["admin_alerts"])
+                _safe_answer("🔔 Admin alerts ON" if _st["admin_alerts"] else "🔕 Admin alerts OFF", show_alert=True)
+            else:
+                _safe_answer()
+            _t, _m = build_bot_control_admin()
+            render_view(call.message.chat.id, _t, reply_markup=_m, message_id=call.message.message_id)
+
     elif data == "admin_claim_all_users":
         if call.from_user.id != ADMIN_ID:
             ui_answer(call.id, "Unauthorized", show_alert=True)
@@ -6686,6 +6945,75 @@ def cmd_allow_user(message):
     ui_send(message.chat.id, status_msg)
     show_admin_user_view(message.chat.id, str(target_uid))
 
+@bot.message_handler(commands=["sims"])
+def cmd_sims(message):
+    if not ensure_private_message(message):
+        return
+    user = get_user(message.from_user.id) or {"user_id": message.from_user.id}
+    show_my_sims_view(message.chat.id, user, reply_to_message_id=message.message_id)
+
+@bot.message_handler(commands=["streak"])
+def cmd_streak(message):
+    if not ensure_private_message(message):
+        return
+    user = get_user(message.from_user.id) or {"user_id": message.from_user.id}
+    show_streak_view(message.chat.id, user, reply_to_message_id=message.message_id)
+
+@bot.message_handler(commands=["help"])
+def cmd_help(message):
+    if not ensure_private_message(message):
+        return
+    user = get_user(message.from_user.id) or {"user_id": message.from_user.id}
+    show_help_view(message.chat.id, user, reply_to_message_id=message.message_id)
+
+@bot.message_handler(commands=["pause", "resume"])
+def cmd_pause(message):
+    if not ensure_private_message(message) or message.from_user.id != ADMIN_ID:
+        return
+    parts = (message.text or "").split()
+    arg = parts[1].strip().lower() if len(parts) > 1 else ""
+    cur = get_ryze_admin_settings()["paused"]
+    if arg in ("on", "pause"):
+        save_ryze_admin_settings(paused=True)
+    elif arg in ("off", "resume"):
+        save_ryze_admin_settings(paused=False)
+    elif (telebot.util.extract_command(message.text or "") or "") == "resume":
+        save_ryze_admin_settings(paused=False)
+    else:
+        save_ryze_admin_settings(paused=not cur)
+    _t, _m = build_bot_control_admin()
+    ui_send(message.chat.id, _t, reply_markup=_m)
+
+@bot.message_handler(commands=["whitelist"])
+def cmd_whitelist(message):
+    if not ensure_private_message(message) or message.from_user.id != ADMIN_ID:
+        return
+    parts = (message.text or "").split()
+    if len(parts) >= 3 and parts[2].isdigit():
+        wl = get_ryze_admin_settings()["whitelist"]
+        tid = int(parts[2])
+        if parts[1].lower() in ("add", "+") and tid not in wl:
+            wl.append(tid); save_ryze_admin_settings(whitelist=wl)
+        elif parts[1].lower() in ("del", "delete", "remove", "-") and tid in wl:
+            wl.remove(tid); save_ryze_admin_settings(whitelist=wl)
+    _t, _m = build_bot_control_admin()
+    ui_send(message.chat.id, _t, reply_markup=_m)
+
+@bot.message_handler(commands=["alerts"])
+def cmd_alerts(message):
+    if not ensure_private_message(message) or message.from_user.id != ADMIN_ID:
+        return
+    parts = (message.text or "").split()
+    arg = parts[1].strip().lower() if len(parts) > 1 else ""
+    if arg == "on":
+        save_ryze_admin_settings(admin_alerts=True)
+    elif arg == "off":
+        save_ryze_admin_settings(admin_alerts=False)
+    else:
+        save_ryze_admin_settings(admin_alerts=not get_ryze_admin_settings()["admin_alerts"])
+    _t, _m = build_bot_control_admin()
+    ui_send(message.chat.id, _t, reply_markup=_m)
+
 @bot.message_handler(commands=["claimall"])
 def cmd_claimall(message):
     if not ensure_private_message(message):
@@ -7103,6 +7431,25 @@ def handle_text_inputs(message):
         else:
             ui_send(message.chat.id, "❌ শুধু number দাও")
         _t, _m = build_refer_admin(); ui_send(message.chat.id, _t, reply_markup=_m)
+        return
+    if user_id == ADMIN_ID and user_id in _ADMIN_AWAIT:
+        _what = _ADMIN_AWAIT.pop(user_id)
+        if _what == "pause_msg":
+            save_ryze_admin_settings(pause_message=text)
+            ui_send(message.chat.id, "✅ Pause message saved")
+        elif text.isdigit() and int(text) > 0:
+            wl = get_ryze_admin_settings()["whitelist"]; tid = int(text)
+            if _what == "whitelist_add" and tid not in wl:
+                wl.append(tid); save_ryze_admin_settings(whitelist=wl)
+                ui_send(message.chat.id, "✅ Whitelist-এ add হইছে")
+            elif _what == "whitelist_del" and tid in wl:
+                wl.remove(tid); save_ryze_admin_settings(whitelist=wl)
+                ui_send(message.chat.id, "🗑 Whitelist থেকে remove হইছে")
+            else:
+                ui_send(message.chat.id, "⚠️ List-এ আগেই আছে / নাই")
+        else:
+            ui_send(message.chat.id, "❌ শুধু Telegram numeric ID দাও")
+        _t, _m = build_bot_control_admin(); ui_send(message.chat.id, _t, reply_markup=_m)
         return
     if user_id == ADMIN_ID and user_id in _FJ_AWAIT_ADD:
         _FJ_AWAIT_ADD.discard(user_id)
