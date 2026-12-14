@@ -2,7 +2,10 @@
 // Regression: group history bundle silently never sent (Msk 2026-12-14).
 // 1. Sub-bot messages were never recorded (only main index.js did).
 // 2. Bundle sent before join propagation -> receiver ignored -> nobody.
-// 3. admin_share group + non-admin bot -> silent failure, no notice.
+// 3. admin_share group + non-admin bot -> was pre-blocked, never tried.
+//    Baileys sendGroupHistory has no admin/mode check and receiver
+//    import has none either; the server ack decides. Official bundle
+//    must always be attempted (Msk 2026-12-14 18:35).
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -84,7 +87,9 @@ const bundle = (receivers) => ({
     assert.strictEqual(await gh.sendHistoryToNewMembers(sockLag, G, [{ lid: NEW }], { sleep: noSleep }), true);
     assert.ok(metaCalls >= 2, 'metadata re-checked after propagation wait');
 
-    // 4. admin_share + bot not admin: no send, ONE throttled Owner notice.
+    // 4a. admin_share + bot NOT admin + server accepts the bundle:
+    //     official history goes without admin (real Baileys result
+    //     shape { bundle, sharedMessageKeys }).
     let notices = [];
     let sendCalls = 0;
     const sockNoPerm = {
@@ -93,15 +98,53 @@ const bundle = (receivers) => ({
             subject: 'Admin Only Group', memberShareGroupHistoryMode: 'admin_share',
             participants: [{ id: BOT, admin: null }, { lid: NEW }],
         }),
-        sendGroupHistory: async () => { sendCalls++; return bundle([NEW]); },
+        sendGroupHistory: async () => {
+            sendCalls++;
+            return { bundle: bundle([NEW]), sharedMessageKeys: [{ id: 'A1' }] };
+        },
     };
     const opts = { sleep: noSleep, now: 1765700000000, notifyImpl: async (t) => notices.push(t) };
-    assert.strictEqual(await gh.sendHistoryToNewMembers(sockNoPerm, G, [{ lid: NEW }], opts), false);
-    assert.strictEqual(await gh.sendHistoryToNewMembers(sockNoPerm, G, [{ lid: NEW }], opts), false);
-    assert.strictEqual(sendCalls, 0, 'must not attempt send without permission');
+    assert.strictEqual(await gh.sendHistoryToNewMembers(sockNoPerm, G, [{ lid: NEW }], opts), true,
+        'admin_share non-admin: official bundle attempted, server ack = sent');
+    assert.strictEqual(sendCalls, 1, 'send attempted without admin');
+    assert.strictEqual(notices.length, 0, 'no failure notice when server accepts');
+
+    // 4b. admin_share + bot NOT admin + server rejects (403 error ack):
+    //     honest false + ONE throttled Owner notice with both ways out.
+    const sockRejected = {
+        user: { id: BOT },
+        groupMetadata: async () => ({
+            subject: 'Admin Only Group', memberShareGroupHistoryMode: 'ADMIN_SHARE',
+            participants: [{ id: BOT, admin: null }, { lid: NEW }],
+        }),
+        sendGroupHistory: async () => {
+            const e = new Error('not-authorized');
+            e.output = { statusCode: 403 };
+            throw e;
+        },
+    };
+    assert.strictEqual(await gh.sendHistoryToNewMembers(sockRejected, G, [{ lid: NEW }], opts), false);
+    assert.strictEqual(await gh.sendHistoryToNewMembers(sockRejected, G, [{ lid: NEW }], opts), false);
     assert.strictEqual(notices.length, 1, 'notice throttled, no spam');
-    assert.ok(notices[0].includes('Admin Only Group') && notices[0].includes('admin'), 'clear Bangla reason');
+    assert.ok(notices[0].includes('Admin Only Group') && notices[0].includes('admin_share')
+        && notices[0].includes('all_member_share'), 'clear Bangla reason + both fixes');
     assert.ok(!notices[0].includes(G), 'no raw group JID in notice');
+
+    // 4c. Bundle delivered but hidden notice failed (noticeError):
+    //     history still went, must report success.
+    const sockNoticeFail = {
+        user: { id: BOT },
+        groupMetadata: async () => ({
+            subject: 'Test Group', memberShareGroupHistoryMode: 'all_member_share',
+            participants: [{ id: BOT }, { lid: NEW }],
+        }),
+        sendGroupHistory: async () => ({
+            bundle: bundle([NEW]), sharedMessageKeys: [{ id: 'A1' }],
+            noticeError: new Error('notice relay failed'),
+        }),
+    };
+    assert.strictEqual(await gh.sendHistoryToNewMembers(sockNoticeFail, G, [{ lid: NEW }],
+        { sleep: noSleep, notifyImpl: async () => { throw new Error('must not notify'); } }), true);
 
     // 5. admin_share + bot IS admin: sends.
     const sockAdmin = {
