@@ -158,9 +158,71 @@ const cw = require('../lib/channelToWhatsApp');
         { generateReply: async () => ({ ok: true, text: '*Offer ajke sesh*\n• Dam: 500 taka\nTaratari order koro sobai' }) });
     assert(okOut.includes('*Offer ajke sesh*'), okOut);
     assert.strictEqual(cw.arrangedLooksInvented('Hello sobai notun update asche', '*Hello sobai*\nNotun update asche'), false);
+
+    // Channel post edit -> WhatsApp post edit, duplicate na (Msk 2026-12-15)
+    const efile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cw-edit-')), 'm.json');
+    cw.addMapping({ channelUsername: 'msknet0', groupJid: '111@g.us', groupName: 'Test Group' }, efile);
+    const esent = []; let ecount = 0;
+    const esock = { user: { id: '8801:5@s.whatsapp.net' },
+        sendMessage: async (jid, payload) => { esent.push([jid, payload]);
+            return { key: { remoteJid: jid, id: 'WA' + (++ecount), fromMe: true } }; } };
+    const edeps = { file: efile, getSock: () => esock, token: 'T', noAlbumCollect: true,
+        generateReply: async (o) => ({ ok: true, text: o.userText.replace('<<<POST>>>\n','').replace('\n<<<END>>>','') }),
+        tgApi: async () => ({ file_path: 'photos/a.jpg' }),
+        fetchImpl: async () => ({ ok: true, arrayBuffer: async () => new Uint8Array([1]).buffer }) };
+    await cw.processChannelPost({ channel_post: { message_id: 50, chat: { id: -1001, username: 'msknet0' },
+        text: 'Hello sobai notun update asche channel-e dekhe nao please' } }, edeps);
+    assert.strictEqual(esent.length, 1);
+    // mapping record persist (restart survive: file-e ache)
+    const recs = Object.values(cw.load(efile).posts);
+    assert.strictEqual(recs.length, 1); assert.strictEqual(recs[0].key.id, 'WA1');
+    assert.strictEqual(recs[0].sender, '8801@s.whatsapp.net');
+    const er = await cw.processEditedChannelPost({ edited_channel_post: { message_id: 50,
+        chat: { id: -1001, username: 'msknet0' },
+        text: 'Hello sobai notun update asche channel-e dekhe nao please sobai' } }, edeps);
+    assert(er.results[0].edited, JSON.stringify(er));
+    assert.strictEqual(esent.length, 2, 'edit-e duplicate post jabe na');
+    assert.strictEqual(esent[1][1].edit.id, 'WA1');
+    assert(esent[1][1].text.includes('please sobai'));
+    // Purano post (record nai) edit -> ignore, duplicate na
+    const old = await cw.processEditedChannelPost({ edited_channel_post: { message_id: 999,
+        chat: { id: -1001, username: 'msknet0' }, text: 'Purano post edit hoilo ekhane' } }, edeps);
+    assert.strictEqual(old.results[0].skipped, 'no-record');
+    assert.strictEqual(esent.length, 2);
+    // Media caption edit
+    await cw.processChannelPost({ channel_post: { message_id: 51, chat: { id: -1001, username: 'msknet0' },
+        photo: [{ file_id: 'big', file_size: 10 }],
+        caption: 'Photo caption ekhane sobai dekhe nao please ekhoni' } }, edeps);
+    const capKey = esent[2][1] && 'WA3';
+    await cw.processEditedChannelPost({ edited_channel_post: { message_id: 51,
+        chat: { id: -1001, username: 'msknet0' },
+        photo: [{ file_id: 'big', file_size: 10 }],
+        caption: 'Photo caption bodle gelo sobai dekhe nao please ekhoni' } }, edeps);
+    assert.strictEqual(esent[3][1].edit.id, capKey);
+    assert(esent[3][1].caption.includes('bodle gelo'));
+    assert(!('image' in esent[3][1]), 'caption edit-e file abar jabe na');
+    // Album: prottek file alada record, caption edit-e number thik thake
+    const adeps = { ...edeps, noAlbumCollect: false, albumDelayMs: 20 };
+    const mkD = (id, name, caption) => ({ channel_post: { message_id: id, media_group_id: 'g9',
+        chat: { id: -1001, username: 'msknet0' },
+        document: { file_id: 'f' + id, file_name: name, mime_type: 'application/octet-stream', file_size: 10 },
+        ...(caption ? { caption } : {}) } });
+    await cw.processChannelPost(mkD(61, 'b.dark'), adeps);
+    await cw.processChannelPost(mkD(60, 'a.dark', 'Config file ready sobai Config : 1023-1024 Admin @MSKBro0'), adeps);
+    await new Promise(res => setTimeout(res, 90));
+    const albumSent = esent.slice(4);
+    assert.strictEqual(albumSent.length, 2);
+    await cw.processEditedChannelPost({ edited_channel_post: { message_id: 60,
+        chat: { id: -1001, username: 'msknet0' },
+        document: { file_id: 'f60', file_name: 'a.dark' },
+        caption: 'Config file ready sobai Config : 1025-1026 Admin @MSKBro0' } }, edeps);
+    const albEdit = esent[esent.length - 1][1];
+    assert(albEdit.caption.includes('1025'), albEdit.caption);
+    assert.strictEqual(albEdit.edit.id, 'WA5');
+    // wiring: edited update polling-e ache
     // telegramControl wiring
     const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
-    for (const needle of ["'chanwa'", 'channel_post', "kind: 'chanwa-channel'", 'chanwa:groups:', 'chanwa:toggle:', 'chanwa:delyes:'])
+    for (const needle of ["'chanwa'", 'channel_post', 'edited_channel_post', "kind: 'chanwa-channel'", 'chanwa:groups:', 'chanwa:toggle:', 'chanwa:delyes:'])
         assert(src.includes(needle), 'missing ' + needle);
     assert(!src.includes('chanwa:test:') && !src.includes('🧪 Test'), 'Test button must be deleted');
     assert(src.includes("${i + 1}. ${m.enabled ? '🟢 ON' : '🔴 OFF'}"), 'mapping ON/OFF button serial missing');
