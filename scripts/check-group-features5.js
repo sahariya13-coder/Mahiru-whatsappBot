@@ -42,5 +42,13 @@ runWithScope('sub:99', () => {
     const file = path.join(__dirname, '..', 'data', 'sub-99', 'groupFeatures5.json');
     assert.ok(fs.existsSync(file), 'scoped file');
     fs.rmSync(path.dirname(file), { recursive: true, force: true });
-    console.log('check-group-features5 OK');
+    // Telegram toggle + Group Toggles + kick optional (follow-up)
+const fs2 = require('fs'); const path2 = require('path');
+const tc = fs2.readFileSync(path2.join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
+assert(tc.includes('chanwa:setdup:') && tc.includes('chanwa:setwm:'), 'telegram duplicate/watermark toggle');
+assert(tc.includes("'antispam', '🛡️ Anti-Spam'"), 'group toggles antispam');
+const gfc = require('../lib/groupFeatureControl');
+assert(gfc.FEATURES.antispam === 'antispam', 'antispam feature map');
+assert(F.DEF().spam.kick === false, 'kick default OFF');
+console.log('check-group-features5 OK');
 });

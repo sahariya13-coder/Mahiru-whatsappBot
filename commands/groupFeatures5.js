@@ -44,6 +44,9 @@ async function handle(sock, chatId, userMessage, senderId, message, ctx = {}) {
             const win = Math.min(300, Math.max(3, parseInt(parts[3]) || 10));
             const c = F.setCfg(chatId, c => { c.spam.limit = limit; c.spam.windowSec = win; c.spam.on = true; });
             return send(sock, chatId, spamText(c), message); }
+        if (arg === 'kick') { if (!await needAdmin()) return;
+            const c = F.setCfg(chatId, c => c.spam.kick = (parts[2] || '').toLowerCase() === 'on');
+            return send(sock, chatId, spamText(c), message); }
         if (arg === 'slow') { if (!await needAdmin()) return;
             const sec = Math.min(3600, Math.max(0, parseInt(parts[2]) || 0));
             const c = F.setCfg(chatId, c => { c.spam.slowSec = sec; if (sec) c.spam.on = true; });
@@ -103,7 +106,7 @@ async function handle(sock, chatId, userMessage, senderId, message, ctx = {}) {
         return send(sock, chatId, gaText(F.getCfg(chatId)), message);
     }
 }
-const spamText = (c) => `🛡️ *Anti-Spam*\n• Status: ${onOff(c.spam.on)}\n• Limit: ${c.spam.windowSec} second-এ ${c.spam.limit} message\n• Slowmode: ${c.spam.slowSec ? c.spam.slowSec + ' second' : 'OFF'}\n• Mute: ${c.spam.muteMin} minute থাইকা বাড়বে\n\n.antispam on / off\n.antispam set 5 10\n.antispam slow 10 (0 = বন্ধ)`;
+const spamText = (c) => `🛡️ *Anti-Spam*\n• Status: ${onOff(c.spam.on)}\n• Limit: ${c.spam.windowSec} second-এ ${c.spam.limit} message\n• Slowmode: ${c.spam.slowSec ? c.spam.slowSec + ' second' : 'OFF'}\n• Mute: ${c.spam.muteMin} minute থাইকা বাড়বে\n• Kick: ${c.spam.kick ? '🟢 ON' : '🔴 OFF'}\n\n.antispam on / off\n.antispam set 5 10\n.antispam slow 10 (0 = বন্ধ)\n.antispam kick on / off`;
 const wmText = (c) => `💧 *Auto Watermark*\n• Status: ${onOff(c.wm.on)}\n• Text: ${c.wm.text}\n• Channel post: ${onOff(c.wm.chan)}\n\n.watermark on / off\n.watermark set MSK\n.watermark channel on / off`;
 function pollText(c, ended = false) {
     if (!c.poll) return '📊 এখন কোনো Poll নাই।\nAdmin: .poll create প্রশ্ন | option 1 | option 2';
@@ -135,6 +138,10 @@ async function onGroupMessage(sock, chatId, message, userMessage, senderId, ctx 
                     '⚠️ Spam কইরো না — আবার হইলে mute হইবা।', null);
                 if (r.action === 'mute') await send(sock, chatId,
                     `🔇 Spam-এর জন্য ${r.mins} minute mute।`, null);
+                if (r.action === 'kick') {
+                    await sock.groupParticipantsUpdate(chatId, [senderId], 'remove').catch(() => {});
+                    await send(sock, chatId, '🚫 বারবার spam করায় group থেকে remove করা হইছে।', null);
+                }
                 return true;
             }
         }
