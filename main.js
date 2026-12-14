@@ -1288,6 +1288,53 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
             } catch (e) { }
         }
 
+        // Step-by-step command format (Msk 2026-12-15): multi-input
+        // command khali dile dhap-e dhap-e jiggesh, ekta message =
+        // ekta dhap. Shesh-e purano ek-line command synthetic dispatch
+        // hoy — niche private/role/system gate sob abar check hoy.
+        try {
+            const stepFlow = require('./lib/stepFlow');
+            if (userMessage.startsWith('.')) {
+                const found = stepFlow.findFlow(rawText);
+                if (found && (!found.flow.groupOnly || isGroup)) {
+                    if (!isPublic && !isOwnerOrSudoCheck) return; // private: chup
+                    let allowed = true;
+                    if (found.flow.role === 'owner')
+                        allowed = Boolean(message.key.fromMe || senderIsOwnerOrSudo);
+                    else if (found.flow.role === 'admin' && !message.key.fromMe && !senderIsOwnerOrSudo)
+                        allowed = Boolean((await isAdmin(sock, chatId, senderId)).isSenderAdmin);
+                    if (!allowed) {
+                        await sock.sendMessage(chatId, { text: found.flow.role === 'owner'
+                            ? '🔒 এই কমান্ডটি শুধু Bot Owner বা Sudo ব্যবহার করতে পারবেন।'
+                            : '🔒 এই setting শুধু Group Admin / Owner বদলাইতে পারবে।' }, { quoted: message });
+                        return;
+                    }
+                    const ctxInfo = unwrappedMessage?.extendedTextMessage?.contextInfo || null;
+                    const q = stepFlow.start(chatId, senderId, found.flow, found.match, ctxInfo);
+                    await sock.sendMessage(chatId, { text: q }, { quoted: message });
+                    return;
+                }
+                stepFlow.cancelPending(chatId, senderId); // notun command = ager flow bad
+            } else if (stepFlow.hasPending(chatId, senderId)) {
+                if (!isPublic && !isOwnerOrSudoCheck) return; // private: chup
+                const r = stepFlow.answer(chatId, senderId, rawText);
+                if (r?.reply) {
+                    await sock.sendMessage(chatId, { text: r.reply }, { quoted: message });
+                    return;
+                }
+                if (r?.done) {
+                    rawText = r.done;
+                    userMessage = r.done.toLowerCase().trim();
+                    if (r.contextInfo) {
+                        message.message = { extendedTextMessage:
+                            { text: r.done, contextInfo: r.contextInfo } };
+                        unwrappedMessage = message.message;
+                    }
+                    // fall through: synthetic command dispatch hobe
+                }
+            }
+        } catch (e) { console.warn('[STEPFLOW]', e.message); }
+
         // Handle normal messages
         if (!userMessage.startsWith('.')) {
             if (botToggle(sock, 'autotyping', isAutotypingEnabled())) await handleAutotypingForMessage(sock, chatId, rawText || userMessage, true);
