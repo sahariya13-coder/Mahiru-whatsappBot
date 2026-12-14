@@ -390,6 +390,13 @@ async function restartProcess(sock, chatId, message) {
  * Telegram delivery fails, or if Telegram backup env is not configured.
  */
 async function backupBeforeUpdate(fetchImpl = fetch) {
+    // Automatic backup file dine ekbar (Msk 2026-12-14 20:39): aaj
+    // already ekta automatic backup file gele update-e abar pathabe
+    // na, update themeo thakbe na. Manual Backup button-e gate nai.
+    const gate = require('../lib/autoBackupGate');
+    if (gate.autoBackupAlreadySentToday('main')) {
+        return { skipped: true, fileName: 'আজকের automatic backup আগেই পাঠানো হইছে' };
+    }
     const token = String(process.env.BACKUP_TG_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '').trim();
     const tgChatId = String(process.env.BACKUP_TG_CHAT_ID || process.env.TELEGRAM_CHAT_ID || '').trim();
     if (!token || !tgChatId) {
@@ -410,6 +417,7 @@ async function backupBeforeUpdate(fetchImpl = fetch) {
     } catch (e) {
         throw expectedError('Pre-update backup Telegram-এ পাঠানো failed: ' + e.message + ' — Update abort করা হলো.');
     }
+    gate.markAutoBackupSent('main', 'update');
     return { fileName, size: buffer.length };
 }
 
@@ -423,9 +431,11 @@ async function updateCommand(sock, chatId, message, zipOverride) {
     }
     try {
         // Minimal UX
-        await sock.sendMessage(chatId, { text: '💾 Update-এর আগে backup নিয়ে Telegram-এ পাঠানো হচ্ছে…' }, { quoted: message });
+        await sock.sendMessage(chatId, { text: '💾 Update-এর আগে backup check হচ্ছে (automatic backup file দিনে একবারই আসে)…' }, { quoted: message });
         const preBackup = await backupBeforeUpdate();
-        await sock.sendMessage(chatId, { text: `✅ Pre-update backup Telegram-এ পাঠানো হইছে (${preBackup.fileName})। 🔄 বট আপডেট হচ্ছে, অপেক্ষা করুন…` }, { quoted: message });
+        await sock.sendMessage(chatId, { text: preBackup.skipped
+            ? '✅ আজকের automatic backup file আগেই পাঠানো হইছে — আবার পাঠানো হলো না। 🔄 বট আপডেট হচ্ছে, অপেক্ষা করুন…'
+            : `✅ Pre-update backup Telegram-এ পাঠানো হইছে (${preBackup.fileName})। 🔄 বট আপডেট হচ্ছে, অপেক্ষা করুন…` }, { quoted: message });
         if (await hasGitRepo()) {
             // silent
             const { oldRev, newRev, alreadyUpToDate, commits, files, localBackup } = await updateViaGit();

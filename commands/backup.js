@@ -183,9 +183,13 @@ function writeRestoreFiles(payload) {
     fs.mkdirSync(BACKUP_DIR, { recursive: true });
     const safetyName = 'pre-restore-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json.gz';
     // Safety backup local-e na rekhe Telegram-e pathao.
-    require('../lib/backupCleanup').sendBackupToTelegram(createBackupBuffer(), safetyName,
-        '🛡️ Pre-restore Safety Backup')
-        .catch(error => console.warn('[BACKUP] Safety Telegram warning:', error.message));
+    { const gate = require('../lib/autoBackupGate');
+      if (!gate.autoBackupAlreadySentToday('main')) {
+          require('../lib/backupCleanup').sendBackupToTelegram(createBackupBuffer(), safetyName,
+              '🛡️ Pre-restore Safety Backup')
+              .then(() => gate.markAutoBackupSent('main', 'pre-restore'))
+              .catch(error => console.warn('[BACKUP] Safety Telegram warning:', error.message));
+      } }
 
     const stageRoot = path.join(BACKUP_DIR, 'restore-stage-' + process.pid);
     const stageData = path.join(stageRoot, 'data');
@@ -297,7 +301,12 @@ function startDailyBackup(sock) {
         const delay = Math.max(1000, nextMidnight.valueOf() - Date.now());
         const timer = setTimeout(async () => {
             try {
+                if (require('../lib/autoBackupGate').autoBackupAlreadySentToday('main')) {
+                    console.log('[BACKUP] Daily backup skip — aaj automatic backup file already geche.');
+                    scheduleNext(); return;
+                }
                 const result = await sendBackup(activeSock, null, 'দৈনিক');
+                require('../lib/autoBackupGate').markAutoBackupSent('main', 'daily');
                 console.log('[BACKUP] Daily backup sent:', result.fileName);
             } catch (error) {
                 console.error('[BACKUP] Daily backup failed:', error.message);
