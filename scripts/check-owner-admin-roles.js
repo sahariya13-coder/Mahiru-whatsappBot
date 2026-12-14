@@ -70,7 +70,11 @@ const roles = require('../lib/telegramRoles');
     assert.strictEqual(tc.isSubAdminActionAllowed('subpower:1:silent', [1]), true);
     // Normal user: guest allowlist only
     assert.strictEqual(tc.isGuestActionAllowed('owner'), false);
-    assert.strictEqual((await tc.handleTelegramUpdate(cb(555, 'backup'), deps)).action, 'guest-denied', 'normal backup denied');
+    // Normal user backup: owner backup na — pair na thakle pair prompt,
+    // pair thakle nijer Bot-er backup (check-self-pair).
+    sent.length = 0;
+    assert.strictEqual((await tc.handleTelegramUpdate(cb(555, 'backup'), deps)).action, 'subbot-type-number-prompt', 'normal backup pair prompt');
+    assert.ok(!JSON.stringify(sent).includes('Full Backup'), 'normal user owner full backup dekhe na');
 
     console.log('check-owner-admin-roles: OK');
 })().catch(e => { console.error(e); process.exit(1); });
