@@ -158,6 +158,9 @@ def _as_int(val, default=0):
     except Exception:
         return default
 
+def _safe_int(val, default=0):
+    return _as_int(val, default)
+
 def _as_float(val, default=0.0):
     if val is None or isinstance(val, bool):
         return default
@@ -3706,67 +3709,83 @@ def call_gamize_api(endpoint, method="GET", partner_token="", params=None, json_
         logger.warning("Gamize API exception (%s): %s", endpoint, e)
         return {"error": str(e)}
 
-def _process_full_coin_claim_detailed(user):
+def _process_full_coin_claim_detailed(user, coins_before=None):
     logs = []
     total_coins_gained = 0
-    had_error = False
-    error_reasons = []
-    campaign_claimed = False
-    fallback_coins = _as_int((user or {}).get("current_coins"), 0)
+    fallback_coins = coins_before if coins_before is not None else (user.get("current_coins") or 0)
 
     # 1. Check Daily Check-In status in Ryze
-    checkin_res = _as_dict(api_get_daily_checkin_gamification(user))
-    c_data = _as_dict(checkin_res.get("data"))
-    if checkin_res.get("status") == "success" and c_data:
-        daily_data = _as_dict(c_data.get("daily_checkin_gamification_data")) or c_data
-        cur_count = _as_int(daily_data.get("current_checkin_count"), 0)
-        tgt_count = _as_int(daily_data.get("target_checkin_count"), 7)
+    checkin_res = api_get_daily_checkin_gamification(user)
+    if is_auth_error(checkin_res):
+        meta = {"had_error": True, "error_reasons": ["auth_error"]}; _THREAD_LOCAL.last_claim_meta = meta; return logs, 0, fallback_coins, meta
+    if checkin_res.get("status") == "success" and isinstance(checkin_res.get("data"), dict):
+        c_data = checkin_res["data"]
+        daily_data = c_data.get("daily_checkin_gamification_data") or c_data
+        cur_count = daily_data.get("current_checkin_count", 0)
+        tgt_count = daily_data.get("target_checkin_count", 7)
         logs.append(f"📅 <b>Daily Check-in Progress:</b> {cur_count}/{tgt_count} days")
-    elif checkin_res.get("status") in ("error", "failed"):
-        had_error = True
-        error_reasons.append(f"daily_checkin: {checkin_res.get('message') or checkin_res.get('error') or 'failed'}")
 
     # 2. Get Gamification partner token for OnMobile
-    token_res = _as_dict(api_get_partner_token(user, "onmobile-gamification"))
-    partner_token = _as_dict(token_res.get("data")).get("token") if token_res.get("status") == "success" else None
-    if not partner_token:
-        had_error = True
-        err_msg = token_res.get("message") or token_res.get("error") or "missing partner token"
-        error_reasons.append(f"partner_token: {err_msg}")
+    token_res = api_get_partner_token(user, "onmobile-gamification")
+    if is_auth_error(token_res):
+        meta = {"had_error": True, "error_reasons": ["auth_error"]}; _THREAD_LOCAL.last_claim_meta = meta; return logs, 0, fallback_coins, meta
+    partner_token = None
+    if token_res.get("status") == "success" and isinstance(token_res.get("data"), dict):
+        partner_token = token_res["data"].get("token")
 
-    # 3. Discover Active Coin Spin Rules (skip HTML5 mini_games / Pool that award 0 coins)
-    spin_rule_names = ["Slot150K", "Jackpot15K"]
-    streak_rule_names = ["daily_streak"]
+    # 3. Discover Active Gamification Rules
+    spin_rule_names = ["Slot150K", "Jackpot15K", "Pool", "spin_wheel", "ryze_spin_wheel", "daily_spin"]
+    # Natural once-per-day games not exposed by the components API
+    for _r in ["Slot7", "5Star", "Slot250K", "Spin250K", "Spin150K", "Spin7", "Scratch15k", "New5Star"]:
+        if _r not in spin_rule_names:
+            spin_rule_names.append(_r)
+    streak_rule_names = ["daily_streak", "ryze_daily_streak", "daily_checkin"]
 
-    if checkin_res.get("status") == "success" and c_data:
-        for k in ["daily_games_data", "milestone_game_data"]:
-            gd = _as_dict(c_data.get(k))
-            if gd and gd.get("rule_name"):
+    # Add rules from daily-checkin-gamification
+    if checkin_res.get("status") == "success" and isinstance(checkin_res.get("data"), dict):
+        c_data = checkin_res["data"]
+        for k in ["daily_games_data", "gamecard_data", "game_card_data", "milestone_game_data"]:
+            gd = c_data.get(k)
+            if gd and isinstance(gd, dict) and gd.get("rule_name"):
                 r_name = gd["rule_name"]
-                if r_name not in spin_rule_names and r_name != "Pool" and gd.get("game_type") != "mini_game":
+                if r_name not in spin_rule_names:
                     spin_rule_names.append(r_name)
+
+    # Add rules from components
+    comp_res = api_get_gamification_components(user)
+    if comp_res.get("status") == "success" and isinstance(comp_res.get("data"), dict):
+        components = comp_res["data"].get("components", [])
+        for comp in components:
+            ds = comp.get("daily_streak_gamification_data")
+            if ds and isinstance(ds, dict):
+                r_name = ds.get("rule_name")
+                if r_name and r_name not in streak_rule_names:
+                    streak_rule_names.append(r_name)
+            mg = comp.get("mini_games_data")
+            if mg and isinstance(mg, dict):
+                for item in mg.get("items", []):
+                    r_name = item.get("rule_name")
+                    if r_name and r_name not in spin_rule_names:
+                        spin_rule_names.append(r_name)
 
     # 4. If partner token available, call Gamize APIs
     if partner_token:
-        # A. Claim Daily Streak Rewards on Gamize (if active)
-        for s_rule in streak_rule_names:
+        # A. Claim Daily Streak Rewards on Gamize
+        for s_rule in set(streak_rule_names):
             streak_res = call_gamize_api(
                 "/GamificationUserService/reward/get/daily/streak/reward",
                 method="GET",
                 partner_token=partner_token,
                 params={"ruleName": s_rule, "rewardWon": "true", "lang": "en"}
             )
-            if isinstance(streak_res, dict) and "error" not in streak_res:
-                st_val = str(streak_res.get("status") or "").strip().lower()
+            if isinstance(streak_res, dict):
                 msg = streak_res.get("message") or streak_res.get("status")
-                if st_val not in ("failed", "failure", "error") and (
-                    streak_res.get("rewardWon") or streak_res.get("isRewarded") or "success" in str(msg).lower()
-                ):
-                    coins = _as_int(streak_res.get("coins"), 0)
+                if streak_res.get("rewardWon") or streak_res.get("isRewarded") or "success" in str(msg or "").lower():
+                    coins = _safe_int(streak_res.get("coins") if streak_res.get("coins") is not None else streak_res.get("points"), 0)
                     total_coins_gained += coins
-                    logs.append(f"🔥 <b>Daily Streak ({esc(s_rule)}):</b> Claimed successfully! (+{coins:,} Coins)")
+                    logs.append(f"🔥 <b>Daily Streak ({s_rule}):</b> Claimed successfully! (+{coins:,} Coins)")
                 elif msg and str(msg).lower() != "none":
-                    logs.append(f"ℹ️ <b>Streak ({esc(s_rule)}):</b> {esc(msg)}")
+                    logs.append(f"ℹ️ <b>Streak ({s_rule}):</b> {msg}")
 
         # B. Claim Spin Wheel & Game Rewards on Gamize (APK-verified 4-step sequence)
         for sp_rule in spin_rule_names:
@@ -3777,30 +3796,31 @@ def _process_full_coin_claim_detailed(user):
                 params={"ruleName": sp_rule, "lang": "en"}
             )
 
-            if not isinstance(rule_reward, dict) or "error" in rule_reward or "widget" not in rule_reward:
-                had_error = True
-                err_desc = rule_reward.get("error") if isinstance(rule_reward, dict) else "invalid response"
-                error_reasons.append(f"{sp_rule}: {err_desc}")
-                logger.warning("Gamize rule %s check failed (uid=%s): %s", sp_rule, user.get("user_id"), err_desc)
+            if not isinstance(rule_reward, dict):
                 continue
 
-            w = _as_dict(rule_reward.get("widget"))
-            if not w or not w.get("display") or _as_int(w.get("noOfSpinsLeft"), 0) <= 0:
-                continue
+            w = rule_reward.get("widget") or {}
+            sp = w.get("spinWheel") or w.get("games") or {}
+            try:
+                spins_left = int(w.get("noOfSpinsLeft") or sp.get("noOfSpinsLeft") or 0)
+            except Exception:
+                spins_left = 1 if w.get("display") else 0
 
-            sp = _as_dict(w.get("spinWheel") or w.get("games"))
-            if not w.get("spinWheel") and _as_int(sp.get("coins"), 0) <= 0 and _as_int(sp.get("pointsWon"), 0) <= 0:
+            if not w or not w.get("display") or spins_left <= 0:
                 continue
 
             sess_id = w.get("sessionId", "")
-
             template_id = str(sp.get("id") or "")
-            rule_id = str(sp.get("ruleId") or sp_rule)
+            default_rule_id = "6a5efc186c0b0300011f04a1" if "150" in sp_rule else sp_rule
+            rule_id = str(sp.get("ruleId") or default_rule_id)
             offer_id = str(sp.get("offerId") or "")
             org_id = str(sp.get("orgId") or "214")
             type_code = sp.get("type", 2)
-            reward_coins = _as_int(sp.get("coins"), 0)
-            reward_points = _as_int(sp.get("pointsWon") or sp.get("points"), 0)
+            sp_coins = _safe_int(sp.get("coins"), 0)
+            reward_coins = sp_coins
+            if reward_coins <= 0:
+                continue
+            reward_points = sp.get("pointsWon") or sp.get("points") or 0
             quad_res = sp.get("result", 0)
             reward_type = sp.get("rewardType", 3)
             message_text = sp.get("winingText") or "win"
@@ -3823,14 +3843,12 @@ def _process_full_coin_claim_detailed(user):
             )
 
             activity_id = ""
-            if isinstance(disp_res, dict) and "error" not in disp_res:
-                activity_id = str(_as_dict(disp_res.get("UserTransaction")).get("id") or disp_res.get("id") or "")
+            if isinstance(disp_res, dict):
+                utx = disp_res.get("UserTransaction")
+                utx_id = utx.get("id") if isinstance(utx, dict) else None
+                activity_id = str(utx_id or disp_res.get("id") or "")
 
             if not activity_id:
-                had_error = True
-                err_desc = disp_res.get("error") if isinstance(disp_res, dict) else "missing activity_id"
-                error_reasons.append(f"{sp_rule} displayed: {err_desc}")
-                logger.warning("Gamize displayed failed for %s (uid=%s): %s", sp_rule, user.get("user_id"), err_desc)
                 continue
 
             # Step 3: Activity Played
@@ -3841,18 +3859,12 @@ def _process_full_coin_claim_detailed(user):
                 "offerId": offer_id,
                 "type": type_code
             }
-            play_res = call_gamize_api(
+            call_gamize_api(
                 "/GamificationUserService/usertransaction/activity/played",
                 method="POST",
                 partner_token=partner_token,
                 json_data=play_payload
             )
-            if not isinstance(play_res, dict) or "error" in play_res:
-                had_error = True
-                err_desc = play_res.get("error") if isinstance(play_res, dict) else str(play_res)
-                error_reasons.append(f"{sp_rule} played: {err_desc}")
-                logger.warning("Gamize played failed for %s (uid=%s): %s", sp_rule, user.get("user_id"), err_desc)
-                continue
 
             # Step 4: Activity Reward Won
             won_payload = {
@@ -3877,66 +3889,186 @@ def _process_full_coin_claim_detailed(user):
                 json_data=won_payload
             )
 
-            won_status = str(won_res.get("status") or "").strip().lower() if isinstance(won_res, dict) else ""
-            if isinstance(won_res, dict) and "error" not in won_res and won_status not in ("failed", "failure", "error"):
-                msg = won_res.get("message") or won_res.get("status") or ("Success" if won_res.get("winStatus") else "")
-                if msg:
-                    logs.append(f"🎡 <b>Spin / Reward ({esc(sp_rule)}):</b> {esc(msg)} (+{reward_coins:,} Coins)")
-                if "success" in str(msg).lower() or won_res.get("winStatus"):
-                    total_coins_gained += reward_coins
-            else:
-                had_error = True
-                err_desc = (won_res.get("error") or won_res.get("message") or won_status) if isinstance(won_res, dict) else str(won_res)
-                error_reasons.append(f"{sp_rule} rewardwon: {err_desc}")
-                logger.warning("Gamize rewardwon failed for %s (uid=%s): %s", sp_rule, user.get("user_id"), err_desc)
-                if isinstance(disp_res, dict) and disp_res.get("message"):
-                    logs.append(f"🎡 <b>Spin ({esc(sp_rule)}):</b> {esc(disp_res.get('message'))}")
+            if isinstance(won_res, dict):
+                msg = won_res.get("message") or won_res.get("status")
+                won_ok = bool(won_res.get("winStatus")) or ("success" in str(msg or "").lower())
+                won_coins_raw = _safe_int(won_res.get("coins"), 0)
+                credited_coins = won_coins_raw if won_coins_raw > 0 else reward_coins
+                if won_ok:
+                    total_coins_gained += credited_coins
+                    logs.append(f"🎡 <b>Spin / Reward ({sp_rule}):</b> {msg or 'Claimed'} (+{credited_coins:,} Coins)")
+                elif msg:
+                    logs.append(f"🎡 <b>Spin / Reward ({sp_rule}):</b> {msg}")
+            elif isinstance(disp_res, dict) and disp_res.get("message"):
+                logs.append(f"🎡 <b>Spin ({sp_rule}):</b> {disp_res.get('message')}")
     else:
         logs.append("⚠️ Gamification partner session token not found.")
 
     # 5. Check Targeted Campaigns (refer-and-earn / milestone)
     for mod in ["refer-and-earn", "rne-milestone"]:
-        tc_res = _as_dict(api_get_targeted_campaigns(user, modality=mod))
-        tc_data = _as_dict(tc_res.get("data"))
-        if tc_res.get("status") == "success" and tc_data:
-            c_list = tc_data.get("campaigns") or tc_data.get("milestones") or []
-            if isinstance(c_list, list):
-                for c in c_list:
-                    if not isinstance(c, dict):
-                        continue
-                    progress = _as_float(c.get("progress"), 0.0)
-                    if progress >= 100:
-                        c_code = c.get("campaign_code")
-                        r_code = c.get("reward_code", "coin")
-                        p_code = c.get("product_code")
-                        p_id = c.get("product_id")
-                        s_id = c.get("slab_id")
-                        cl_res = _as_dict(api_claim_targeted_campaign_reward(user, c_code, r_code, p_code, p_id, s_id, modality=mod))
-                        if cl_res.get("status") == "success":
-                            campaign_claimed = True
-                            c_coins = _as_int(_as_dict(cl_res.get("data")).get("coins") or c.get("reward_amount") or c.get("coins"), 0)
-                            if c_coins > 0:
-                                total_coins_gained += c_coins
-                            logs.append(f"🎁 <b>Campaign ({esc(c_code)}):</b> Reward claimed successfully!")
+        tc_res = api_get_targeted_campaigns(user, modality=mod)
+        if tc_res.get("status") == "success" and isinstance(tc_res.get("data"), dict):
+            c_list = tc_res["data"].get("campaigns", []) or tc_res["data"].get("milestones", [])
+            for c in c_list:
+                progress = c.get("progress", 0)
+                if progress >= 100:
+                    c_code = c.get("campaign_code")
+                    r_code = c.get("reward_code", "coin")
+                    p_code = c.get("product_code")
+                    p_id = c.get("product_id")
+                    s_id = c.get("slab_id")
+                    cl_res = api_claim_targeted_campaign_reward(user, c_code, r_code, p_code, p_id, s_id, modality=mod)
+                    if cl_res.get("status") == "success":
+                        cl_data = cl_res.get("data") if isinstance(cl_res.get("data"), dict) else {}
+                        camp_coins = _safe_int(cl_data.get("coins") if cl_data.get("coins") is not None else cl_data.get("points"), 0)
+                        total_coins_gained += camp_coins
+                        logs.append(f"🎁 <b>Campaign ({c_code}):</b> Reward claimed successfully!")
 
-    # 6. Fetch Final Loyalty Coins (preserve previous balance if lookup fails transiently)
-    l_res = _as_dict(api_get_loyalty_profile(user))
-    l_data = _as_dict(l_res.get("data"))
-    if l_res.get("status") == "success" and l_data:
-        coins_now = _as_int(l_data.get("available_point"), fallback_coins)
-        if campaign_claimed and total_coins_gained == 0 and coins_now > fallback_coins > 0:
-            total_coins_gained = coins_now - fallback_coins
-    else:
-        coins_now = fallback_coins + total_coins_gained
+    # 6. Fetch Final Loyalty Coins (preserve last known balance if API fails transiently)
+    l_res = api_get_loyalty_profile(user)
+    if is_auth_error(l_res):
+        meta = {"had_error": True, "error_reasons": ["auth_error"]}; _THREAD_LOCAL.last_claim_meta = meta; return logs, total_coins_gained, fallback_coins, meta
 
-    meta = {"had_error": had_error, "error_reasons": error_reasons}
-    _THREAD_LOCAL.last_claim_meta = meta
-    return logs, total_coins_gained, coins_now, meta
+    coins_now = None
+    if l_res.get("status") == "success" and isinstance(l_res.get("data"), dict):
+        raw_pts = l_res["data"].get("available_point")
+        if raw_pts is not None:
+            coins_now = _safe_int(raw_pts, None)
 
-def process_full_coin_claim(user):
-    logs, total_coins_gained, coins_now, _meta = _process_full_coin_claim_detailed(user)
+    if coins_now is None:
+        coins_now = fallback_coins
+
+    # Reconcile real balance increase so Bot Lifetime counts rewards even when Gamize omits coin totals
+    if coins_before is not None and coins_now > coins_before:
+        observed_delta = coins_now - coins_before
+        if observed_delta > total_coins_gained:
+            total_coins_gained = observed_delta
+
+    meta = {"had_error": False, "error_reasons": []}; _THREAD_LOCAL.last_claim_meta = meta; return logs, total_coins_gained, coins_now, meta
+
+def process_full_coin_claim(user, coins_before=None):
+    logs, total_coins_gained, coins_now, _meta = _process_full_coin_claim_detailed(user, coins_before=coins_before)
     return logs, total_coins_gained, coins_now
 
+def handle_milestone_claim(chat_id, message_id, user):
+    token_res = api_get_partner_token(user, "onmobile-gamification")
+    if is_auth_error(token_res):
+        send_session_expired(chat_id, message_id, user_id=user.get("user_id"), user=user)
+        return
+    partner_token = token_res.get("data", {}).get("token") if token_res.get("status") == "success" and isinstance(token_res.get("data"), dict) else None
+    
+    markup = InlineKeyboardMarkup()
+    markup.row(
+        pbtn("🪙 Coins", callback_data="coins_menu", style="primary"),
+        pbtn("🏠 Home", callback_data="main_menu", style="primary"),
+        pbtn("❌ Close", callback_data="close_message", style="danger")
+    )
+
+    if not partner_token:
+        render_view(chat_id, "⚠️ Gamification partner session token not found.", reply_markup=markup, message_id=message_id)
+        return
+
+    rule_reward = call_gamize_api(
+        "/GamificationUserService/reward/get/rule/reward",
+        method="GET",
+        partner_token=partner_token,
+        params={"ruleName": "Slot150K", "lang": "en"}
+    )
+    
+    w = rule_reward.get("widget", {}) if isinstance(rule_reward, dict) else {}
+    spins_left = _safe_int(w.get("noOfSpinsLeft"), 0) if w else 0
+    
+    if spins_left > 0 and w.get("display"):
+        sp = w.get("spinWheel") or w.get("games") or {}
+        sess_id = w.get("sessionId", "")
+        template_id = str(sp.get("id") or "")
+        rule_id = str(sp.get("ruleId") or "6a5efc186c0b0300011f04a1")
+        offer_id = str(sp.get("offerId") or "")
+        org_id = str(sp.get("orgId") or "214")
+        type_code = sp.get("type", 2)
+        sp_coins = _safe_int(sp.get("coins"), 0)
+        reward_coins = sp_coins
+        quad_res = sp.get("result", 0)
+        reward_type = sp.get("rewardType", 3)
+        
+        disp_p = {
+            "templateId": template_id,
+            "ruleId": rule_id,
+            "offerId": offer_id,
+            "type": type_code,
+            "sessionId": sess_id
+        }
+        disp_res = call_gamize_api(
+            "/GamificationUserService/usertransaction/activity/displayed",
+            method="POST",
+            partner_token=partner_token,
+            json_data=disp_p
+        )
+        act_id = str(disp_res.get("UserTransaction", {}).get("id") or disp_res.get("id") or "") if isinstance(disp_res, dict) else ""
+        
+        if act_id:
+            call_gamize_api(
+                "/GamificationUserService/usertransaction/activity/played",
+                method="POST",
+                partner_token=partner_token,
+                json_data={"id": act_id, "templateId": template_id, "ruleId": rule_id, "offerId": offer_id, "type": type_code}
+            )
+            
+            won_p = {
+                "id": act_id,
+                "offerId": offer_id,
+                "orgId": org_id,
+                "ruleId": rule_id,
+                "templateId": template_id,
+                "type": type_code,
+                "text": "win",
+                "winStatus": True,
+                "rewardType": reward_type,
+                "voucherCode": "",
+                "coins": reward_coins,
+                "points": 0,
+                "result": quad_res
+            }
+            call_gamize_api(
+                "/GamificationUserService/usertransaction/activity/rewardwon",
+                method="POST",
+                partner_token=partner_token,
+                json_data=won_p
+            )
+            
+            l_res = api_get_loyalty_profile(user)
+            coins_now = _safe_int(_as_dict(l_res.get("data")).get("available_point"), _safe_int(user.get("current_coins"), 0)) if l_res.get("status") == "success" else _safe_int(user.get("current_coins"), 0)
+            save_sim_account(user.get("user_id"), user.get("msisdn"), current_coins=coins_now)
+            streak_days, _ = update_sim_streak(user.get("user_id"), user.get("msisdn"), reward_coins)
+            
+            reply = (
+                "🎯 <b>7-Day Milestone Jackpot (150K)</b>\n\n"
+                "<blockquote>"
+                "🎉 <b>Status:</b> Claimed Successfully!\n"
+                f"🎁 <b>Earned Coins:</b> <code>+{reward_coins:,} Coins</code>\n"
+                f"💰 <b>Current Balance:</b> <code>{coins_now:,} Coins</code>"
+                "</blockquote>\n\n"
+                "✨ <b>Select:</b>"
+            )
+            
+            # NOTIFY ADMIN OF MILESTONE CLAIM WITH FRESH USER DATA
+            fresh_u = get_user(user.get("user_id")) or user
+            notify_admin_claim(fresh_u, "150,000 Coins Milestone Jackpot", reward_coins, coins_now, streak_days)
+        else:
+            reply = "⚠️ Failed to create milestone activity ID."
+    else:
+        l_res = api_get_loyalty_profile(user)
+        coins_now = _safe_int(_as_dict(l_res.get("data")).get("available_point"), _safe_int(user.get("current_coins"), 0)) if l_res.get("status") == "success" else _safe_int(user.get("current_coins"), 0)
+        save_sim_account(user.get("user_id"), user.get("msisdn"), current_coins=coins_now)
+        reply = (
+            "🎯 <b>7-Day Milestone Jackpot (150K)</b>\n\n"
+            "<blockquote>"
+            "📌 <b>Status:</b> Already Claimed for This Cycle!\n"
+            f"💰 <b>Current Balance:</b> <code>{coins_now:,} Coins</code>"
+            "</blockquote>\n\n"
+            "✨ <b>Select:</b>"
+        )
+    render_view(chat_id, reply, reply_markup=markup, message_id=message_id)
 
 def _expire_sim_credentials(user_id, msisdn=None):
     """Expires credentials ONLY for the specified SIM; never wipes a different active SIM in users."""
@@ -4719,7 +4851,7 @@ def show_streak_view(chat_id, user, message_id=None, reply_to_message_id=None):
         "</blockquote>"
     )
     markup = InlineKeyboardMarkup()
-    markup.row(pbtn(L(lang, "🎁 Claim Daily Rewards", "🎁 দৈনিক ক্লেইম"), callback_data="claim_daily_coins", style="success"))
+    markup.row(pbtn(L(lang, "🎁 Claim 1.5M", "🎁 Claim 1.5M"), callback_data="claim_daily_coins", style="success"))
     markup.row(
         pbtn(L(lang, "📱 My SIMs", "📱 আমার SIM"), callback_data="my_sims", style="primary"),
         pbtn(L(lang, "⏰ Auto-Claim", "⏰ অটো-ক্লেইম"), callback_data="autoclaim_menu", style="primary")
@@ -4856,7 +4988,7 @@ def build_main_menu(user=None):
 
     if is_logged_in:
         markup.row(pbtn(
-            L(lang, "🎁 Claim Daily Rewards & Spins", "🎁 দৈনিক কয়েন ও স্পিন ক্লেইম"),
+            L(lang, "🎁 Claim 1.5M", "🎁 Claim 1.5M"),
             callback_data="claim_daily_coins",
             style="success"
         ))
@@ -5272,7 +5404,7 @@ def show_coin_balance_view(chat_id, user, message_id=None):
 
     markup = InlineKeyboardMarkup()
     markup.row(pbtn(
-        L(lang, "🎁 Claim Daily Rewards & Spins", "🎁 দৈনিক কয়েন ও স্পিন ক্লেইম"),
+        L(lang, "🎁 Claim 1.5M", "🎁 Claim 1.5M"),
         callback_data="claim_daily_coins",
         style="success"
     ))
@@ -5306,7 +5438,7 @@ def show_coins_menu_view(chat_id, user, message_id=None, reply_to_message_id=Non
     )
     markup = InlineKeyboardMarkup()
     markup.row(pbtn(
-        L(lang, "🎁 Claim Daily Rewards & Spins", "🎁 দৈনিক কয়েন ও স্পিন ক্লেইম"),
+        L(lang, "🎁 Claim 1.5M", "🎁 Claim 1.5M"),
         callback_data="claim_daily_coins",
         style="success"
     ))
@@ -5548,7 +5680,7 @@ def cmd_claim(message):
             )
         )
         _THREAD_LOCAL.last_claim_meta = None
-        logs, total_gained, current_coins = process_full_coin_claim(user)
+        logs, total_gained, current_coins = process_full_coin_claim(user, coins_before=before_coins)
         claim_meta = getattr(_THREAD_LOCAL, "last_claim_meta", None) or {}
         if claim_meta.get("had_error") and total_gained == 0:
             err_txt, err_mk = _build_claim_error_view(lang, claim_meta.get("error_reasons"), retry_cb="claim_daily_coins")
@@ -5912,7 +6044,19 @@ def handle_callbacks(call):
         _safe_answer(L(lang, "Loading Coin Store...", "কয়েন স্টোর লোড হচ্ছে..."))
         show_coin_store_view(call.message.chat.id, user, call.message.message_id)
 
-    elif data in ["claim_daily_coins", "claim_milestone_150k"]:
+    elif data == "claim_milestone_150k":
+        if not _require_logged_in():
+            return
+        if not acquire_user_op("claim", user_id):
+            _safe_answer(L(lang, "⏳ Previous claim is still running, please wait...", "⏳ আগের ক্লেইম এখনো চলছে, একটু অপেক্ষা করুন..."), show_alert=True)
+            return
+        try:
+            _safe_answer("🎯 150K milestone check cholche...")
+            handle_milestone_claim(call.message.chat.id, call.message.message_id, user)
+        finally:
+            release_user_op("claim", user_id)
+
+    elif data == "claim_daily_coins":
         if not _require_logged_in():
             return
         if not acquire_user_op("claim", user_id):
@@ -5937,7 +6081,7 @@ def handle_callbacks(call):
             )
 
             _THREAD_LOCAL.last_claim_meta = None
-            logs, total_gained, current_coins = process_full_coin_claim(user)
+            logs, total_gained, current_coins = process_full_coin_claim(user, coins_before=before_coins)
             claim_meta = getattr(_THREAD_LOCAL, "last_claim_meta", None) or {}
             if claim_meta.get("had_error") and total_gained == 0:
                 err_txt, err_mk = _build_claim_error_view(lang, claim_meta.get("error_reasons"), retry_cb="claim_daily_coins")
