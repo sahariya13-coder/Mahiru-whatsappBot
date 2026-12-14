@@ -1378,7 +1378,7 @@ persistentDataReady.then(async () => {
     try {
         require('./lib/subBots').initSubBots({
             handleMessages, handleGroupParticipantUpdate, handleStatus,
-            notify: (text) => require('./lib/telegramControl').sendTelegramNotice(text),
+            notify: (text, opts) => require('./lib/telegramControl').sendTelegramNotice(text, null, opts || {}),
             notifyError: (errs, source) => notifyOwnerError(errs, source),
             notifyEvent: (ev) => require('./lib/telegramControl').notifySubBotEvent(ev)
         });

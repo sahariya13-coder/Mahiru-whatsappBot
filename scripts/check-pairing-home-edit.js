@@ -48,7 +48,7 @@ const editFor = (chatId, messageId) => sent.find(c =>
                 8: { messageId: 44, number: '8801700000002', name: 'Fake', chatId: '222', pairing: true },
                 9: { messageId: 45, number: '8801700000003', name: 'Fake', chatId: '222', pairing: true }
             },
-            subAdmins: { 8: '222', 9: '222' }
+            subAdmins: { 7: '111', 8: '222', 9: '222' }
         }));
         sent.length = 0;
         await tc.notifySubBotEvent({ type: 'connected', slot: 7, number: '8801700000001', name: 'Fake' });

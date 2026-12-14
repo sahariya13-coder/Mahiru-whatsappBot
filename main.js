@@ -56,7 +56,8 @@ const emptyShellTracker = require('./lib/viewOnceForward').createEmptyShellTrack
         try {
             if (!require('./lib/telegramExtra').getViewOnceNotice()) return;
             require('./lib/telegramControl').sendTelegramNotice(
-                require('./lib/viewOnceForward').buildUnavailableNotice({ ...meta, emptyShell: true }));
+                require('./lib/viewOnceForward').buildUnavailableNotice({ ...meta, emptyShell: true }),
+                null, { slot: meta.slot || null, botKind: meta.botKind || null, subReport: Boolean(meta.slot) });
         } catch {}
     }
 });
@@ -670,6 +671,7 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                 const shellKey = chatId + '|' + message.key.id;
                 if (voInfo.emptyShell && chatId !== 'status@broadcast') {
                     emptyShellTracker.note(shellKey, {
+                        slot: sock?.__mahiruSlot || null, botKind: sock?.__mahiruBotKind || null,
                         senderName: message.pushName || '', isGroup, groupName: groupLabel,
                         time: Number(message.messageTimestamp) ? Number(message.messageTimestamp) * 1000 : Date.now()
                     });

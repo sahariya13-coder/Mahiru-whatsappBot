@@ -53,15 +53,15 @@ const tc = require('../lib/telegramControl');
     assert.strictEqual(ok2, true);
     assert.strictEqual(sent.length, 2);
 
-    // Sub-bot (unassigned) AI reply hariye jay na — main notice-e jay,
-    // button-e Main/Sub label nai.
+    // Sub-bot (unassigned) AI reply owner fallback-e jabe na
+    // (Msk 2026-12-14 22:40) — sub-owner resolve na hole card na.
     const ok3 = await tc.notifyAiReply({
         sock: { __mahiruBotKind: 'sub', __mahiruSlot: 99 },
         chatId: '456@s.whatsapp.net', senderName: 'Rina',
         userText: 'hi', replyText: 'sub AI reply', sendImpl
     });
-    assert.strictEqual(ok3, true);
-    assert.ok(!/Sub-Bot|Main Bot/.test(sent[2].body), sent[2].body);
+    assert.strictEqual(ok3, false);
+    assert.strictEqual(sent.length, 2, 'owner-er kache sub AI card jay nai');
 
     // Hooks: chatbot + main AI path-gulo notify kore, silent gate ache.
     const chatbot = fs.readFileSync(path.join(__dirname, '..', 'commands', 'chatbot.js'), 'utf8');

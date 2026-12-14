@@ -38,14 +38,14 @@ const allText = () => JSON.stringify(sent);
     }
 
     // 2) Sub logout: nijer user (444) automatic Pair prompt pabe
-    //    (number chaibe), owner (111) copy pabe, onno keu na.
+    //    (number chaibe), owner (111) copy pabe na (final routing), onno keu na.
     tc.setSubAdmin(1, '444');
     sent.length = 0;
     const ok = await tc.notifySubBotEvent({ type: 'logged-out', slot: 1, code: 401, mode: 'on' });
     assert.strictEqual(ok, true, 'logout prompt delivered');
     const chats = sent.map(s => String(s.body.chat_id));
     assert.ok(chats.includes('444'), 'nijer user prompt pelo');
-    assert.ok(chats.includes('111'), 'owner copy pelo');
+    assert.ok(!chats.includes('111'), 'owner copy pelo na');
     assert.ok(allText().includes('subadd'), 'Pair button (number chaibe)');
     assert.ok(allText().includes('আবার login করতে Pair button'), 're-login prompt text');
     assert.ok(!allText().includes('substatus:1'), 'ager manage/Connected card na');
