@@ -1,0 +1,118 @@
+'use strict';
+// Customizable button system (Msk 2026-12-15): channel post-e nirdishto
+// text thakle text sore button row-te, tap-e link. CRUD + send + edit.
+const assert = require('assert');
+const fs = require('fs'); const os = require('os'); const path = require('path');
+const cw = require('../lib/channelToWhatsApp');
+(async () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cwb-')), 'm.json');
+    // Seed entry prothomei ache, delete korle ar fire asbe na
+    let entries = cw.listButtons(file);
+    assert.strictEqual(entries.length, 1);
+    assert.strictEqual(entries[0].text, 'Set-up video');
+    assert(entries[0].enabled && /^https:\/\//.test(entries[0].url));
+    const seedUrl = entries[0].url;
+    // CRUD: add / duplicate / invalid / edit text+link / toggle / delete
+    const add = cw.addButton({ text: 'Download', url: 'https://example.com/dl' }, file);
+    assert(add.ok, JSON.stringify(add));
+    assert.strictEqual(cw.addButton({ text: 'download', url: 'https://example.com/x' }, file).ok, false);
+    assert.strictEqual(cw.addButton({ text: 'X', url: 'not-a-link' }, file).ok, false);
+    assert.strictEqual(cw.addButton({ text: '', url: 'https://example.com' }, file).ok, false);
+    assert(cw.updateButton(add.entry.id, { text: 'Download Now' }, file).ok);
+    assert(cw.updateButton(add.entry.id, { url: 'https://example.com/dl2' }, file).ok);
+    assert.strictEqual(cw.updateButton(add.entry.id, { url: 'ftp://x' }, file).ok, false);
+    assert(cw.updateButton(add.entry.id, { enabled: false }, file).ok);
+    entries = cw.listButtons(file);
+    assert.strictEqual(entries.length, 2);
+    assert.strictEqual(entries[1].enabled, false);
+    // applyButtons: matched text + plain URL sore jay, baki lekha thake
+    let r = cw.applyButtons(`*File ready*\n\n*Set-up video*  ${seedUrl}\nAdmin @MSKBro0`, entries);
+    assert.strictEqual(r.buttons.length, 1);
+    assert(!r.text.includes('Set-up video') && !r.text.includes(seedUrl), r.text);
+    assert(r.text.includes('*File ready*') && r.text.includes('Admin @MSKBro0'), r.text);
+    // Onno text-e button na, lekha hubuhu
+    r = cw.applyButtons('Hello sobai, notun update asche', entries);
+    assert.strictEqual(r.buttons.length, 0);
+    assert.strictEqual(r.text, 'Hello sobai, notun update asche');
+    // OFF entry match kore na; word-er bhitorer ongsho match na
+    r = cw.applyButtons('Download Now please', entries);
+    assert.strictEqual(r.buttons.length, 0);
+    r = cw.applyButtons('Set-up videos dekho', entries);
+    assert.strictEqual(r.buttons.length, 0);
+    // Ekadhik entry match hole prottekta button
+    cw.updateButton(add.entry.id, { enabled: true }, file);
+    entries = cw.listButtons(file);
+    r = cw.applyButtons('Set-up video\nDownload Now\nBaki lekha', entries);
+    assert.strictEqual(r.buttons.length, 2);
+    assert.strictEqual(r.text, 'Baki lekha');
+    // Text post send: interactive cta_url row, body-te text nai, card na
+    const relays = [], sent = [];
+    const sock = { user: { id: '111@s.whatsapp.net' },
+        sendMessage: async (jid, payload) => { sent.push([jid, payload]); return { key: { id: 'S' + sent.length, remoteJid: jid }, message: { conversation: payload.text || '' } }; },
+        relayMessage: async (jid, message, opts) => { relays.push([jid, message, opts]); } };
+    const deps = { file, buttonEntries: entries };
+    let rec = await cw.sendPostToGroup(sock, '111@g.us', { text: 'x' },
+        `*File ready*\n*Set-up video* ${seedUrl}`, deps);
+    assert.strictEqual(rec.kind, 'button');
+    assert.strictEqual(relays.length, 1);
+    const im = relays[0][1].viewOnceMessage.message.interactiveMessage;
+    assert.strictEqual(im.body.text, '*File ready*');
+    const btn = JSON.parse(im.nativeFlowMessage.buttons[0].buttonParamsJson);
+    assert.strictEqual(im.nativeFlowMessage.buttons[0].name, 'cta_url');
+    assert.strictEqual(btn.display_text, 'Set-up video');
+    assert.strictEqual(btn.url, seedUrl);
+    assert(!JSON.stringify(im).includes('externalAdReply'));
+    assert.strictEqual(relays[0][2].additionalNodes[0].tag, 'biz');
+    // Media caption-e button: header-e image, body caption, button row
+    const mediaDeps = { ...deps,
+        prepareMedia: async (payload) => ({ imageMessage: { caption: payload.caption, mimetype: 'image/jpeg' } }) };
+    rec = await cw.sendPostToGroup(sock, '111@g.us',
+        { media: { type: 'image', buffer: Buffer.from([1]), mimetype: 'image/jpeg' } },
+        'Photo caption\nSet-up video', mediaDeps);
+    assert.strictEqual(rec.kind, 'image');
+    const im2 = relays[1][1].viewOnceMessage.message.interactiveMessage;
+    assert(im2.header.imageMessage && im2.header.hasMediaAttachment);
+    assert.strictEqual(im2.body.text, 'Photo caption');
+    assert.strictEqual(JSON.parse(im2.nativeFlowMessage.buttons[0].buttonParamsJson).display_text, 'Set-up video');
+    // Relay na thakle fallback: link shoho text, post hariye jay na
+    const noRelay = { sendMessage: sock.sendMessage };
+    rec = await cw.sendPostToGroup(noRelay, '111@g.us', { text: 'x' }, 'Lekha\nSet-up video', deps);
+    assert.strictEqual(rec.kind, 'text');
+    assert(sent[sent.length - 1][1].text.includes(seedUrl));
+    // Edit sync: button post edit hole interactive editedMessage,
+    // entry OFF hole plain text-e fire jay
+    const entry = { waKey: { id: 'K1', remoteJid: '111@g.us' }, groupJid: '111@g.us',
+        kind: 'button', mediaType: '', proto: rec.proto, textLinks: [] };
+    let out = await cw.editWhatsAppPost(sock, entry, 'Notun lekha\nSet-up video', deps, { textLinks: [] });
+    assert.strictEqual(out.mode, 'button-edit');
+    const protoMsg = relays[relays.length - 1][1].protocolMessage;
+    assert.strictEqual(protoMsg.type, 14);
+    assert.strictEqual(protoMsg.editedMessage.interactiveMessage.body.text, 'Notun lekha');
+    cw.updateButton(entries[0].id, { enabled: false }, file);
+    out = await cw.editWhatsAppPost(sock, entry, 'Notun lekha\nSet-up video',
+        { ...deps, buttonEntries: cw.listButtons(file) }, { textLinks: [] });
+    assert.strictEqual(out.mode, 'protocol-edit');
+    assert.strictEqual(relays[relays.length - 1][1].protocolMessage.editedMessage.conversation,
+        'Notun lekha\nSet-up video');
+    cw.updateButton(entries[0].id, { enabled: true }, file);
+    // End-to-end channel post: seed text thakle button, record-e snapshot
+    cw.addMapping({ channelUsername: 'msknet0', groupJid: '111@g.us', groupName: 'Bot test' }, file);
+    const e2eDeps = { file, getSock: () => sock, token: 'T', noAlbumCollect: true,
+        generateReply: async () => ({ ok: false }), tgApi: async () => ({}), fetchImpl: fetch };
+    const res = await cw.processChannelPost({ channel_post: { message_id: 5,
+        chat: { id: -1001, username: 'msknet0', title: 'Msk' },
+        text: `File ready ache sobai nao taratari\n*Set-up video* ${seedUrl}` } }, e2eDeps);
+    assert(res.results[0].sent, JSON.stringify(res));
+    const im3 = relays[relays.length - 1][1].viewOnceMessage.message.interactiveMessage;
+    assert(!im3.body.text.includes('Set-up video'), im3.body.text);
+    assert.strictEqual(JSON.parse(im3.nativeFlowMessage.buttons[0].buttonParamsJson).url, seedUrl);
+    const data = cw.load(file);
+    const postRec = Object.values(data.posts)[0];
+    assert.strictEqual(postRec.buttons.length, 1);
+    assert.strictEqual(postRec.buttons[0].text, 'Set-up video');
+    // Delete seed -> ar seed fire asbe na (buttons: [] save thake)
+    assert(cw.deleteButton(entries[0].id, file));
+    assert(cw.deleteButton(add.entry.id, file));
+    assert.strictEqual(cw.listButtons(file).length, 0);
+    console.log('check-chanwa-buttons OK');
+})().catch(e => { console.error(e); process.exit(1); });
