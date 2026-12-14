@@ -46,7 +46,7 @@ cleanup();
 // edits the 'generate হচ্ছে' message itself, no separate LOGGED OUT card.
 // sock.user is set by requestPairingCode, so it cannot classify 401.
 assert.ok(!sub.includes('!entry.registered && !sock.user'), 'sock.user diye 401 classify na');
-assert.ok(sub.includes("entry.status === 'pairing' || !!entry.pairingCode || !entry.registered"), 'pairing obosthay 401 = pairing-failed');
+assert.ok(sub.includes("!registeredNow && (entry.status === 'pairing' || !!entry.pairingCode || !entry.registered)"), 'pairing obosthay 401 = pairing-failed, registered hole na');
 assert.ok(sub.includes('opts.onPairingStart?.(slot)'), 'slot jana matroi generate message track');
 assert.ok(tc.includes('const pairingGenerate = async'), 'generate message capture helper');
 assert.ok(tc.includes('if (genId) editMessageId = genId'), 'code/error generate message-ei edit');

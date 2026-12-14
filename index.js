@@ -43,7 +43,17 @@ function getErrorInfo(args) {
     const name = errorObject?.name || (detail.match(/\b(TypeError|ReferenceError|SyntaxError|RangeError|Error|FetchError|AxiosError)\b/) || [])[0] || 'Error';
     const message = errorObject?.message || detail.replace(/^.*?(?:Error|ERROR)[:\s-]*/i, '').slice(0, 500);
     const stack = errorObject?.stack || detail;
-    const location = (stack.match(/(?:at .*?\()?((?:[A-Za-z]:)?[^\s()]+\.js:\d+:\d+)/) || [])[1] || 'লগে ফাইল/লাইন পাওয়া যায়নি';
+    let location = (stack.match(/(?:at .*?\()?((?:[A-Za-z]:)?[^\s()]+\.js:\d+(?::\d+)?)/) || [])[1];
+    if (!location) {
+        // console.error('...', e.message) loses the original stack;
+        // fall back to the caller frame so report still names a file.
+        const frames = String(new Error().stack || '').split('\n').slice(1);
+        for (const frame of frames) {
+            const m = frame.match(/((?:[A-Za-z]:)?[^\s()]+\.js:\d+:\d+)/);
+            if (m && !/getErrorInfo|notifyOwnerError/.test(frame)) { location = m[1]; break; }
+        }
+    }
+    location = location || 'লগে ফাইল/লাইন পাওয়া যায়নি';
     return { name, message, stack, location, detail };
 }
 
@@ -610,6 +620,10 @@ async function createXeonBotInc() {
         // Baileys is emitting a final creds.update event.
         XeonBotInc.ev.on('creds.update', async () => {
             if (authSessionInvalidated) return;
+            // Track save: pair-success 515/401 close can race it, and
+            // close handler must not classify just-paired creds as
+            // unregistered from stale disk state and archive them.
+            XeonBotInc.__mahiruCredsSavePromise = (async () => {
             try {
                 await saveCreds();
             } catch (error) {
@@ -618,6 +632,8 @@ async function createXeonBotInc() {
                 }
                 console.error('[SESSION] Could not save WhatsApp credentials:', error?.message || error);
             }
+            })();
+            await XeonBotInc.__mahiruCredsSavePromise;
         })
 
     store.bind(XeonBotInc.ev)
@@ -816,6 +832,12 @@ async function createXeonBotInc() {
             }
             XeonBotInc.__mahiruConnectionState = 'close';
             activeSocket = null
+            // Wait for in-flight creds save (pair-success race) before
+            // classifying the session from disk.
+            if (XeonBotInc.__mahiruCredsSavePromise) {
+                await Promise.race([XeonBotInc.__mahiruCredsSavePromise,
+                    new Promise(resolve => setTimeout(resolve, 3000))]).catch(() => {});
+            }
 
             const disconnectError = lastDisconnect?.error
             const statusCode = disconnectError?.output?.statusCode ?? disconnectError?.data?.statusCode

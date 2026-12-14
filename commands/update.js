@@ -241,6 +241,36 @@ function copyRecursive(src, dest, ignore = [], relative = '', outList = []) {
     }
 }
 
+// Zip overlay only overwrites files present in the zip; a file deleted
+// or renamed in the repo stayed on the host forever and could still be
+// loaded (stale code -> e.g. "formatDhakaTime is not defined" from an
+// old file while repo imports are correct). After copying, archive
+// stale .js files in code dirs that the new zip no longer contains
+// (rename into .mahiru-backup/, never hard-delete; runtime dirs and
+// settings.js untouched).
+function pruneStaleCodeFiles(srcRoot, destRoot = process.cwd()) {
+    const codeDirs = ['lib', 'commands', 'scripts'];
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const archiveRoot = path.join(destRoot, '.mahiru-backup', `update-stale-${stamp}`);
+    const pruned = [];
+    const walk = (rel) => {
+        const destDir = path.join(destRoot, rel);
+        if (!fs.existsSync(destDir)) return;
+        for (const entry of fs.readdirSync(destDir, { withFileTypes: true })) {
+            const relPath = path.join(rel, entry.name);
+            if (entry.isDirectory()) { walk(relPath); continue; }
+            if (!entry.name.endsWith('.js')) continue;
+            if (fs.existsSync(path.join(srcRoot, relPath))) continue;
+            const dest = path.join(archiveRoot, relPath);
+            fs.mkdirSync(path.dirname(dest), { recursive: true });
+            fs.renameSync(path.join(destRoot, relPath), dest);
+            pruned.push(relPath.replace(/\\/g, '/'));
+        }
+    };
+    for (const dir of codeDirs) walk(dir);
+    return pruned;
+}
+
 async function updateViaZip(sock, chatId, message, zipOverride) {
     const zipUrl = (zipOverride || settings.updateZipUrl || process.env.UPDATE_ZIP_URL || '').trim();
     if (!zipUrl) {
@@ -270,6 +300,8 @@ async function updateViaZip(sock, chatId, message, zipOverride) {
         preservedBotOwner = currentSettings && currentSettings.botOwner ? String(currentSettings.botOwner) : null;
     } catch {}
     copyRecursive(srcRoot, process.cwd(), ignore, '', copied);
+    const prunedStale = pruneStaleCodeFiles(srcRoot, process.cwd());
+    if (prunedStale.length) console.log('[update] stale code file archived:', prunedStale.join(', '));
     if (preservedOwner) {
         try {
             const settingsPath = path.join(process.cwd(), 'settings.js');
@@ -388,6 +420,7 @@ module.exports.backupBeforeUpdate = backupBeforeUpdate;
 module.exports.restartProcess = restartProcess;
 module.exports.updateViaGit = updateViaGit;
 module.exports.parsePorcelain = parsePorcelain;
+module.exports.pruneStaleCodeFiles = pruneStaleCodeFiles;
 module.exports.expectedError = expectedError;
 
 
