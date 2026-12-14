@@ -1036,12 +1036,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             }
         }
 
-        let accessData = {};
-        try {
-            accessData = JSON.parse(fs.readFileSync('./data/messageCount.json'));
-        } catch (error) {
-            console.error('Error checking access mode:', error);
-        }
+        const accessData = privateMode.readAccessData(); // ROOT/data — Telegram mode toggle-er same file
         const legacyMode = accessData.isPublic === false ? 'private' : 'public';
         const groupMode = accessData.groupMode || legacyMode;
         const inboxMode = accessData.inboxMode || legacyMode;
@@ -1247,7 +1242,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             }
 
             // Manual human takeover suppresses automatic AI replies in this private inbox.
-            if (!isGroup && !message.key.fromMe && takeoverControl.isEnabled(chatId)) return;
+            if (!isGroup && !message.key.fromMe && takeoverControl.isEnabled(chatId)) { console.log('[MAHIRU AI] Skipped: ei inbox-e human takeover ON — .takeover off dile AI reply chalu hobe'); return; }
 
             // Mahiru AI access control remains the fallback for ordinary conversations.
             if (isPublic || isOwnerOrSudoCheck) {

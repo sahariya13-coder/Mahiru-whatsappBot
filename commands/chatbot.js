@@ -228,7 +228,10 @@ function getSafeHealerSnapshot() {
 // ==================================================
 // ১. ২৫৬MB RAM-টিউনড টাইট লিমিট ও কনফিগারেশন
 // ==================================================
-const CONFIG_FILE = path.join(process.cwd(), 'data', 'chatbot_pro_config.json');
+// ROOT-based (cwd na): host cwd alada hole Telegram mode toggle-er
+// sathe desync hoto — inbox public set korleo chatbot off-i thakto.
+const CONFIG_FILE = path.join(__dirname, '..', 'data', 'chatbot_pro_config.json');
+const LEGACY_CONFIG_FILE = path.join(process.cwd(), 'data', 'chatbot_pro_config.json');
 const DEBOUNCE_TEXT_MS = 450;
 
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
@@ -253,7 +256,7 @@ const callAlertMap = new Map();
 
 const BOT_AUTOMATION_RE = /\bANTILINK\s+REPORT\b|\bwarning\s+\d+\s*\/\s*\d+\s+for\s+sending\s+links\b|\bDeleted\s+Link\s+Message\s*:/i;
 
-const loadedConfig = loadJson(CONFIG_FILE, {});
+const loadedConfig = (() => { const c = loadJson(CONFIG_FILE, {}); return (c && Object.keys(c).length) ? c : loadJson(LEGACY_CONFIG_FILE, {}); })();
 let botConfig = {
     version: getVersionClean(),
     globalEnabled: typeof loadedConfig?.globalEnabled === 'boolean' ? loadedConfig.globalEnabled : true,
@@ -319,6 +322,18 @@ function saveConfig() {
     }
     saveJson(CONFIG_FILE, botConfig);
 }
+
+// Chatbot global ON/OFF dui store-e thake: botConfig (ei file) +
+// memoryEngine profileStore. Ekta set kore onnota na korlei inbox
+// public thakleo AI reply bondho thakto (group cholto) — Msk
+// 2026-12-14 17:02. Sob global on/off ekhan diyei jabe.
+function setChatbotGlobalEnabled(enabled) {
+    botConfig.globalEnabled = Boolean(enabled);
+    saveConfig();
+    try { memoryEngineMod?.setGlobalBotEnabled?.(Boolean(enabled)); } catch {}
+    return botConfig.globalEnabled;
+}
+function getChatbotGlobalEnabled() { return botConfig.globalEnabled !== false; }
 
 // ==================================================
 // ২. স্ট্রিক্ট রুট সিকিউরিটি, ওনার-লক ও বট-টু-বট ফায়ারওয়াল
@@ -2117,7 +2132,7 @@ async function handleChatbotCommand(sock, chatId, message, match = '') {
     const senderId = message?.key?.participant || message?.key?.remoteJid || 'owner';
 
     if (cmd === 'on' || cmd === 'back' || cmd === 'resume') {
-        botConfig.globalEnabled = true;
+        setChatbotGlobalEnabled(true); // botConfig + memoryEngine duitai sync
         setChatDisabled(chatId, chatKey, false);
         if (chatId.endsWith('@g.us')) {
             botConfig.enabledGroups[chatId] = true;
@@ -2127,7 +2142,7 @@ async function handleChatbotCommand(sock, chatId, message, match = '') {
         return safeSend(sock, chatId, { text: `✅ এই চ্যাটে *${id.assistantName} v${ver}* চালু হয়েছে!` }, { quoted: message });
     }
     if (cmd === 'onall') {
-        botConfig.globalEnabled = true;
+        setChatbotGlobalEnabled(true);
         botConfig.disabledChats = {};
         saveConfig();
         if (memoryEngineMod?.listInboxStatuses) {
@@ -2306,5 +2321,7 @@ module.exports = {
     handleCmdControlCommand,
     handleGuardCommand,
     handleOwnerRulesCommand,
-    pruneChatbotMemory
+    pruneChatbotMemory,
+    setChatbotGlobalEnabled,
+    getChatbotGlobalEnabled
 };
