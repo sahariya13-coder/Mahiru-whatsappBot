@@ -225,9 +225,9 @@ async function reactToStatus(sock, statusKey) {
 }
 
 // Function to handle status updates
-async function handleStatusUpdate(sock, status) {
+async function handleStatusUpdate(sock, status, forceEnabled) {
     try {
-        if (!isAutoStatusEnabled()) {
+        if (!forceEnabled && !isAutoStatusEnabled()) {
             return;
         }
 

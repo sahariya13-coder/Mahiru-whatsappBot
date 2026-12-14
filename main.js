@@ -30,6 +30,11 @@ const { suggestCommand } = require('./lib/commandSuggest');
 const groupAccess = require('./lib/groupAccess');
 const sessionGate = require('./lib/sessionGate'); // session-na-thakle WA command gate
 const privateMode = require('./lib/privateMode');
+// Main/sub parity: sub-bot-er nijer Mode/Toggle (lib/subBotSettings),
+// main-er global setting sub owner bodlate parbe na.
+const subSettings = require('./lib/subBotSettings');
+const botAccessData = (sock) => subSettings.accessData(sock, privateMode.readAccessData());
+const botToggle = (sock, key, globalValue) => subSettings.enabledForSock(sock, key, globalValue);
 const { formatUserLabel, ownerMentionTag } = require('./lib/displayName');
 const { formatDhaka, formatDhakaTime } = require('./lib/timeFormat');
 const OWNER_CONTACT_USERNAME = String(settings.ownerUsername || 'MSKBro0').replace(/^@+/, '');
@@ -451,7 +456,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
         }
 
         if (message.message?.protocolMessage?.type === 0) {
-            await handleMessageRevocation(sock, message);
+            if (botToggle(sock, 'antidelete', true)) await handleMessageRevocation(sock, message, sock?.__mahiruBotKind === 'sub');
             return;
         }
 
@@ -480,7 +485,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
         // not just the late command gate. Inbox recording still runs
         // so Telegram control sees the message; nothing is sent back.
         const privateBlocked = privateMode.isPrivateBlocked({
-            data: privateMode.readAccessData(),
+            data: botAccessData(sock),
             isGroup,
             fromMe: Boolean(message.key.fromMe),
             privileged: Boolean(senderIsOwnerOrSudo)
@@ -571,6 +576,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             const pnCand = senderIdentityCandidates.find(v => v.endsWith('@s.whatsapp.net')) || '';
             const lidCand = senderIdentityCandidates.find(v => v.toLowerCase().endsWith('@lid')) || '';
             require('./lib/telegramInbox').record({
+                botKey: sock?.__mahiruBotKind === 'sub' && sock.__mahiruSlot ? 'sub:' + sock.__mahiruSlot : 'main',
                 chatId, msgId: message.key.id, participant: message.key.participant || '',
                 senderName: message.pushName || '', senderPhone: pnCand.split('@')[0].split(':')[0],
                 senderLid: lidCand, isGroup, fromMe: Boolean(message.key.fromMe),
@@ -599,7 +605,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
         } catch {}
 
         if (privateBlocked) { if (!isGroup) console.log('[MAHIRU AI] Skipped: Inbox Mode private — normal user-e AI reply hobe na, Inbox Mode public dile cholbe'); return; }
-        await handleAutoread(sock, message);
+        if (botToggle(sock, 'autoread', isAutoreadEnabled())) await handleAutoread(sock, message, true);
 
         // ---- Telegram Extra hooks: media forward, alerts, auto-reply, AI, AFK, XP ----
         try {
@@ -790,7 +796,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 // to tic-tac-toe number moves.
                 let menuAccess = {};
                 try {
-                    menuAccess = privateMode.readAccessData();
+                    menuAccess = botAccessData(sock);
                 } catch {}
                 const menuLegacyMode = menuAccess.isPublic === false ? 'private' : 'public';
                 const menuMode = (isGroup ? (menuAccess.groupMode || menuLegacyMode)
@@ -889,11 +895,13 @@ async function handleMessages(sock, messageUpdate, printLog) {
             }
 
             try {
-                fs.mkdirSync(path.dirname(modeFile), { recursive: true });
-                fs.writeFileSync(modeFile, JSON.stringify(modeData, null, 2));
-                // Inbox public = AI reply cholbe: Telegram toggle-er
-                // moto WhatsApp .mode-eo chatbot global sync ON.
-                if (modeData.inboxMode === 'public') {
+                if (sock?.__mahiruBotKind === 'sub' && sock.__mahiruSlot) {
+                    subSettings.setMode(sock.__mahiruSlot, modeData);
+                } else {
+                    fs.mkdirSync(path.dirname(modeFile), { recursive: true });
+                    fs.writeFileSync(modeFile, JSON.stringify(modeData, null, 2));
+                }
+                if (sock?.__mahiruBotKind !== 'sub' && modeData.inboxMode === 'public') {
                     try { require('./commands/chatbot').setChatbotGlobalEnabled(true); } catch {}
                 }
                 console.log('[MODE] Access mode updated:', {
@@ -1028,7 +1036,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             }
         }
 
-        const accessData = privateMode.readAccessData(); // ROOT/data — Telegram mode toggle-er same file
+        const accessData = botAccessData(sock); // ROOT/data — Telegram mode toggle-er same file
         const legacyMode = accessData.isPublic === false ? 'private' : 'public';
         const groupMode = accessData.groupMode || legacyMode;
         const inboxMode = accessData.inboxMode || legacyMode;
@@ -1182,7 +1190,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
         if (!isGroup && !message.key.fromMe && !senderIsSudo && !/^\.mode(?:\s|$)/i.test(userMessage)) {
             try {
                 const pmState = readPmBlockerState();
-                if (pmState.enabled) {
+                if (botToggle(sock, 'pmblocker', pmState.enabled)) {
                     console.log('[MAHIRU AI] Skipped: PM Blocker ON — inbox AI reply bondho, .pmblocker off dile cholbe');
                     await sock.sendMessage(chatId, {
                         text: pmState.message || 'Private messages are blocked. Please contact the owner in groups only.'
@@ -1198,7 +1206,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
         // Handle normal messages
         if (!userMessage.startsWith('.')) {
-            await handleAutotypingForMessage(sock, chatId, rawText || userMessage);
+            if (botToggle(sock, 'autotyping', isAutotypingEnabled())) await handleAutotypingForMessage(sock, chatId, rawText || userMessage, true);
 
             if (isGroup) {
                 await handleTagDetection(sock, chatId, message, senderId);
@@ -1241,7 +1249,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             if (!isPublic && !isOwnerOrSudoCheck && !isGroup) {
                 console.log('[MAHIRU AI] Skipped: Inbox Mode private — AI reply hobe na');
             }
-            if (isPublic || isOwnerOrSudoCheck) {
+            if ((isPublic || isOwnerOrSudoCheck) && botToggle(sock, 'chatbot', true)) {
                 await handleChatbotResponse(
                     sock,
                     chatId,
@@ -1944,7 +1952,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 }
                 let data = {};
                 try {
-                    data = privateMode.readAccessData();
+                    data = botAccessData(sock);
                 } catch (error) {
                     console.error('Error reading access mode:', error);
                 }
@@ -3330,7 +3338,7 @@ async function handleGroupParticipantUpdate(sock, update) {
             }
         }
 
-        const isPublic = privateMode.modeFromData(privateMode.readAccessData(), true) === 'public';
+        const isPublic = privateMode.modeFromData(botAccessData(sock), true) === 'public';
 
         // Notify the owner if the bot itself is removed from a group.
         if (isPublic && (actionName === 'remove' || actionName === 'leave')) {
@@ -3403,7 +3411,7 @@ async function handleGroupParticipantUpdate(sock, update) {
         try {
             const { id, participants, action, source } = update || {};
             const a = String(action || '').trim().toLowerCase();
-            if (privateMode.modeFromData(privateMode.readAccessData(), true) === 'public' &&
+            if (privateMode.modeFromData(botAccessData(sock), true) === 'public' &&
                 (a === 'add' || a === 'invite') && source !== 'groups.upsert' &&
                 typeof id === 'string' && id.endsWith('@g.us')) {
                 await handleJoinEvent(sock, id, participants);
@@ -3422,7 +3430,7 @@ module.exports = {
     handleGroupParticipantUpdate,
     handleStatus: async (sock, status) => {
         try { if (require('./lib/botMode').isWhatsAppSilentSock(sock)) return; } catch {}
-        await handleStatusUpdate(sock, status);
+        if (botToggle(sock, 'autostatus', true)) await handleStatusUpdate(sock, status, sock?.__mahiruBotKind === 'sub');
         const statusMessages = Array.isArray(status?.messages) ? status.messages : [status];
         for (const statusMessage of statusMessages) {
             if (statusMessage?.key?.remoteJid === 'status@broadcast') {

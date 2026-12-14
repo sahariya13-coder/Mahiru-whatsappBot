@@ -171,9 +171,9 @@ function isViewOnceMessage(message) {
 }
 
 // Function to handle autoread functionality
-async function handleAutoread(sock, message) {
+async function handleAutoread(sock, message, forceEnabled) {
     if (isViewOnceMessage(message)) return false;
-    if (isAutoreadEnabled()) {
+    if (forceEnabled || isAutoreadEnabled()) {
         const botNumber = sock.user.id.split(':')[0] + '@s.whatsapp.net';
 
         const isBotMentioned = isBotMentionedInMessage(message, botNumber);

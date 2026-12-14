@@ -102,8 +102,8 @@ function isAutotypingEnabled() {
 }
 
 // Function to handle autotyping for regular messages
-async function handleAutotypingForMessage(sock, chatId, userMessage) {
-    if (isAutotypingEnabled()) {
+async function handleAutotypingForMessage(sock, chatId, userMessage, forceEnabled) {
+    if (forceEnabled || isAutotypingEnabled()) {
         try {
             // Subscribe to presence updates
             await sock.presenceSubscribe(chatId);

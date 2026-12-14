@@ -2015,8 +2015,11 @@ async function handleChatbotResponse(sock, chatId, message, userMessage = '', se
             try { styleLearnerMod?.observeUserMessage?.(chatKey, textRaw, { role: contactRole }); } catch {}
         }
 
-        if (!botConfig.globalEnabled) {
-            console.log('[MAHIRU AI] Skipped: chatbot global OFF — Telegram Toggles > Chatbot ON ba .chatbot on dile AI reply cholbe');
+        // Per-bot chatbot toggle: sub owner nijer bot-er Chatbot
+        // ON/OFF korte parbe, main-er global bodlabe na.
+        const chatbotOn = (() => { try { return require('../lib/subBotSettings').enabledForSock(sock, 'chatbot', botConfig.globalEnabled !== false); } catch { return botConfig.globalEnabled !== false; } })();
+        if (!chatbotOn) {
+            console.log('[MAHIRU AI] Skipped: chatbot OFF — Telegram Toggles > Chatbot ON ba .chatbot on dile AI reply cholbe');
             if (!isGroup && textRaw) saveMemory(chatId, 'user', textRaw, message, 'text');
             return;
         }

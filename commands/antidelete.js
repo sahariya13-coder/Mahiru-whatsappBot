@@ -260,9 +260,9 @@ async function storeMessage(sock, message) {
     }
 }
 
-async function handleMessageRevocation(sock, revocationMessage) {
+async function handleMessageRevocation(sock, revocationMessage, forceEnabled) {
     try {
-        if (!loadAntideleteConfig().enabled) return;
+        if (!forceEnabled && !loadAntideleteConfig().enabled) return;
 
         const originalKey = revocationMessage?.message?.protocolMessage?.key;
         if (!originalKey?.id || !originalKey?.remoteJid) return;
