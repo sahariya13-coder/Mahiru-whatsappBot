@@ -424,7 +424,14 @@ async function handleMessages(sock, messageUpdate, printLog) {
         if (mode === 'off') return;
         if (mode === 'silent') {
             const first = messageUpdate?.messages?.[0];
-            if (!(await require('./lib/silentOwner').isSilentOwnerCommand(sock, first))) return;
+            if (!(await require('./lib/silentOwner').isSilentOwnerCommand(sock, first))) {
+                // Diagnostic (no number/content): sub reply na dile
+                // Altare log-ei karon dekha jabe.
+                if (sock?.__mahiruBotKind === 'sub' && require('./lib/silentOwner').looksLikeCommand(first)) {
+                    console.log(`[SUBBOT ${sock.__mahiruSlot}] Command ignored: Silent ON, sender sub-owner/Bot Owner na`);
+                }
+                return;
+            }
         }
     } catch {}
 
@@ -443,7 +450,10 @@ async function handleMessages(sock, messageUpdate, printLog) {
         // Session gate (Msk 2026-12-13 15:30): paired session na thakle
         // WhatsApp command cholbe na. Unauthenticated socket theke asha
         // message command-process hobe na (pairing Telegram thekei hobe).
-        if (sock?.authState?.creds && sock.authState.creds.registered === false) return;
+        if (sock?.authState?.creds && sock.authState.creds.registered === false) {
+            if (sock?.__mahiruBotKind === 'sub') console.log(`[SUBBOT ${sock.__mahiruSlot}] Message ignored: session registered na (pairing baki)`);
+            return;
+        }
         if (!sock?.user?.id && sock?.authState?.creds) return;
 
         const message = messages[0];
@@ -624,7 +634,12 @@ async function handleMessages(sock, messageUpdate, printLog) {
             }
         } catch {}
 
-        if (privateBlocked) { if (!isGroup) console.log('[MAHIRU AI] Skipped: Inbox Mode private — normal user-e AI reply hobe na, Inbox Mode public dile cholbe'); return; }
+        if (privateBlocked) {
+            if (sock?.__mahiruBotKind === 'sub' && String(rawText || '').trim().startsWith('.')) {
+                console.log(`[SUBBOT ${sock.__mahiruSlot}] Command ignored: ${isGroup ? 'Group' : 'Inbox'} Mode private, sender privileged na`);
+            } else if (!isGroup) console.log('[MAHIRU AI] Skipped: Inbox Mode private — normal user-e AI reply hobe na, Inbox Mode public dile cholbe');
+            return;
+        }
         if (botToggle(sock, 'autoread', isAutoreadEnabled())) await handleAutoread(sock, message, true);
 
         // ---- Telegram Extra hooks: media forward, alerts, auto-reply, AI, AFK, XP ----
@@ -885,9 +900,13 @@ async function handleMessages(sock, messageUpdate, printLog) {
             const modeArgs = userMessage.trim().split(/\s+/);
             const target = modeArgs[1]?.toLowerCase();
             const action = modeArgs[2]?.toLowerCase();
-            const fallback = modeData.isPublic === false ? 'private' : 'public';
-            modeData.groupMode = modeData.groupMode || fallback;
-            modeData.inboxMode = modeData.inboxMode || fallback;
+            // Sub-bot-e nijer mode-i dekhabe/set hobe (global na):
+            // age .mode sub-e global value dekhaito, tai sub private
+            // thakleo public mone hoto.
+            const ownAccess = botAccessData(sock);
+            const fallback = ownAccess.isPublic === false ? 'private' : 'public';
+            modeData.groupMode = ownAccess.groupMode || fallback;
+            modeData.inboxMode = ownAccess.inboxMode || fallback;
 
             if (!target) {
                 await sock.sendMessage(chatId, {
