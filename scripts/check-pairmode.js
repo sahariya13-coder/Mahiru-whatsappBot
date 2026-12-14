@@ -59,16 +59,18 @@ assert.deepStrictEqual(pm.browserForMode(Browsers, undefined), ['Chrome', 'Andro
 assert.deepStrictEqual(pm.browserForMode(Browsers, 'android', false), ['Chrome', 'Android', '']);
 assert.deepStrictEqual(pm.browserForMode(Browsers, 'android', true), ['Chrome', 'Android', ''],
     'pairing and resume tuples identical');
-// companion_hello carries whatsmeow fields separately: platform_id 'e'
-// (PairClientAndroid) + canonical display "Chrome (Android)".
+// companion_hello carries canonical web-companion fields separately:
+// platform_id '1' (Chrome) + display "Chrome (Mac OS)" — 'e'/Android
+// was accepted at hello but rejected by the phone at link time
+// ("Couldn't link device", Msk screenshot 2026-12-14 19:03).
 {
     const node = pm.buildCompanionHelloNode({
         jid: '8801000000000@s.whatsapp.net', tagId: 't1',
         wrappedEphemeralPub: Buffer.alloc(80), noiseKeyPub: Buffer.alloc(32) });
     const reg = node.content[0];
     const byTag = Object.fromEntries(reg.content.map(c => [c.tag, c.content]));
-    assert.strictEqual(byTag.companion_platform_id, 'e');
-    assert.strictEqual(byTag.companion_platform_display, 'Chrome (Android)');
+    assert.strictEqual(byTag.companion_platform_id, '1');
+    assert.strictEqual(byTag.companion_platform_display, 'Chrome (Mac OS)');
     assert.strictEqual(byTag.link_code_pairing_wrapped_companion_ephemeral_pub.length, 80);
 }
 // installAndroidPairingCode: mock sock, code returned, creds set,
