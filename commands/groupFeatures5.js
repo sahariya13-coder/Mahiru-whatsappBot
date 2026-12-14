@@ -5,6 +5,8 @@
 const F = require('../lib/groupFeatures5');
 const isAdmin = require('../lib/isAdmin');
 const { formatUserLabel } = require('../lib/displayName');
+const { sendInteractiveCard } = require('../lib/buttonEngine');
+const botScope = require('../lib/botScope');
 
 const onOff = (b) => b ? '🟢 ON' : '🔴 OFF';
 async function senderIsAdmin(sock, chatId, senderId, message, ctx) {
@@ -114,38 +116,34 @@ async function handle(sock, chatId, userMessage, senderId, message, ctx = {}) {
     }
     if (cmd === '.giveaway' || cmd === '.ga') {
         if (arg === 'start') { if (!await needAdmin()) return;
-            const m = rest.slice(5).trim().match(/^(.*?)(?:\s+(\d+)\s*m?)?$/);
+            // .giveaway start <prize> [minute] [w<winner count>]  e.g. start 100MB 10 w3
+            let tail = rest.slice(5).trim(), winners = 1;
+            const wm = tail.match(/\s+w(\d+)\s*$/i);
+            if (wm) { winners = F.clampWinners(wm[1]); tail = tail.slice(0, wm.index).trim(); }
+            const m = tail.match(/^(.*?)(?:\s+(\d+)\s*m?)?$/);
             const prize = (m?.[1] || '').trim() || 'Giveaway';
             const mins = m?.[2] ? parseInt(m[2]) : 0;
-            const c = F.setCfg(chatId, c => F.giveawayStart(c, prize, senderId, mins));
-            if (mins > 0) { // time seshe nijei winner announce
-                const t = setTimeout(async () => {
-                    try {
-                        if (!F.getCfg(chatId).giveaway?.open) return;
-                        let out; const cc = F.setCfg(chatId, c => out = F.giveawayEnd(c));
-                        if (!out?.winner) return send(sock, chatId, '🎁 Giveaway শেষ — কেউ যোগ হয় নাই।', null);
-                        const info = await formatUserLabel(sock, out.winner, { chatId }).catch(() => null);
-                        await send(sock, chatId,
-                            `🎉 *Giveaway Winner*\n• Prize: ${cc.giveaway.prize}\n• Winner: ${info ? info.tag : 'একজন member'}\n• মোট entry: ${out.total}`,
-                            null, info ? { mentions: info.mentions } : {});
-                    } catch (e) { console.warn('[GROUP5] giveaway timer:', e.message); }
-                }, mins * 60e3);
-                if (t.unref) t.unref();
-            }
-            return send(sock, chatId, gaText(c), message); }
+            return startGiveaway(sock, chatId, prize, mins, senderId, message, winners); }
+        if (arg === 'winners' || arg === 'winner') { if (!await needAdmin()) return;
+            let n; const c = F.setCfg(chatId, c => n = F.giveawaySetWinners(c, parts[2]));
+            if (!n) return send(sock, chatId, '🎁 এখন কোনো Giveaway চলতাছে না।', message);
+            return send(sock, chatId, `🎁 Winner সংখ্যা এখন ${n} জন।\n${gaText(c)}`, message); }
         if (arg === 'join') {
-            let r; const c = F.setCfg(chatId, c =>
+            let r; F.setCfg(chatId, c =>
                 r = F.giveawayJoin(c, senderId, message?.pushName || ''));
             return send(sock, chatId, r === 'ok' ? '🎁 Giveaway-তে যোগ হইছো! শুভকামনা 🍀'
                 : r === 'already' ? '🎁 তুমি আগেই যোগ হইছো।'
                 : '🎁 এখন কোনো Giveaway চলতাছে না।', message); }
+        if (arg === 'list') {
+            const c = F.getCfg(chatId);
+            const names = Object.values(c.giveaway?.entries || {});
+            return send(sock, chatId, names.length
+                ? `🎁 *Giveaway Entry (${names.length} জন)*\n` + names.map((n, i) => `${i + 1}. ${n || 'Member'}`).join('\n')
+                : '🎁 এখনো কেউ যোগ হয় নাই।', message); }
+        if (arg === 'cancel') { if (!await needAdmin()) return;
+            return cancelGiveaway(sock, chatId, message); }
         if (arg === 'end') { if (!await needAdmin()) return;
-            let out; const c = F.setCfg(chatId, c => out = F.giveawayEnd(c));
-            if (!out?.winner) return send(sock, chatId, '🎁 Giveaway শেষ — কেউ যোগ হয় নাই।', message);
-            const info = await formatUserLabel(sock, out.winner, { chatId }).catch(() => null);
-            return send(sock, chatId,
-                `🎉 *Giveaway Winner*\n• Prize: ${c.giveaway.prize}\n• Winner: ${info ? info.tag : 'একজন member'}\n• মোট entry: ${out.total}`,
-                message, info ? { mentions: info.mentions } : {}); }
+            return endGiveaway(sock, chatId, message); }
         return send(sock, chatId, gaText(F.getCfg(chatId)), message);
     }
 }
@@ -159,8 +157,70 @@ function pollText(c, ended = false) {
     return `📊 *Poll${ended || !c.poll.open ? ' Result' : ''}*\n${c.poll.q}\n\n${lines.join('\n')}\n\nমোট vote: ${total}${c.poll.open ? '\nVote: .poll vote <number>' : ''}`;
 }
 const gaText = (c) => c.giveaway?.open
-    ? `🎁 *Giveaway চলতাছে*\n• Prize: ${c.giveaway.prize}\n• Entry: ${Object.keys(c.giveaway.entries).length} জন\n\nযোগ দিতে: .giveaway join`
-    : '🎁 এখন কোনো Giveaway নাই।\nAdmin: .giveaway start <prize> [minute]';
+    ? `🎁 *Giveaway চলতাছে*\n• Prize: ${c.giveaway.prize}\n• Winner: ${c.giveaway.winnerCount || 1} জন\n• Entry: ${Object.keys(c.giveaway.entries).length} জন\n\nযোগ দিতে নিচের Join button-এ tap করো 👇`
+    : '🎁 এখন কোনো Giveaway নাই।\nAdmin: .giveaway start <prize> [minute] [w<winner>]';
+
+// ---- Giveaway shared (WhatsApp command + Telegram control) ----
+// Join = quick_reply button (Msk): tap-ei join, kono link khulbe na,
+// CTA URL na. Button id '.giveaway join' main flow-te command hoye ase.
+const gaTimers = new Map();
+const gaKey = (chatId) => botScope.scopedKey(chatId);
+function clearGaTimer(chatId) {
+    const t = gaTimers.get(gaKey(chatId));
+    if (t) { clearTimeout(t); gaTimers.delete(gaKey(chatId)); }
+}
+async function startGiveaway(sock, chatId, prize, mins, by, message, winnerCount = 1) {
+    clearGaTimer(chatId);
+    const c = F.setCfg(chatId, c => F.giveawayStart(c, prize, by, mins, winnerCount));
+    const endsAt = c.giveaway.endsAt, scope = botScope.currentScope();
+    if (mins > 0) {
+        const t = setTimeout(() => {
+            gaTimers.delete(gaKey(chatId));
+            botScope.runWithScope(scope, async () => {
+                try {
+                    const cur = F.getCfg(chatId).giveaway;
+                    if (!cur?.open || cur.endsAt !== endsAt) return;
+                    await endGiveaway(sock, chatId, null);
+                } catch (e) { console.warn('[GROUP5] giveaway timer:', e.message); }
+            });
+        }, mins * 60e3);
+        if (t.unref) t.unref();
+        gaTimers.set(gaKey(chatId), t);
+    }
+    await sendInteractiveCard(sock, chatId, {
+        body: gaText(c),
+        headerTitle: '🎁 Giveaway',
+        buttons: [{ text: '🎁 Join', id: '.giveaway join', type: 'quick_reply' }],
+        quoted: message || null,
+    });
+    return c;
+}
+async function endGiveaway(sock, chatId, message) {
+    clearGaTimer(chatId);
+    let out; const c = F.setCfg(chatId, c => out = F.giveawayEnd(c));
+    if (!out?.winners?.length) {
+        await send(sock, chatId, '🎁 Giveaway শেষ — কেউ যোগ হয় নাই।', message);
+        return { out, cfg: c, winnerNames: [] };
+    }
+    const tags = [], mentions = [], winnerNames = [];
+    for (const w of out.winners) {
+        const info = await formatUserLabel(sock, w, { chatId }).catch(() => null);
+        tags.push(info ? info.tag : (c.giveaway.entries[w] || 'একজন member'));
+        winnerNames.push(c.giveaway.entries[w] || info?.name || 'Member');
+        if (info?.mentions) mentions.push(...info.mentions);
+    }
+    await send(sock, chatId,
+        `🎉 *Giveaway Winner (${out.winners.length} জন)*\n• Prize: ${c.giveaway.prize}\n` +
+        tags.map((t, i) => `${i + 1}. ${t}`).join('\n') + `\n• মোট entry: ${out.total}`,
+        message, mentions.length ? { mentions } : {});
+    return { out, cfg: c, winnerNames };
+}
+async function cancelGiveaway(sock, chatId, message) {
+    clearGaTimer(chatId);
+    const c = F.setCfg(chatId, c => F.giveawayCancel(c));
+    await send(sock, chatId, '🎁 Giveaway cancel করা হইছে।', message);
+    return c;
+}
 
 // Message hook: spam / duplicate / watermark. Returns true = message
 // handled/deleted, main flow thambe. Admin/owner/sudo exempt.
@@ -215,4 +275,4 @@ async function onGroupMessage(sock, chatId, message, userMessage, senderId, ctx 
     } catch (e) { console.warn('[GROUP5]', e.message); }
     return false;
 }
-module.exports = { handle, onGroupMessage };
+module.exports = { handle, onGroupMessage, startGiveaway, endGiveaway, cancelGiveaway, gaText };

@@ -88,7 +88,7 @@ const MENU_CATEGORIES = Object.freeze({
             { cmd: 'antispam on / off / set / slow', run: 'antispam', desc: 'Flood ঠেকানো + Slowmode' },
             { cmd: 'watermark on / off / set / color / position / size / opacity / channel', run: 'watermark', desc: 'ছবিতে Auto Watermark (default উপরে ডান পাশে, color/position/size/opacity customize)' },
             { cmd: 'poll create / vote / result / end', run: 'poll', desc: 'Group Poll / Vote' },
-            { cmd: 'giveaway start / join / end', run: 'giveaway', desc: 'Giveaway random winner' },
+            { cmd: 'giveaway start / join / list / winners / end / cancel', run: 'giveaway', desc: 'Giveaway Join button + random winner (সংখ্যা set করা যায়)' },
             { cmd: 'rules', desc: 'গ্রুপের Rules দেখা (Admin: .rules set / reset / delete)' },
             { cmd: 'sudo add / del / list', run: 'sudo list', desc: 'নিজের Bot-এর আলাদা Sudo (শুধু Bot-এর মালিক)' }
         ]

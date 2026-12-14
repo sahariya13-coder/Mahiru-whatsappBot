@@ -71,3 +71,43 @@ assert(gfc.FEATURES.antispam === 'antispam', 'antispam feature map');
 assert(F.DEF().spam.kick === false, 'kick default OFF');
 console.log('check-group-features5 OK');
 });
+// Giveaway Telegram control + Join quick_reply (no link) + winner count
+{
+    const fs3 = require('fs'); const path3 = require('path');
+    const tc3 = fs3.readFileSync(path3.join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
+    for (const k of ["'🎁 Giveaway','giveaway'", 'giveaway:group:', 'giveaway:start:', 'giveaway:list:',
+        'giveaway:endyes:', 'giveaway:cancelyes:', 'giveaway:winners:', "'giveaway-prize','giveaway-time','giveaway-winners'",
+        "a === 'giveaway' || a.startsWith('giveaway:')", "giveaway: 'giveaway'"])
+        assert(tc3.includes(k), 'telegram giveaway: ' + k);
+    const cmd3 = fs3.readFileSync(path3.join(__dirname, '..', 'commands', 'groupFeatures5.js'), 'utf8');
+    assert(cmd3.includes("type: 'quick_reply'") && cmd3.includes("id: '.giveaway join'"), 'join quick_reply');
+    assert(!/giveaway[\s\S]{0,200}cta_url/.test(cmd3), 'join button-e link/cta_url na');
+    const be = require('../lib/buttonEngine');
+    const btns = be.buildNativeFlowButtons([{ text: '🎁 Join', id: '.giveaway join', type: 'quick_reply' }]);
+    assert.strictEqual(btns[0].name, 'quick_reply');
+    assert(!btns[0].buttonParamsJson.includes('url'), 'join button params-e url nai');
+    assert.strictEqual(be.extractInteractiveCommand({ message: { interactiveResponseMessage: {
+        nativeFlowResponseMessage: { paramsJson: JSON.stringify({ id: '.giveaway join' }) } } } }), '.giveaway join');
+    // Winner count: 3 winners from 4, more than entries = everyone
+    const F = require('../lib/groupFeatures5');
+    runWithScope('sub:98', () => {
+        const G2 = '456@g.us'; let r2;
+        F.setCfg(G2, c => F.giveawayStart(c, 'Prize', 'admin', 0, 3));
+        for (const u of ['a','b','c2','d']) F.setCfg(G2, c => F.giveawayJoin(c, u, u.toUpperCase()));
+        let o2; F.setCfg(G2, c => o2 = F.giveawayEnd(c, () => 0));
+        assert.strictEqual(o2.winners.length, 3); assert.strictEqual(new Set(o2.winners).size, 3);
+        F.setCfg(G2, c => F.giveawayStart(c, 'P2', 'admin', 0, 1));
+        F.setCfg(G2, c => r2 = F.giveawaySetWinners(c, 10)); assert.strictEqual(r2, 10);
+        F.setCfg(G2, c => F.giveawayJoin(c, 'x', 'X'));
+        F.setCfg(G2, c => F.giveawayJoin(c, 'y', 'Y'));
+        F.setCfg(G2, c => o2 = F.giveawayEnd(c, () => 0.5));
+        assert.strictEqual(o2.winners.length, 2, 'join-er chaite beshi winner hole sobai');
+        F.setCfg(G2, c => F.giveawayStart(c, 'P3', 'admin', 0, 2));
+        F.setCfg(G2, c => F.giveawayCancel(c));
+        assert.strictEqual(F.getCfg(G2).giveaway.open, false);
+        fs3.rmSync(path3.join(__dirname, '..', 'data', 'sub-98'), { recursive: true, force: true });
+    });
+    const help3 = fs3.readFileSync(path3.join(__dirname, '..', 'lib', 'telegramHelp.js'), 'utf8');
+    assert(help3.includes('15. 🎁 Giveaway') && help3.includes('giveaway:'), 'help giveaway');
+    console.log('check-giveaway-telegram OK');
+}
