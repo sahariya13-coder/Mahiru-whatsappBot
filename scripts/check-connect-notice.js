@@ -8,5 +8,5 @@ assert(tg.includes('!st.notifiedConnected'), 'main first connect not suppressed 
 assert(tg.includes('force: true'), 'main connect bypasses notice throttle');
 assert(tg.includes('Main Bot Number:'), 'main notice shows connected number (owner chat)');
 assert(tg.includes('!_st.notifiedConnected'), 'sub first connect not suppressed');
-assert(tg.includes('Sub-Bot ${slot} Number:'), 'sub notice named with number');
+assert(tg.includes('${label} Number:'), 'sub notice named with number (label = Sub-Bot slot / tomar Bot)');
 console.log('check-connect-notice ok');
