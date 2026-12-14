@@ -193,7 +193,11 @@ function isStatusReactionEnabled() {
 // Function to react to status
 async function reactToStatus(sock, statusKey) {
     try {
-        if (!isStatusReactionEnabled()) {
+        // Full isolation: sub-er react nijer setting, main-er global na.
+        const reactOn = sock?.__mahiruBotKind === 'sub' && sock.__mahiruSlot
+            ? require('../lib/subBotSettings').toggleState(sock.__mahiruSlot, 'autostatusReact')
+            : isStatusReactionEnabled();
+        if (!reactOn) {
             return;
         }
 

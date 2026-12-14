@@ -22,7 +22,10 @@ let lastPairingBootNoticeAt = 0;
 const ownerErrorNoticeTimes = new Map();
 const { isTransientError, errorFingerprint } = require('./lib/transientError');
 const { errorRoute } = require('./lib/errorRouting');
-const { formatDhaka, formatDhakaTime } = require('./lib/timeFormat');
+const _timeFormat = (() => { try { return require('./lib/timeFormat'); } catch { return {}; } })();
+const _dhakaFallback = () => new Date().toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' });
+const formatDhaka = typeof _timeFormat.formatDhaka === 'function' ? _timeFormat.formatDhaka : _dhakaFallback;
+const formatDhakaTime = typeof _timeFormat.formatDhakaTime === 'function' ? _timeFormat.formatDhakaTime : _dhakaFallback;
 const originalConsoleError = console.error.bind(console);
 
 function getErrorInfo(args) {

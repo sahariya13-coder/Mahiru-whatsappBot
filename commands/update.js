@@ -5,10 +5,16 @@ const https = require('https');
 const settings = require('../settings');
 const isOwnerOrSudo = require('../lib/isOwner');
 const { formatDhaka, formatDhakaTime } = require('../lib/timeFormat');
+// Root cause (2026-12-14 21:48): update CODE_ROOT-te copy korto.
+// Host-e cwd running code tree theke alada hole (archive subfolder)
+// notun code onno jaygay jeto, stale index.js-i cholto ->
+// "formatDhakaTime is not defined" bar bar. Ekhon sobsomoy ei file-er
+// repo root-ei (running code tree) update hobe, cwd jai hok.
+const CODE_ROOT = path.resolve(__dirname, '..');
 
 function run(cmd) {
     return new Promise((resolve, reject) => {
-        exec(cmd, { windowsHide: true, maxBuffer: 20 * 1024 * 1024 }, (err, stdout, stderr) => {
+        exec(cmd, { cwd: CODE_ROOT, windowsHide: true, maxBuffer: 20 * 1024 * 1024 }, (err, stdout, stderr) => {
             if (err) return reject(new Error((stderr || stdout || err.message || '').toString()));
             resolve((stdout || '').toString());
         });
@@ -44,11 +50,11 @@ function parsePorcelain(text) {
 // silently deleted, then let the update proceed.
 async function backupLocalChanges(changes) {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const backupDir = path.join(process.cwd(), '.mahiru-backup', `update-local-${stamp}`);
+    const backupDir = path.join(CODE_ROOT, '.mahiru-backup', `update-local-${stamp}`);
     fs.mkdirSync(backupDir, { recursive: true });
     const saved = [];
     for (const { status, file } of changes) {
-        const src = path.join(process.cwd(), file);
+        const src = path.join(CODE_ROOT, file);
         if (fs.existsSync(src) && fs.lstatSync(src).isFile()) {
             const dest = path.join(backupDir, file);
             fs.mkdirSync(path.dirname(dest), { recursive: true });
@@ -62,12 +68,12 @@ async function backupLocalChanges(changes) {
     fs.writeFileSync(path.join(backupDir, 'local-changes.patch'), patch || '');
     fs.writeFileSync(path.join(backupDir, 'CHANGED-FILES.txt'),
         changes.map(c => `${c.status} ${c.file}`).join('\n') + '\n');
-    return { dir: path.relative(process.cwd(), backupDir).replace(/\\/g, '/'), files: saved };
+    return { dir: path.relative(CODE_ROOT, backupDir).replace(/\\/g, '/'), files: saved };
 }
 
 function readSettingsIdentity() {
     try {
-        const text = fs.readFileSync(path.join(process.cwd(), 'settings.js'), 'utf8');
+        const text = fs.readFileSync(path.join(CODE_ROOT, 'settings.js'), 'utf8');
         const pick = key => {
             const m = text.match(new RegExp(key + ":\\s*'([^']*)'"));
             return m && m[1] ? m[1] : null;
@@ -79,7 +85,7 @@ function readSettingsIdentity() {
 function reapplySettingsIdentity(identity) {
     if (!identity || (!identity.ownerNumber && !identity.botOwner)) return;
     try {
-        const settingsPath = path.join(process.cwd(), 'settings.js');
+        const settingsPath = path.join(CODE_ROOT, 'settings.js');
         let text = fs.readFileSync(settingsPath, 'utf8');
         const before = text;
         if (identity.ownerNumber) text = text.replace(/ownerNumber:\s*'[^']*'/, `ownerNumber: '${identity.ownerNumber}'`);
@@ -89,7 +95,7 @@ function reapplySettingsIdentity(identity) {
 }
 
 async function hasGitRepo() {
-    const gitDir = path.join(process.cwd(), '.git');
+    const gitDir = path.join(CODE_ROOT, '.git');
     if (!fs.existsSync(gitDir)) return false;
     try {
         await run('git --version');
@@ -248,7 +254,7 @@ function copyRecursive(src, dest, ignore = [], relative = '', outList = []) {
 // stale .js files in code dirs that the new zip no longer contains
 // (rename into .mahiru-backup/, never hard-delete; runtime dirs and
 // settings.js untouched).
-function pruneStaleCodeFiles(srcRoot, destRoot = process.cwd()) {
+function pruneStaleCodeFiles(srcRoot, destRoot = CODE_ROOT) {
     const codeDirs = ['lib', 'commands', 'scripts'];
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const archiveRoot = path.join(destRoot, '.mahiru-backup', `update-stale-${stamp}`);
@@ -285,7 +291,7 @@ function pruneStaleCodeFiles(srcRoot, destRoot = process.cwd()) {
 // index.js theke "formatDhakaTime is not defined" asto, repo import thik
 // thakleo. Update-er por code file scan kore formatDhaka/formatDhakaTime
 // use kintu import na thakle sothik relative import inject kore dey.
-function ensureTimeFormatImports(destRoot = process.cwd()) {
+function ensureTimeFormatImports(destRoot = CODE_ROOT) {
     const fixed = [];
     const skip = new Set(['node_modules', '.git', '.mahiru-backup', 'tmp', 'temp', 'session', 'data']);
     const walk = (rel) => {
@@ -320,7 +326,7 @@ async function updateViaZip(sock, chatId, message, zipOverride) {
     if (!zipUrl) {
         throw expectedError('No ZIP URL configured. Set settings.updateZipUrl or UPDATE_ZIP_URL env.');
     }
-    const tmpDir = path.join(process.cwd(), 'tmp');
+    const tmpDir = path.join(CODE_ROOT, 'tmp');
     if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
     const zipPath = path.join(tmpDir, 'update.zip');
     await downloadFile(zipUrl, zipPath);
@@ -343,14 +349,24 @@ async function updateViaZip(sock, chatId, message, zipOverride) {
         preservedOwner = currentSettings && currentSettings.ownerNumber ? String(currentSettings.ownerNumber) : null;
         preservedBotOwner = currentSettings && currentSettings.botOwner ? String(currentSettings.botOwner) : null;
     } catch {}
-    copyRecursive(srcRoot, process.cwd(), ignore, '', copied);
-    const prunedStale = pruneStaleCodeFiles(srcRoot, process.cwd());
+    copyRecursive(srcRoot, CODE_ROOT, ignore, '', copied);
+    // Verify: running entry file gula zip-er sathe byte-equal hotei
+    // hobe, na hole stale code cholbe — update fail dekhabe, chupchap
+    // purano code-e restart hobe na.
+    for (const rel of ['index.js', 'main.js', path.join('lib', 'timeFormat.js')]) {
+        const srcFile = path.join(srcRoot, rel);
+        const destFile = path.join(CODE_ROOT, rel);
+        if (fs.existsSync(srcFile) && (!fs.existsSync(destFile) || !fs.readFileSync(srcFile).equals(fs.readFileSync(destFile)))) {
+            throw expectedError('Update verify failed: ' + rel + ' notun code diye replace hoy nai (stale overlay). Panel theke code folder check koro.');
+        }
+    }
+    const prunedStale = pruneStaleCodeFiles(srcRoot, CODE_ROOT);
     if (prunedStale.length) console.log('[update] stale code file archived:', prunedStale.join(', '));
-    const fixedImports = ensureTimeFormatImports(process.cwd());
+    const fixedImports = ensureTimeFormatImports(CODE_ROOT);
     if (fixedImports.length) console.log('[update] timeFormat import injected:', fixedImports.join(', '));
     if (preservedOwner) {
         try {
-            const settingsPath = path.join(process.cwd(), 'settings.js');
+            const settingsPath = path.join(CODE_ROOT, 'settings.js');
             if (fs.existsSync(settingsPath)) {
                 let text = fs.readFileSync(settingsPath, 'utf8');
                 text = text.replace(/ownerNumber:\s*'[^']*'/, `ownerNumber: '${preservedOwner}'`);
@@ -480,5 +496,6 @@ module.exports.updateViaGit = updateViaGit;
 module.exports.parsePorcelain = parsePorcelain;
 module.exports.pruneStaleCodeFiles = pruneStaleCodeFiles;
 module.exports.expectedError = expectedError;
+module.exports.CODE_ROOT = CODE_ROOT;
 
 

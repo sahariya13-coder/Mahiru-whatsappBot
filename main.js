@@ -1254,8 +1254,12 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                 const pmState = readPmBlockerState();
                 if (botToggle(sock, 'pmblocker', pmState.enabled)) {
                     console.log('[MAHIRU AI] Skipped: PM Blocker ON — inbox AI reply bondho, .pmblocker off dile cholbe');
+                    const ownPmMsg = sock?.__mahiruBotKind === 'sub' && sock.__mahiruSlot
+                        ? subSettings.getSlotValue(sock.__mahiruSlot, 'pmblockerMessage') : null;
                     await sock.sendMessage(chatId, {
-                        text: pmState.message || 'Private messages are blocked. Please contact the owner in groups only.'
+                        text: ownPmMsg || (sock?.__mahiruBotKind === 'sub'
+                            ? '⚠️ ব্যক্তিগত মেসেজ বন্ধ রয়েছে!\nএই বটকে ইনবক্সে মেসেজ পাঠানো যাবে না। শুধু গ্রুপে মালিকের সঙ্গে যোগাযোগ করুন।'
+                            : pmState.message) || 'Private messages are blocked. Please contact the owner in groups only.'
                     });
                     await new Promise(r => setTimeout(r, 1500));
                     try {
@@ -1394,9 +1398,12 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
 
         if (userMessage.startsWith('.')) {
             const commandName = userMessage.trim().split(/\s+/)[0];
+            // Full isolation: main-er group-command-off/night/cooldown/
+            // cmd-off sub-bot-e apply hobe na.
+            const isSubSock = sock?.__mahiruBotKind === 'sub';
             try {
                 const tgExtra = require('./lib/telegramExtra');
-                if (!message.key.fromMe && !senderIsOwnerOrSudo && commandName !== '.rules') {
+                if (!isSubSock && !message.key.fromMe && !senderIsOwnerOrSudo && commandName !== '.rules') {
                     if (isGroup && tgExtra.isGroupCommandOff(chatId, commandName)) {
                         await sock.sendMessage(chatId, { text: `⛔ এই group-এ ${commandName} command OFF আছে.` }, { quoted: message });
                         return;
@@ -1421,7 +1428,7 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                     }
                 }
             } catch {}
-            const blockState = systemControl.isCommandBlocked(commandName, isGroup);
+            const blockState = isSubSock ? { blocked: false } : systemControl.isCommandBlocked(commandName, isGroup);
             if (blockState.blocked) {
                 await sock.sendMessage(chatId, {
                     text: '⛔ এই কমান্ডটি Owner-এর System Control থেকে সাময়িকভাবে বন্ধ রাখা হয়েছে।'
@@ -1431,6 +1438,58 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
         }
 
         let commandExecuted = false;
+
+        // Full isolation (Msk 2026-12-14 21:45): sub-bot-e per-bot
+        // toggle command (.anticall/.pmblocker/.autoread/.autotyping/
+        // .autostatus/.chatbot) nijer settings-ei kaj korbe — global
+        // file-e likhle main bot bodle jeto. Group-e .chatbot on/off
+        // group-feature case-ei thakbe (scoped group setting).
+        if (sock?.__mahiruBotKind === 'sub' && sock.__mahiruSlot) {
+            const tm = /^\.(anticall|pmblocker|autoread|autotyping|autostatus|chatbot|gai|iai)(?:\s+(.*))?$/i.exec(String(rawText || '').trim());
+            const groupChatbotFeature = isGroup && /^(?:chatbot|gai|iai)$/i.test(tm?.[1] || '') && /^(?:on|off|toggle)$/i.test((tm?.[2] || '').trim());
+            if (tm && !groupChatbotFeature) {
+                const key = /^(?:chatbot|gai|iai)$/i.test(tm[1]) ? 'chatbot' : tm[1].toLowerCase();
+                const arg = String(tm[2] || '').trim();
+                const subArg = (arg.split(/\s+/)[0] || '').toLowerCase();
+                const labels = { anticall: 'কল নিয়ন্ত্রণ', pmblocker: 'ব্যক্তিগত মেসেজ নিয়ন্ত্রণ', autoread: 'স্বয়ংক্রিয় মেসেজ পড়া', autotyping: 'টাইপিং ইন্ডিকেটর', autostatus: 'স্বয়ংক্রিয় স্ট্যাটাস দেখা', chatbot: 'Chatbot (AI Reply)' };
+                if (!message.key.fromMe && !senderIsOwnerOrSudo) {
+                    await sock.sendMessage(chatId, { text: '🔒 এই কমান্ডটি শুধু Bot-এর মালিক বা Sudo ব্যবহার করতে পারবে।' }, { quoted: message });
+                    return;
+                }
+                const cur = subSettings.toggleState(sock.__mahiruSlot, key);
+                const reply = (text) => sock.sendMessage(chatId, { text, ...channelInfo }, { quoted: message });
+                if (key === 'pmblocker' && subArg === 'setmsg') {
+                    const msg = arg.replace(/^setmsg\s*/i, '').trim();
+                    if (!msg) { await reply('ব্যবহার: .pmblocker setmsg <বার্তা>'); return; }
+                    subSettings.setSlotValue(sock.__mahiruSlot, 'pmblockerMessage', msg);
+                    await reply('সতর্কবার্তা আপডেট হয়েছে।');
+                    return;
+                }
+                if (key === 'autostatus' && subArg === 'react') {
+                    const reactArg = (arg.split(/\s+/)[1] || '').toLowerCase();
+                    if (reactArg !== 'on' && reactArg !== 'off') { await reply('ব্যবহার: .autostatus react on/off'); return; }
+                    subSettings.setToggle(sock.__mahiruSlot, 'autostatusReact', reactArg === 'on');
+                    await reply(`💫 স্ট্যাটাসে রিঅ্যাকশন ${reactArg === 'on' ? 'চালু' : 'বন্ধ'} হয়েছে!`);
+                    return;
+                }
+                if (!subArg || subArg === 'status') {
+                    const extra = key === 'autostatus'
+                        ? `\n💫 *স্ট্যাটাসে রিঅ্যাকশন:* ${subSettings.toggleState(sock.__mahiruSlot, 'autostatusReact') ? 'চালু' : 'বন্ধ'}`
+                        : key === 'pmblocker'
+                            ? `\nবার্তা: ${subSettings.getSlotValue(sock.__mahiruSlot, 'pmblockerMessage') || '⚠️ ব্যক্তিগত মেসেজ বন্ধ রয়েছে!'}`
+                            : '';
+                    await reply(`*${labels[key]}* বর্তমানে *${cur ? 'চালু' : 'বন্ধ'}*।${extra}\n\n.${key} on — চালু\n.${key} off — বন্ধ`);
+                    return;
+                }
+                const enable = subArg === 'toggle' ? !cur
+                    : ['on', 'enable', 'onall'].includes(subArg) ? true
+                    : ['off', 'disable', 'offall'].includes(subArg) ? false : null;
+                if (enable === null) { await reply(`ব্যবহার: .${key} on/off/status`); return; }
+                subSettings.setToggle(sock.__mahiruSlot, key, enable);
+                await reply(`✅ *${labels[key]}* ${enable ? 'চালু' : 'বন্ধ'} করা হয়েছে।`);
+                return;
+            }
+        }
 
         switch (true) {
             case /^(?:\.takeover|\.tk)(?:\s|$)/i.test(rawText.trim()): {
@@ -2050,13 +2109,19 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                     return;
                 }
                 try {
-                    const modeFile = privateMode.accessFilePath;
-                    const modeTempFile = modeFile + '.tmp-' + process.pid;
-                    fs.mkdirSync(path.dirname(modeFile), { recursive: true });
-                    fs.writeFileSync(modeTempFile, JSON.stringify(data, null, 2), 'utf8');
-                    fs.renameSync(modeTempFile, modeFile);
-                    if (data.inboxMode === 'public') {
-                        try { require('./commands/chatbot').setChatbotGlobalEnabled(true); } catch {}
+                    if (sock?.__mahiruBotKind === 'sub' && sock.__mahiruSlot) {
+                        // Full isolation: sub-er .mode shudhu nijer
+                        // settings-e, main-er global mode file-e na.
+                        subSettings.setMode(sock.__mahiruSlot, { groupMode: data.groupMode, inboxMode: data.inboxMode });
+                    } else {
+                        const modeFile = privateMode.accessFilePath;
+                        const modeTempFile = modeFile + '.tmp-' + process.pid;
+                        fs.mkdirSync(path.dirname(modeFile), { recursive: true });
+                        fs.writeFileSync(modeTempFile, JSON.stringify(data, null, 2), 'utf8');
+                        fs.renameSync(modeTempFile, modeFile);
+                        if (data.inboxMode === 'public') {
+                            try { require('./commands/chatbot').setChatbotGlobalEnabled(true); } catch {}
+                        }
                     }
                     const changedMode = (target === 'group' || target === 'inbox') ? action : target;
                     const label = target === 'group' ? 'Group' : target === 'inbox' ? 'Inbox' : 'Group ও Inbox';

@@ -18,13 +18,15 @@ async function pairmodeCommand(sock, chatId, message, args) {
         return;
     }
     const arg = String(args || '').trim().toLowerCase();
-    const current = pairingMode.getPairingMode();
+    // Full isolation: sub-bot-e nijer slot-er pairing mode-i.
+    const slot = sock?.__mahiruBotKind === 'sub' ? sock.__mahiruSlot : undefined;
+    const current = pairingMode.getPairingMode(slot);
     if (!arg || arg === 'status') {
         await sock.sendMessage(chatId, { text: [
             `📱 Pairing Mode: ${pairingMode.modeLabel(current)}`,
             '',
-            '🤖 Android mode (Default) — নতুন pair সব সময় Android-এই হবে, Web set না করলে। View-once ছবি/ভিডিও আসল media সহ আসে।',
-            '🌐 Web mode-এ view-once media আসে না, শুধু notice আসে।',
+            '🌐 Web mode (Default) — নতুন pair Web-এই হবে, Android set না করলে। Web-এ view-once media আসে না, শুধু notice আসে।',
+            '🤖 Android mode-এ view-once ছবি/ভিডিও আসল media সহ আসে।',
             '',
             'Mode বদলাতে: .pairmode android অথবা .pairmode web',
             '⚠️ Mode বদলালেই হবে না — নতুন করে pair করতে হবে। Re-pair Telegram থেকে করো: Bots & Backup > 📱 Pairing Mode (backup + পুরানো session archive সহ)।'
@@ -40,7 +42,7 @@ async function pairmodeCommand(sock, chatId, message, args) {
         await sock.sendMessage(chatId, { text: `✅ Pairing Mode already ${pairingMode.modeLabel(current)} আছে।` }, { quoted: message });
         return;
     }
-    pairingMode.setPairingMode(target);
+    pairingMode.setPairingMode(target, slot);
     await sock.sendMessage(chatId, { text: [
         `✅ Pairing Mode save হইলো: ${pairingMode.modeLabel(target)}`,
         '',

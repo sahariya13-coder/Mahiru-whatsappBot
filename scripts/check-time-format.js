@@ -84,3 +84,14 @@ try {
     fs.rmSync(srcRoot, { recursive: true, force: true });
 } finally { fs.rmSync(tmpRoot, { recursive: true, force: true }); }
 console.log('check-time-format overlay self-heal OK');
+
+// Root cause 2026-12-14 21:48: update cwd-te copy korto, running code
+// tree alada hole stale index.js cholto. CODE_ROOT repo root-i hobe,
+// update.js-e process.cwd() thakbe na, overlay verify thakbe.
+assert.strictEqual(upd.CODE_ROOT, path.resolve(__dirname, '..'), 'CODE_ROOT repo root');
+const updSrc = fs.readFileSync(path.join(__dirname, '..', 'commands', 'update.js'), 'utf8');
+assert.ok(!updSrc.includes('process.cwd()'), 'update cwd-te copy korbe na');
+assert.ok(updSrc.includes('Update verify failed'), 'overlay byte verify ache');
+const indexSrc = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
+assert.ok(indexSrc.includes('_dhakaFallback'), 'index timeFormat fallback ache');
+console.log('check-time-format code-root OK');

@@ -271,16 +271,37 @@ function getRequestedCategory(message) {
     return CATEGORY_ALIASES[arg] || '';
 }
 
-function getTotalCommandCount(isPrivileged = true) {
+// Sub-bot owner-er nijer control command (full isolation: main-er
+// system command ekhane nai, shudhu nijer bot-er gula).
+const SUB_CONTROL_CATEGORY = {
+    id: 'owner', icon: '🎛️', title: 'আমার BOT CONTROL',
+    subtitle: 'শুধু নিজের Bot-এর মালিক/Sudo',
+    commands: [
+        { cmd: 'chatbot on / off / status', run: 'chatbot status', desc: 'নিজের Bot-এর AI Reply কন্ট্রোল' },
+        { cmd: 'mode public / private', run: 'mode', desc: 'নিজের Bot-এর Group/Inbox Mode' },
+        { cmd: 'anticall / pmblocker / antidelete', run: 'anticall status', desc: 'কল ও ইনবক্স সুরক্ষা' },
+        { cmd: 'autoread / autotyping / autostatus', run: 'autoread status', desc: 'অটোমেশন কন্ট্রোল' },
+        { cmd: 'pairmode web / android', run: 'pairmode status', desc: 'নিজের Bot-এর Pairing Mode' },
+        { cmd: 'sudo add / del / list', run: 'sudo list', desc: 'নিজের Bot-এর আলাদা Sudo' },
+        { cmd: 'mention on / off', desc: 'Mention reply কন্ট্রোল' },
+        { cmd: 'block / unblock', desc: 'নিজের WhatsApp-এ user block কন্ট্রোল' },
+    ]
+};
+function getTotalCommandCount(isPrivileged = true, isSubOwner = false) {
     let count = 0;
     for (const [key, cat] of Object.entries(MENU_CATEGORIES)) {
-        if (key !== 'all' && (key !== 'owner' || isPrivileged) && Array.isArray(cat.commands)) count += cat.commands.length;
+        if (key !== 'all' && key !== 'owner' && Array.isArray(cat.commands)) count += cat.commands.length;
     }
+    if (isPrivileged) count += MENU_CATEGORIES.owner.commands.length;
+    if (isSubOwner) count += SUB_CONTROL_CATEGORY.commands.length;
     return count;
 }
 
-function buildPopupSections(prefix, isPrivileged = false) {
-    const rows = Object.values(MENU_CATEGORIES).filter((cat) => cat.id !== 'owner' || isPrivileged).map((cat) => ({
+function buildPopupSections(prefix, isPrivileged = false, isSubOwner = false) {
+    const cats = Object.values(MENU_CATEGORIES).filter((cat) => cat.id !== 'owner');
+    if (isPrivileged) cats.push(MENU_CATEGORIES.owner);
+    if (isSubOwner) cats.push(SUB_CONTROL_CATEGORY);
+    const rows = cats.map((cat) => ({
         header: '',
         title: `${cat.icon} ${cat.title}`,
         description: cat.subtitle,
@@ -310,7 +331,16 @@ async function helpCommand(sock, chatId, message) {
     const userName = message?.pushName || 'Friend';
     const catKey = getRequestedCategory(message);
     const isPrivileged = await isPrivilegedMenuRequest(sock, chatId, message);
-    if (catKey === 'owner' && !isPrivileged) {
+    const isSub = sock?.__mahiruBotKind === 'sub';
+    let isSubOwner = false;
+    if (isSub) {
+        if (message?.key?.fromMe === true) isSubOwner = true;
+        else {
+            const senderId = message?.key?.participant || message?.key?.remoteJid || chatId;
+            try { isSubOwner = await ownerAccess(senderId, sock, chatId, message); } catch {}
+        }
+    }
+    if (catKey === 'owner' && !isPrivileged && !isSubOwner) {
         await sock.sendMessage(chatId, { text: '❌ এই ক্যাটাগরিটি শুধু Bot Owner দেখতে পারবে।' }, { quoted: message });
         return;
     }
@@ -318,7 +348,7 @@ async function helpCommand(sock, chatId, message) {
     try {
         // ক) নির্দিষ্ট ক্যাটাগরি ভিউ (.menu group / .menu ai / .menu owner ইত্যাদি)
         if (catKey && catKey !== 'all' && MENU_CATEGORIES[catKey]) {
-            const cat = MENU_CATEGORIES[catKey];
+            const cat = (catKey === 'owner' && isSubOwner) ? SUB_CONTROL_CATEGORY : MENU_CATEGORIES[catKey];
             const sec = buildCommandSection(`${cat.icon} ${cat.title}`, cat.commands, 1, p);
             const body = [
                 `${sec.text}`,
@@ -332,7 +362,7 @@ async function helpCommand(sock, chatId, message) {
                 headerType: 'image',
                 useVerifiedQuote: true,
                 buttons: [
-                    { text: '📋 অন্য ক্যাটাগরি', type: 'single_select', sections: buildPopupSections(p, isPrivileged) },
+                    { text: '📋 অন্য ক্যাটাগরি', type: 'single_select', sections: buildPopupSections(p, isPrivileged, isSubOwner) },
                     { text: '🏠 MAIN MENU', id: `${p}menu`, type: 'quick_reply' },
                     { text: '⚡ ALIVE', id: `${p}alive`, type: 'quick_reply' },
                     ...(isPrivileged ? [...(isPrivileged ? [{ text: '👑 OWNER', id: `${p}owner`, type: 'quick_reply' }] : [])] : [])
@@ -348,15 +378,15 @@ async function helpCommand(sock, chatId, message) {
             const headerFrame = buildInfoFrame(`Mahiru v${settings.version || '3.0.10'} Command Index`, [
                 { icon: '🤖', label: 'ASSISTANT', value: `মাহিরু v${verClean}` },
                 { icon: '👑', label: 'OWNER', value: ownerName },
-                { icon: '📦', label: 'MODULES', value: `${getTotalCommandCount(isPrivileged)}+ Active Commands` },
+                { icon: '📦', label: 'MODULES', value: `${getTotalCommandCount(isPrivileged, isSubOwner)}+ Active Commands` },
                 { icon: '☁️', label: 'RUNTIME', value: getRuntimeLabel() }
             ]);
 
             const sections = [];
             const allEntries = [];
             let idx = 1;
-            for (const key of ['shortcuts', 'group', 'ai', ...(isPrivileged ? ['owner'] : []), 'media', 'tools', 'sticker', 'textmaker', 'games']) {
-                const cat = MENU_CATEGORIES[key];
+            for (const key of ['shortcuts', 'group', 'ai', ...(isPrivileged || isSubOwner ? ['owner'] : []), 'media', 'tools', 'sticker', 'textmaker', 'games']) {
+                const cat = (key === 'owner' && isSubOwner) ? SUB_CONTROL_CATEGORY : MENU_CATEGORIES[key];
                 const built = buildCommandSection(`${cat.icon} ${cat.title}`, cat.commands.map((c) => c.cmd), idx, p);
                 sections.push(built.text);
                 allEntries.push(...cat.commands);
@@ -372,7 +402,7 @@ async function helpCommand(sock, chatId, message) {
                 headerType: 'image',
                 useVerifiedQuote: true,
                 buttons: [
-                    { text: '📋 ক্যাটাগরি বাছুন', type: 'single_select', sections: buildPopupSections(p, isPrivileged) },
+                    { text: '📋 ক্যাটাগরি বাছুন', type: 'single_select', sections: buildPopupSections(p, isPrivileged, isSubOwner) },
                     { text: '⚡ ALIVE', id: `${p}alive`, type: 'quick_reply' },
                     { text: '🚀 PING', id: `${p}ping`, type: 'quick_reply' },
                     ...(isPrivileged ? [{ text: '👑 OWNER', id: `${p}owner`, type: 'quick_reply' }] : [])
@@ -418,11 +448,11 @@ async function helpCommand(sock, chatId, message) {
             headerType: 'image',
             useVerifiedQuote: true,
             buttons: [
-                { text: '📋 কমান্ড মেনু', type: 'single_select', sections: buildPopupSections(p, isPrivileged) },
+                { text: '📋 কমান্ড মেনু', type: 'single_select', sections: buildPopupSections(p, isPrivileged, isSubOwner) },
                 { text: '⚡ ALIVE', id: `${p}alive`, type: 'quick_reply' },
                 { text: '🚀 PING', id: `${p}ping`, type: 'quick_reply' },
                 ...(isPrivileged ? [{ text: '👑 OWNER', id: `${p}owner`, type: 'quick_reply' }] : []),
-                { text: '⚙️ SETTINGS', id: `${p}settings`, type: 'quick_reply' }
+                ...(!isSub ? [{ text: '⚙️ SETTINGS', id: `${p}settings`, type: 'quick_reply' }] : [])
             ],
             quoted: message
         });
@@ -439,4 +469,5 @@ async function helpCommand(sock, chatId, message) {
 }
 
 helpCommand.MENU_CATEGORIES = MENU_CATEGORIES;
+helpCommand.SUB_CONTROL_CATEGORY = SUB_CONTROL_CATEGORY;
 module.exports = helpCommand;

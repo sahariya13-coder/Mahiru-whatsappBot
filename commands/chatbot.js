@@ -404,8 +404,8 @@ async function resolveGroupChatbotEnabled(chatId) {
             : null;
         if (state === false || state?.enabled === false) enabled = false;
         else if (state === true || state?.enabled === true) enabled = true;
-        else if (Object.prototype.hasOwnProperty.call(botConfig.enabledGroups || {}, chatId)) {
-            enabled = botConfig.enabledGroups[chatId] === true;
+        else if (Object.prototype.hasOwnProperty.call(botConfig.enabledGroups || {}, disabledKey(chatId))) {
+            enabled = botConfig.enabledGroups[disabledKey(chatId)] === true;
         }
     } catch (err) {
         console.error('[MAHIRU GROUP AI] Could not read group chatbot state; using default ON:', err?.message || err);
@@ -502,9 +502,10 @@ function downloadMediaSafe(sock, targetMsg) {
     });
 }
 
+const disabledKey = (k) => { try { return require('../lib/botScope').scopedKey(k); } catch { return k; } };
 function isChatDisabled(chatId, chatKey = '') {
     const map = botConfig.disabledChats || {};
-    if (map[chatId] || (chatKey && map[chatKey])) return true;
+    if (map[disabledKey(chatId)] || (chatKey && map[disabledKey(chatKey)])) return true;
     if (memoryEngineMod?.isBotActiveInChat) {
         const st = memoryEngineMod.isBotActiveInChat(chatId);
         const stKey = chatKey && chatKey !== chatId ? memoryEngineMod.isBotActiveInChat(chatKey) : st;
@@ -520,12 +521,12 @@ function isChatDisabled(chatId, chatKey = '') {
 function setChatDisabled(chatId, chatKey = '', disabled = true) {
     if (!botConfig.disabledChats || typeof botConfig.disabledChats !== 'object') botConfig.disabledChats = {};
     if (disabled) {
-        if (chatId) botConfig.disabledChats[chatId] = true;
-        if (chatKey && chatKey !== chatId) botConfig.disabledChats[chatKey] = true;
+        if (chatId) botConfig.disabledChats[disabledKey(chatId)] = true;
+        if (chatKey && chatKey !== chatId) botConfig.disabledChats[disabledKey(chatKey)] = true;
         try { memoryEngineMod?.setChatBotEnabled?.(chatId || chatKey, false, 'chatbot_off'); } catch {}
     } else {
-        if (chatId) delete botConfig.disabledChats[chatId];
-        if (chatKey) delete botConfig.disabledChats[chatKey];
+        if (chatId) delete botConfig.disabledChats[disabledKey(chatId)];
+        if (chatKey) delete botConfig.disabledChats[disabledKey(chatKey)];
         // Dui key-i resume: ekta profile botEnabled=false theke gele
         // isChatDisabled chatId+chatKey duitai check kore bole inbox
         // AI chirotore chup thakto (global ON + inbox public holeo).
@@ -2004,7 +2005,7 @@ async function handleChatbotResponse(sock, chatId, message, userMessage = '', se
             }
         }
 
-        const shouldObserve = !isGroup || Boolean(botConfig.enabledGroups?.[chatId]);
+        const shouldObserve = !isGroup || Boolean(botConfig.enabledGroups?.[disabledKey(chatId)]);
         if (shouldObserve && textRaw && !isOwnOrAutomatedBot(chatId, senderId, textRaw)) {
             const contactRole = getContactRole(chatId, senderId, message);
             analyzePronounStyle(chatId, textRaw, false, senderId, message);
@@ -2231,7 +2232,7 @@ async function handleChatbotCommand(sock, chatId, message, match = '') {
         setChatbotGlobalEnabled(true); // botConfig + memoryEngine duitai sync
         setChatDisabled(chatId, chatKey, false);
         if (chatId.endsWith('@g.us')) {
-            botConfig.enabledGroups[chatId] = true;
+            botConfig.enabledGroups[disabledKey(chatId)] = true;
             saveConfig();
             if (userGroupLib?.setChatbot) await userGroupLib.setChatbot(chatId, true, { byOwner: true, updatedBy: senderId });
         }
@@ -2252,7 +2253,7 @@ async function handleChatbotCommand(sock, chatId, message, match = '') {
         if (chatId.endsWith('@g.us')) {
             // Explicit OFF dui store-ei persist (delete korle default
             // ON fire ashto ek store theke).
-            botConfig.enabledGroups[chatId] = false;
+            botConfig.enabledGroups[disabledKey(chatId)] = false;
             saveConfig();
             if (userGroupLib?.setChatbot) await userGroupLib.setChatbot(chatId, false, { byOwner: true, updatedBy: senderId });
             return safeSend(sock, chatId, { text: `🔒 এই গ্রুপে *${id.assistantName}* বন্ধ ও ওনার-লক করা হয়েছে।` }, { quoted: message });

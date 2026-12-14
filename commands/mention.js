@@ -2,10 +2,13 @@ const fs = require('fs');
 const path = require('path');
 const axios = require('axios');
 const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
+const botScope = require('../lib/botScope');
+const statePath = () => botScope.scopedDataPath('mention.json');
+const assetPrefix = () => { const slot = botScope.slotOfScope(); return slot ? 'mention_custom_sub' + slot + '.' : 'mention_custom.'; };
 
 function loadState() {
 	try {
-		const raw = fs.readFileSync(path.join(__dirname, '..', 'data', 'mention.json'), 'utf8');
+		const raw = fs.readFileSync(statePath(), 'utf8');
         const state = JSON.parse(raw);
         // If using the built-in default asset, treat it as no custom asset and default to text "Hi"
         if (state && typeof state.assetPath === 'string' && state.assetPath.endsWith('assets/mention_default.webp')) {
@@ -19,7 +22,7 @@ function loadState() {
 }
 
 function saveState(state) {
-	fs.writeFileSync(path.join(__dirname, '..', 'data', 'mention.json'), JSON.stringify(state, null, 2));
+	fs.writeFileSync(statePath(), JSON.stringify(state, null, 2));
 }
 
 async function ensureDefaultSticker(state) {
@@ -227,7 +230,7 @@ async function setMentionCommand(sock, chatId, message, isOwner) {
         if (fs.existsSync(assetsDir)) {
             const files = fs.readdirSync(assetsDir);
             for (const f of files) {
-                if (f.startsWith('mention_custom.')) {
+                if (f.startsWith(assetPrefix())) {
                     // delete all; we'll write the new one below
                     try { fs.unlinkSync(path.join(assetsDir, f)); } catch {}
                 }
@@ -246,7 +249,7 @@ async function setMentionCommand(sock, chatId, message, isOwner) {
     }
 
     // Save into assets (only one file will exist afterwards)
-    const outName = `mention_custom.${ext}`;
+    const outName = assetPrefix() + ext;
     const outPath = path.join(__dirname, '..', 'assets', outName);
 	try { fs.writeFileSync(outPath, buf); } catch (e) {
 		console.error('write error', e);
