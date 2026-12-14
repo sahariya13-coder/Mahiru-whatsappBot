@@ -791,13 +791,21 @@ async function createXeonBotInc() {
             } catch (schedulerStartError) {
                 console.error('[MAHIRU 1.0.3] Scheduler startup failed:', schedulerStartError?.message || schedulerStartError);
             }
-            try { require('./lib/telegramControl').notifyConnectionEvent({ type: 'open', number: String(XeonBotInc.user?.id || '').split(':')[0].split('@')[0] }); } catch (_) {}
+            // Open before registration = pairing pending, login na
+            // (Msk 2026-12-14 20:15): Connected notice/boot login card
+            // shudhu registered holei.
+            const waRegistered = !!state.creds.registered;
+            if (waRegistered) {
+                try { require('./lib/telegramControl').notifyConnectionEvent({ type: 'open', number: String(XeonBotInc.user?.id || '').split(':')[0].split('@')[0] }); } catch (_) {}
+            } else {
+                console.log('[PAIRING] Socket open before registration — pairing pending, login na.');
+            }
             const connectionLabel = hasConnectedOnce ? 'RECONNECTED' : 'CONNECTED / LOGIN';
-            hasConnectedOnce = true;
+            if (waRegistered) hasConnectedOnce = true;
             console.log(chalk.magenta(` `))
             console.log(chalk.yellow(`🌿Connected to => ` + JSON.stringify(XeonBotInc.user, null, 2)))
 
-            try {
+            if (waRegistered) try {
                 const loginNumber = String(XeonBotInc.user?.id || '').split(':')[0].split('@')[0] || 'Unknown';
                 const bootNotice = require('./lib/ownerNotify').connectionCardText({
                     connectionLabel, loginNumber
