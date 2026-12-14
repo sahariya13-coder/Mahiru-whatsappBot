@@ -345,6 +345,28 @@ function setChatbotGlobalEnabled(enabled) {
 }
 function getChatbotGlobalEnabled() { return botConfig.globalEnabled !== false; }
 
+// Chatbot default ON (Msk 2026-12-14 18:29): setting na thakle
+// inbox + group duitai ON. Explicit OFF (userGroupData ba
+// enabledGroups=false) sobsomoy jitbe, restart/update-eo thakbe.
+// Enforcement, .chatbot toggle ar display — sob ekhan thekei state
+// nibe, nahole default group-ke toggle/settings OFF dhore nito.
+async function resolveGroupChatbotEnabled(chatId) {
+    let enabled = true;
+    try {
+        const state = typeof userGroupLib?.getChatbot === 'function'
+            ? await userGroupLib.getChatbot(chatId)
+            : null;
+        if (state === false || state?.enabled === false) enabled = false;
+        else if (state === true || state?.enabled === true) enabled = true;
+        else if (Object.prototype.hasOwnProperty.call(botConfig.enabledGroups || {}, chatId)) {
+            enabled = botConfig.enabledGroups[chatId] === true;
+        }
+    } catch (err) {
+        console.error('[MAHIRU GROUP AI] Could not read group chatbot state; using default ON:', err?.message || err);
+    }
+    return enabled;
+}
+
 // ==================================================
 // ২. স্ট্রিক্ট রুট সিকিউরিটি, ওনার-লক ও বট-টু-বট ফায়ারওয়াল
 // ==================================================
@@ -1945,25 +1967,7 @@ async function handleChatbotResponse(sock, chatId, message, userMessage = '', se
         }
 
         if (isGroup) {
-            // Chatbot is ON by default in every active group.
-            // An explicit OFF in userGroupData.json or botConfig.enabledGroups
-            // always wins and remains OFF until an admin/owner turns it back ON.
-            let groupChatbotEnabled = true;
-            try {
-                const groupChatbotState = typeof userGroupLib?.getChatbot === 'function'
-                    ? await userGroupLib.getChatbot(chatId)
-                    : null;
-
-                if (groupChatbotState === false || groupChatbotState?.enabled === false) {
-                    groupChatbotEnabled = false;
-                } else if (groupChatbotState === true || groupChatbotState?.enabled === true) {
-                    groupChatbotEnabled = true;
-                } else if (Object.prototype.hasOwnProperty.call(botConfig.enabledGroups || {}, chatId)) {
-                    groupChatbotEnabled = botConfig.enabledGroups[chatId] === true;
-                }
-            } catch (groupStateError) {
-                console.error('[MAHIRU GROUP AI] Could not read group chatbot state; using default ON:', groupStateError?.message || groupStateError);
-            }
+            const groupChatbotEnabled = await resolveGroupChatbotEnabled(chatId);
 
             if (!groupChatbotEnabled) {
                 console.log('[MAHIRU GROUP AI] Skipped: chatbot explicitly OFF for group', chatId);
@@ -2159,7 +2163,7 @@ async function handleChatbotCommand(sock, chatId, message, match = '') {
     const chatKey = getProfileKey(chatId, chatId, message);
     if (cmd === 'toggle') {
         const currentlyOn = chatId.endsWith('@g.us')
-            ? botConfig.enabledGroups?.[chatId] === true
+            ? botConfig.globalEnabled !== false && await resolveGroupChatbotEnabled(chatId)
             : botConfig.globalEnabled !== false && !botConfig.disabledChats?.[chatKey];
         cmd = currentlyOn ? 'off' : 'on';
     }
@@ -2188,7 +2192,9 @@ async function handleChatbotCommand(sock, chatId, message, match = '') {
     }
     if (cmd === 'off') {
         if (chatId.endsWith('@g.us')) {
-            delete botConfig.enabledGroups[chatId];
+            // Explicit OFF dui store-ei persist (delete korle default
+            // ON fire ashto ek store theke).
+            botConfig.enabledGroups[chatId] = false;
             saveConfig();
             if (userGroupLib?.setChatbot) await userGroupLib.setChatbot(chatId, false, { byOwner: true, updatedBy: senderId });
             return safeSend(sock, chatId, { text: `🔒 এই গ্রুপে *${id.assistantName}* বন্ধ ও ওনার-লক করা হয়েছে।` }, { quoted: message });
@@ -2357,5 +2363,6 @@ module.exports = {
     handleOwnerRulesCommand,
     pruneChatbotMemory,
     setChatbotGlobalEnabled,
-    getChatbotGlobalEnabled
+    getChatbotGlobalEnabled,
+    resolveGroupChatbotEnabled
 };

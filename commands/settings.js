@@ -285,7 +285,9 @@ async function settingsCommand(sock, chatId, message) {
                 userGroupData.chatbotLocks?.[chatId]?.locked ||
                 (rawCb && typeof rawCb === 'object' && rawCb.ownerLocked)
             );
-            const cbOn = !cbLocked && isFeatureEnabled(rawCb);
+            // Chatbot default ON: setting na thakle ON dekhabe,
+            // explicit OFF/lock thaklei OFF (enforcement-er sathe mil).
+            const cbOn = !cbLocked && (rawCb === undefined ? true : isFeatureEnabled(rawCb));
             const cbText = cbLocked ? '🔒 OFF (Owner Locked)' : badge(cbOn);
 
             const safeModeOn = typeof userGroupLib.isGroupSafeMode === 'function'
