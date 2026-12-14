@@ -306,6 +306,22 @@ try {
             if (botConfig.disabledChats[key]) memoryEngineMod.setChatBotEnabled(key, false, 'legacy_sync');
         }
     }
+    // Ulta desync heal: profile botEnabled=false (legacy_sync /
+    // chatbot_off) kintu disabledChats-e nai = puran sync-er aboshesh,
+    // explicit per-chat OFF na. Resume na korle inbox public +
+    // Chatbot ON holeo oi inbox-e AI reply asto na.
+    try {
+        if (memoryEngineMod?.listInboxStatuses && memoryEngineMod?.resumeChat) {
+            const st = memoryEngineMod.listInboxStatuses();
+            let healed = 0;
+            for (const c of st.disabledChats || []) {
+                if (botConfig.disabledChats?.[c.chatId]) continue;
+                if (!['legacy_sync', 'chatbot_off'].includes(c.reason)) continue;
+                memoryEngineMod.resumeChat(c.chatId); healed++;
+            }
+            if (healed) console.log(`[MAHIRU AI] Per-chat stale OFF heal: ${healed} inbox resume (boot)`);
+        }
+    } catch {}
     console.log(`[MAHIRU AI] Chatbot global ${botConfig.globalEnabled !== false ? 'ON' : 'OFF'} (boot sync)`);
 } catch {}
 
@@ -360,6 +376,17 @@ function setChatbotGlobalEnabled(enabled) {
     botConfig.globalEnabledExplicit = true;
     saveConfig();
     try { memoryEngineMod?.setGlobalBotEnabled?.(Boolean(enabled)); } catch {}
+    // ON korle stale per-chat sync-off-o heal (explicit disabledChats
+    // OFF thakbe): toggle ON dekhaleo inbox chup thaka bondho hobe.
+    if (enabled) {
+        try {
+            const st = memoryEngineMod?.listInboxStatuses?.();
+            for (const c of st?.disabledChats || []) {
+                if (botConfig.disabledChats?.[c.chatId]) continue;
+                if (['legacy_sync', 'chatbot_off'].includes(c.reason)) memoryEngineMod.resumeChat(c.chatId);
+            }
+        } catch {}
+    }
     return botConfig.globalEnabled;
 }
 function getChatbotGlobalEnabled() { return botConfig.globalEnabled !== false; }
@@ -499,7 +526,11 @@ function setChatDisabled(chatId, chatKey = '', disabled = true) {
     } else {
         if (chatId) delete botConfig.disabledChats[chatId];
         if (chatKey) delete botConfig.disabledChats[chatKey];
-        try { memoryEngineMod?.resumeChat?.(chatId || chatKey); } catch {}
+        // Dui key-i resume: ekta profile botEnabled=false theke gele
+        // isChatDisabled chatId+chatKey duitai check kore bole inbox
+        // AI chirotore chup thakto (global ON + inbox public holeo).
+        try { if (chatId) memoryEngineMod?.resumeChat?.(chatId); } catch {}
+        try { if (chatKey && chatKey !== chatId) memoryEngineMod?.resumeChat?.(chatKey); } catch {}
     }
     saveConfig();
 }

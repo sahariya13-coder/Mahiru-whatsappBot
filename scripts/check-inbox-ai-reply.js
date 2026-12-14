@@ -40,3 +40,14 @@ assert.strictEqual(privateMode.modeFromData({ inboxMode: 'public', groupMode: 'p
 assert.strictEqual(privateMode.modeFromData({ inboxMode: 'private' }, false), 'private');
 assert.ok(privateMode.accessFilePath.endsWith(path.join('data', 'messageCount.json')));
 console.log('check-inbox-ai-reply PASS');
+// Stale per-chat sync-off heal (2026-12-14 19:43, AI reply abar na):
+// profile botEnabled=false (legacy_sync/chatbot_off) kintu
+// disabledChats-e nai hole boot + Chatbot ON-e resume; explicit
+// per-chat OFF (disabledChats) thakbe. Chatbot ager motoi global
+// toggle + Inbox Mode — alada Inbox Chatbot toggle na.
+assert.ok(cb.includes('Per-chat stale OFF heal'), 'boot stale per-chat heal log');
+assert.ok((cb.match(/legacy_sync.*chatbot_off|chatbot_off.*legacy_sync/g) || []).length >= 2, 'boot + toggle ON heal');
+assert.ok(cb.includes('memoryEngineMod?.resumeChat?.(chatKey)'), 'dui key resume');
+const tg = read('lib/telegramControl.js');
+assert.ok(!/Inbox Chatbot/.test(tg), 'alada Inbox Chatbot toggle nai');
+console.log('check-inbox-ai-reply stale-heal PASS');
