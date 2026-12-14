@@ -1,6 +1,6 @@
 'use strict';
 /* 📱 APK Downloader assert (Msk 2026-12-15):
- * fallback chain, caption-e source naam/link nai, boro file-e link,
+ * fallback chain, caption-e source naam/link nai, boro file-eo file (link na),
  * Telegram control + Help + main/sub wiring. */
 const assert = require('assert');
 const fs = require('fs');
@@ -67,27 +67,52 @@ const jsonRes = (obj) => ({ ok: true, status: 200, json: async () => obj,
     assert.strictEqual(apk.isModName('Spotify Premium Mod', 'Spotify'), true);
     assert.strictEqual(apk.isModName('Spotify', 'Spotify'), false);
 
-    // 6) Chhoto file -> document file, caption source-free
+    // 6) Chhoto file -> document file (temp path), caption source-free,
+    //    pathanor por temp clean
     const sent = [];
-    const sock = { sendMessage: async (jid, content) => { sent.push({ jid, content }); } };
+    let docPath = null;
+    const sock = { sendMessage: async (jid, content) => {
+        sent.push({ jid, content });
+        if (content.document?.url) docPath = content.document.url;
+    } };
     let how = await apk.sendApk(sock, 'g@g.us',
         { name: 'VLC', version: '3.7.2', sizeBytes: 10, sizeText: '10 B',
           downloadUrl: 'https://x/vlc.apk', fileName: 'VLC-3.7.2.apk', warning: false },
         { fetchImpl: async () => jsonRes({}) });
     assert.strictEqual(how, 'file');
-    assert.ok(Buffer.isBuffer(sent[0].content.document));
+    assert.ok(docPath && docPath.endsWith('VLC-3.7.2.apk'));
+    assert.strictEqual(fs.existsSync(docPath), false); // temp clean
     assert.strictEqual(sent[0].content.mimetype, 'application/vnd.android.package-archive');
     assert.doesNotMatch(sent[0].content.caption, /https?:|aptoide|apkpure/i);
 
-    // 7) Boro file (>100MB) -> download link, source naam nai
-    sent.length = 0;
+    // 7) Boro file (200MB) -> link NA, file-i jabe (stream download)
+    sent.length = 0; docPath = null;
+    const streamRes = () => ({ ok: true, status: 200,
+        headers: { get: () => String(200 * 1024 * 1024) },
+        body: new ReadableStream({ start(c) { c.enqueue(Buffer.from('PK')); c.close(); } }) });
     how = await apk.sendApk(sock, 'g@g.us',
         { name: 'Big Game', version: '1', sizeBytes: 200 * 1024 * 1024, sizeText: '200.0 MB',
           downloadUrl: 'https://x/big.apk', fileName: 'Big.apk', warning: false },
-        { fetchImpl: async () => { throw new Error('download howar kotha na'); } });
-    assert.strictEqual(how, 'link');
-    assert.match(sent[0].content.text, /download link/);
-    assert.doesNotMatch(sent[0].content.text, /aptoide|apkpure|uptodown|f-droid/i);
+        { fetchImpl: async () => streamRes() });
+    assert.strictEqual(how, 'file');
+    assert.ok(docPath && docPath.endsWith('Big.apk'));
+    assert.strictEqual(fs.existsSync(docPath), false); // temp clean
+    assert.doesNotMatch(sent[0].content.caption, /https?:|download link/i);
+    assert.strictEqual(apk.MAX_FILE_BYTES, 2 * 1024 * 1024 * 1024);
+
+    // 7b) 2GB-er beshi -> error, link pathano hoy na, download-o shuru na
+    sent.length = 0;
+    await assert.rejects(() => apk.sendApk(sock, 'g@g.us',
+        { name: 'Huge', version: '1', sizeBytes: 3 * 1024 ** 3, sizeText: '3.00 GB',
+          downloadUrl: 'https://x/huge.apk', fileName: 'Huge.apk', warning: false },
+        { fetchImpl: async () => { throw new Error('download howar kotha na'); } }),
+        /apk-too-big/);
+    assert.strictEqual(sent.length, 0);
+
+    // 7c) Link fallback kothao nai: command + Telegram control
+    assert.doesNotMatch(read('commands/apk.js'), /Download link/);
+    assert.doesNotMatch(read('lib/telegramControl.js'), /Download link:\\n/);
+    assert.doesNotMatch(read('lib/telegramHelp.js'), /download link যাবে/);
 
     // 8) Wiring: main .apk, Telegram control, Help, sub system na
     assert.match(read('main.js'), /apkCommand/);

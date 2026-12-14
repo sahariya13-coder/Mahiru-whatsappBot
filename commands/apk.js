@@ -14,9 +14,13 @@ async function apkCommand(sock, chatId, message, query) {
     if (!r) return send(`❌ *${q}* নামে কোনো APK পাওয়া যায় নাই।\nনামটা ঠিক কইরা আবার try করো, যেমন .apk WhatsApp`);
     try {
         return await apk.sendApk(sock, chatId, r, { message });
-    } catch {
-        // Download fail হইলে post হারাবে না — link দিয়া দাও (source নাম ছাড়া)
-        return send(apk.apkCaption(r) + `\n\n📥 Download link:\n${r.downloadUrl}`);
+    } catch (e) {
+        // Link কখনোই না (Msk) — বড় হইলেও file, fail হইলে error জানাও
+        if (/apk-too-big/.test(e?.message || ''))
+            return send(apk.apkCaption(r) + '\n\n❌ File 2GB-এর বেশি — WhatsApp-এ এত বড় file পাঠানো যায় না।');
+        if (/apk-disk-full/.test(e?.message || ''))
+            return send(apk.apkCaption(r) + '\n\n❌ Server-এ জায়গা কম, বড় file-টা নামানো যায় নাই — একটু পরে আবার try করো।');
+        return send(apk.apkCaption(r) + '\n\n❌ APK file-টা পাঠানো যায় নাই — আবার try করো।');
     }
 }
 module.exports = { apkCommand };

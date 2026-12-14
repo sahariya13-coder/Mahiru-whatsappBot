@@ -171,7 +171,7 @@ const MENU_CATEGORIES = Object.freeze({
         commands: [
             { cmd: 'play <নাম> / song <নাম>', desc: 'হাই-কোয়ালিটি অডিও গান' },
             { cmd: 'video <নাম> / ytmp4 <লিংক>', desc: 'ইউটিউব ভিডিও ডাউনলোড' },
-            { cmd: 'apk <নাম>', run: 'apk', desc: 'APK খুঁইজা file পাঠানো (নাম/version/size সহ, বড় হইলে link)' },
+            { cmd: 'apk <নাম>', run: 'apk', desc: 'APK খুঁইজা file পাঠানো (নাম/version/size সহ, বড় হইলেও file-ই, link না)' },
             { cmd: 'errdoctor (error screenshot-এ reply)', desc: 'Screenshot দেখে সমস্যা + কোন setting check করবা' },
             { cmd: 'sajano <লেখা> / sajano ok', desc: 'Post Sajano Preview Approve (link/number বদলাবে না)' },
             { cmd: 'logdoctor <error>', desc: 'Log Doctor — error সহজ বাংলায়, কত serious, কি করবা' },
