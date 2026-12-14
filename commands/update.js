@@ -268,7 +268,51 @@ function pruneStaleCodeFiles(srcRoot, destRoot = process.cwd()) {
         }
     };
     for (const dir of codeDirs) walk(dir);
+    // Root stale .js (purano index.js/main.js overlay) — zip-e na thakle
+    // archive, settings.js runtime identity tai kokhono na.
+    for (const entry of fs.readdirSync(destRoot, { withFileTypes: true })) {
+        if (!entry.isFile() || !entry.name.endsWith('.js') || entry.name === 'settings.js') continue;
+        if (fs.existsSync(path.join(srcRoot, entry.name))) continue;
+        const dest = path.join(archiveRoot, entry.name);
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.renameSync(path.join(destRoot, entry.name), dest);
+        pruned.push(entry.name);
+    }
     return pruned;
+}
+
+// Mixed overlay self-heal (Msk 2026-12-14 19:13): live host-e purano
+// index.js theke "formatDhakaTime is not defined" asto, repo import thik
+// thakleo. Update-er por code file scan kore formatDhaka/formatDhakaTime
+// use kintu import na thakle sothik relative import inject kore dey.
+function ensureTimeFormatImports(destRoot = process.cwd()) {
+    const fixed = [];
+    const skip = new Set(['node_modules', '.git', '.mahiru-backup', 'tmp', 'temp', 'session', 'data']);
+    const walk = (rel) => {
+        const dir = path.join(destRoot, rel);
+        if (!fs.existsSync(dir)) return;
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            if (skip.has(entry.name) || entry.name.startsWith('session-')) continue;
+            const relPath = path.join(rel, entry.name);
+            if (entry.isDirectory()) { walk(relPath); continue; }
+            if (!entry.name.endsWith('.js') || entry.name === 'settings.js') continue;
+            const file = path.join(destRoot, relPath);
+            let src = fs.readFileSync(file, 'utf8');
+            const missing = ['formatDhakaTime', 'formatDhaka'].filter(fn =>
+                new RegExp('\\b' + fn + '\\s*\\(').test(src) &&
+                !new RegExp('\\b' + fn + '\\b[^\\n]*require\\([^)]*timeFormat').test(src) &&
+                !new RegExp('require\\([^)]*timeFormat[^)]*\\)[^\\n]*\\b' + fn + '\\b').test(src) &&
+                !src.includes('const ' + fn + ' =') && !src.includes('function ' + fn));
+            if (!missing.length) continue;
+            let relReq = path.relative(path.dirname(file), path.join(destRoot, 'lib', 'timeFormat')).replace(/\\/g, '/');
+            if (!relReq.startsWith('.')) relReq = './' + relReq;
+            src = `const { ${missing.join(', ')} } = require('${relReq}');\n` + src;
+            fs.writeFileSync(file, src);
+            fixed.push(relPath.replace(/\\/g, '/'));
+        }
+    };
+    walk('');
+    return fixed;
 }
 
 async function updateViaZip(sock, chatId, message, zipOverride) {
@@ -302,6 +346,8 @@ async function updateViaZip(sock, chatId, message, zipOverride) {
     copyRecursive(srcRoot, process.cwd(), ignore, '', copied);
     const prunedStale = pruneStaleCodeFiles(srcRoot, process.cwd());
     if (prunedStale.length) console.log('[update] stale code file archived:', prunedStale.join(', '));
+    const fixedImports = ensureTimeFormatImports(process.cwd());
+    if (fixedImports.length) console.log('[update] timeFormat import injected:', fixedImports.join(', '));
     if (preservedOwner) {
         try {
             const settingsPath = path.join(process.cwd(), 'settings.js');
@@ -418,6 +464,8 @@ async function updateCommand(sock, chatId, message, zipOverride) {
 module.exports = updateCommand;
 module.exports.backupBeforeUpdate = backupBeforeUpdate;
 module.exports.restartProcess = restartProcess;
+module.exports.pruneStaleCodeFiles = pruneStaleCodeFiles;
+module.exports.ensureTimeFormatImports = ensureTimeFormatImports;
 module.exports.updateViaGit = updateViaGit;
 module.exports.parsePorcelain = parsePorcelain;
 module.exports.pruneStaleCodeFiles = pruneStaleCodeFiles;

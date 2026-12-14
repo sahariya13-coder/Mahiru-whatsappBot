@@ -33,13 +33,18 @@ console.log('check-time-format OK');
 // lib/timeFormat theke import kortei hobe. Scan kore assert.
 const fs = require('fs');
 const path = require('path');
-const scanDirs = ['lib', 'commands', 'scripts'];
-const files = ['index.js', 'main.js'];
-for (const d of scanDirs) {
-    for (const f of fs.readdirSync(path.join(__dirname, '..', d))) {
-        if (f.endsWith('.js')) files.push(path.join(d, f));
+// Recursive scan: root + sob subdir (age shudhu top-level chilo,
+// subdir-er file miss hoto). Runtime/backup dir bad.
+const files = [];
+const skipDirs = new Set(['node_modules', '.git', '.mahiru-backup', 'tmp', 'temp', 'session', 'data']);
+(function walk(rel) {
+    for (const e of fs.readdirSync(path.join(__dirname, '..', rel), { withFileTypes: true })) {
+        if (skipDirs.has(e.name) || e.name.startsWith('session-')) continue;
+        const r = path.join(rel, e.name);
+        if (e.isDirectory()) walk(r);
+        else if (e.name.endsWith('.js')) files.push(r);
     }
-}
+})('');
 for (const rel of files) {
     const src = fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
     for (const fn of ['formatDhakaTime', 'formatDhaka']) {
@@ -52,3 +57,30 @@ for (const rel of files) {
     }
 }
 console.log('check-time-format import scan OK');
+
+// Mixed overlay self-heal: purano index.js formatDhakaTime use kore kintu
+// import nai -> update ensureTimeFormatImports inject korbe, stale root
+// .js archive hobe (settings.js kokhono na).
+const os = require('os');
+const upd = require('../commands/update');
+const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'mahiru-timefmt-'));
+try {
+    fs.mkdirSync(path.join(tmpRoot, 'lib'), { recursive: true });
+    fs.writeFileSync(path.join(tmpRoot, 'lib', 'timeFormat.js'), 'module.exports = {};');
+    fs.writeFileSync(path.join(tmpRoot, 'index.js'), "console.log(formatDhakaTime());\n");
+    fs.writeFileSync(path.join(tmpRoot, 'settings.js'), 'module.exports = {};');
+    const fixed = upd.ensureTimeFormatImports(tmpRoot);
+    assert.deepStrictEqual(fixed, ['index.js'], 'stale index.js import inject');
+    assert.ok(fs.readFileSync(path.join(tmpRoot, 'index.js'), 'utf8')
+        .startsWith("const { formatDhakaTime } = require('./lib/timeFormat');"), 'sothik relative import');
+    assert.deepStrictEqual(upd.ensureTimeFormatImports(tmpRoot), [], 'double inject na');
+    const srcRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'mahiru-src-'));
+    fs.writeFileSync(path.join(srcRoot, 'index.js'), '// new');
+    fs.writeFileSync(path.join(tmpRoot, 'old-stale.js'), '// stale');
+    const pruned = upd.pruneStaleCodeFiles(srcRoot, tmpRoot);
+    assert.ok(pruned.includes('old-stale.js'), 'stale root js archive');
+    assert.ok(fs.existsSync(path.join(tmpRoot, 'settings.js')), 'settings.js thakbe');
+    assert.ok(fs.existsSync(path.join(tmpRoot, 'index.js')), 'zip-er index.js thakbe');
+    fs.rmSync(srcRoot, { recursive: true, force: true });
+} finally { fs.rmSync(tmpRoot, { recursive: true, force: true }); }
+console.log('check-time-format overlay self-heal OK');
