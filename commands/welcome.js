@@ -116,7 +116,7 @@ async function handleJoinEvent(sock, id, participants) {
             }
             const mentionToken = `@${mentionJid.split('@')[0].split(':')[0]}`;
 
-            // New member's own name / username / number / ID for the welcome.
+            // New member's own name / username / ID for the welcome.
             const metaParticipant = (groupMetadata.participants || []).find(p =>
                 normalizeJid(p.id) === mentionJid ||
                 normalizeJid(p.lid) === mentionJid ||
@@ -128,8 +128,12 @@ async function handleJoinEvent(sock, id, participants) {
                 metaParticipant.phoneNumber,
                 mentionJid.endsWith('@s.whatsapp.net') ? mentionJid : '']
                 .map(normalizeJid).find(j => j.endsWith('@s.whatsapp.net')) || '';
-            const memberNumber = phoneJid ? `+${phoneJid.split('@')[0]}` : '';
+            // Welcome shows tag/Name/ID/Member only — never the phone
+            // number (Msk 2026-12-14). phoneJid stays for the mention
+            // render only; the ID line is LID-only so a PN-only joiner
+            // does not leak their number through the ID either.
             const memberId = mentionJid;
+            const displayId = memberId.endsWith('@lid') ? memberId : '';
 
             let finalMessage = String(customMessage || '');
 
@@ -151,18 +155,20 @@ async function handleJoinEvent(sock, id, participants) {
                 .replace(/{description}/gi, groupDesc)
                 .replace(/{name}/gi, memberName || mentionToken)
                 .replace(/{username}/gi, memberName || mentionToken)
-                .replace(/{number}/gi, memberNumber || mentionToken)
-                .replace(/{id}/gi, memberId)
+                // Legacy custom templates may still carry {number}:
+                // render the tag instead, never the number itself.
+                .replace(/{number}/gi, mentionToken)
+                .replace(/{id}/gi, displayId || mentionToken)
                 .replace(/{member}/gi, String((groupMetadata.participants || []).length))
                 .replace(/{count}/gi, String((groupMetadata.participants || []).length));
 
-            // Always show the new member's own name/number/ID with the
+            // Always show the new member's own name/ID with the
             // welcome, unless the custom message already includes them.
-            if (!finalMessage.includes(memberId)) {
+            // No Number line — tag/Name/ID/Member only.
+            if (!displayId || !finalMessage.includes(displayId)) {
                 const infoLines = [];
                 if (memberName) infoLines.push(`👤 Name: ${memberName}`);
-                if (memberNumber) infoLines.push(`📱 Number: ${memberNumber}`);
-                infoLines.push(`🆔 ID: ${memberId}`);
+                if (displayId) infoLines.push(`🆔 ID: ${displayId}`);
                 infoLines.push(`👥 Member: #${(groupMetadata.participants || []).length}`);
                 // Name/ID go right under the স্বাগতম line; rest unchanged.
                 const lines = finalMessage.split('\n');

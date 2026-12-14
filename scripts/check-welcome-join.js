@@ -64,6 +64,14 @@ function mockSock({ metadataFails = false } = {}) {
         assert.ok(body.includes('Welcome to the Bot test'), body);
         assert.ok(body.includes('স্বাগতম @222222222222222'), body);
         assert.ok(body.includes('Member: #2'), body);
+        // Welcome = tag/Name/ID/Member only, never the phone number
+        // (Msk 2026-12-14 screenshot: Number line under স্বাগতম).
+        assert.ok(!body.includes('Number:'), 'no Number line: ' + body);
+        assert.ok(!body.includes('8801999999999'), 'no phone number in welcome: ' + body);
+        assert.ok(body.includes('Name: Murad'), body);
+        assert.ok(body.includes('ID: 222222222222222@lid'), body);
+        const welcomeSrc = fs.readFileSync(path.join(ROOT, 'commands', 'welcome.js'), 'utf8');
+        assert.ok(!welcomeSrc.includes('📱 Number'), 'welcome source has no Number line');
         assert.ok((sock.sent[0].content.mentions || []).includes('222222222222222@lid'), 'real mention');
         assert.ok(body.includes('.rules') || body.includes('RULES'), 'RULES button/hint: ' + body);
 
