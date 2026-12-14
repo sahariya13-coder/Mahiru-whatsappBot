@@ -39,7 +39,7 @@ const stateBefore = fs.existsSync(stateFile) ? fs.readFileSync(stateFile) : null
     // Assign kora kintu pair na kora user: /start-e pair button
     let r = await tc.handleTelegramUpdate(msg('/start', 444), deps);
     assert.strictEqual(r.action, 'guest-menu', '/start self-pair: ' + r.action);
-    assert.ok(lastText().includes('Amar Bot Add Koro') || lastText().includes('Pair Koro'), 'pair button ache');
+    assert.ok(lastText().includes('আমার Bot add করো') || lastText().includes('Pair করো'), 'pair button ache');
     assert.ok(lastText().includes('subadd'), 'pair button callback subadd');
     assert.ok(!lastText().includes('Bot 1 nai'), 'dead-end label nai');
     assert.ok(!lastText().includes('Sub-Bot') && !lastText().includes('Main Bot'), 'Main/Sub label nai');
@@ -59,7 +59,7 @@ const stateBefore = fs.existsSync(stateFile) ? fs.readFileSync(stateFile) : null
     assert.strictEqual(r.action, 'subbot-code-sent', 'code sent: ' + r.action);
     assert.strictEqual(pairCalls.length, 1);
     assert.strictEqual(pairCalls[0].slot, 1, 'nijer assign kora slot-ei pair');
-    assert.ok(JSON.stringify(sent).includes('Tomar Bot Pairing Code'), 'code screen nijer Bot ভাষায়');
+    assert.ok(JSON.stringify(sent).includes('তোমার Bot Pairing Code'), 'code screen nijer Bot ভাষায়');
     assert.ok(!lastText().includes('Sub-Bot'), 'code screen-e Sub label nai');
 
     // Guest (kono assign nai): /start-e add button, onner assign kora
@@ -92,7 +92,7 @@ const stateBefore = fs.existsSync(stateFile) ? fs.readFileSync(stateFile) : null
     // Help: normal user self-pair details, admin leak nai
     const help = require('../lib/telegramHelp');
     const normalHelp = help.helpPages('sub', tc.helpTgCats()).join('\n');
-    assert.ok(normalHelp.includes('Amar Bot Add Koro'), 'normal help pair');
+    assert.ok(normalHelp.includes('আমার Bot add করো'), 'normal help pair');
     for (const banned of ['Main Bot', 'Sub-Bot', 'Owner Commands']) assert.ok(!normalHelp.includes(banned), 'leak: ' + banned);
 
     if (stateBefore) fs.writeFileSync(stateFile, stateBefore);

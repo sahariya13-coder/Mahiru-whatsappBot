@@ -43,7 +43,7 @@ assert.ok(cbSrc.includes('setChatbotGlobalEnabled(true); // botConfig + memoryEn
 const tgSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
 assert.ok(tgSrc.includes("require('../commands/chatbot').setChatbotGlobalEnabled(true)"), 'inbox public toggle chatbot global sync kore');
 assert.ok(tgSrc.includes('guest-restore-prompt'), 'unconnected guest restore entry ache');
-assert.ok(tgSrc.includes('Amar Bot Restore (pair charai)'), 'guest menu-te restore button ache');
+assert.ok(tgSrc.includes('আমার Bot Restore (pair ছাড়াই)'), 'guest menu-te restore button ache');
 
 // --- Unconnected restore: onno slot-e remap, onner backup reject ---
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mahiru-guest-restore-'));
@@ -56,7 +56,7 @@ const full = ub.createUserBotBackup({ root, slot: 2, ownerTgId: '1001', includeS
 // Guest (slot assign nai): owner verify diye inspect, slot 5-e remap restore
 const info = ub.inspectUserBotBackup(full.buffer, full.key, { ownerTgId: '1001' });
 assert.strictEqual(info.meta.slot, 2);
-assert.throws(() => ub.inspectUserBotBackup(full.buffer, full.key, { ownerTgId: '2002' }), /onno karo/, 'onner backup reject');
+assert.throws(() => ub.inspectUserBotBackup(full.buffer, full.key, { ownerTgId: '2002' }), /অন্য কারো/, 'onner backup reject');
 fs.rmSync(path.join(root, 'session-sub2'), { recursive: true, force: true });
 const r = ub.restoreUserBotBackup(full.buffer, full.key, { root, slot: 5, ownerTgId: '1001' });
 assert.strictEqual(r.includeSession, true);

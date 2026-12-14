@@ -180,11 +180,11 @@ async function sendReactionGif(sock, chatId, message, type) {
     const { caption, mentions } = await buildCaption(sock, chatId, message, type);
     try {
         const res = await sock.sendMessage(chatId, { video: { url }, gifPlayback: true, caption, mentions }, { quoted: message });
-        if (!res?.key) throw new Error('WhatsApp ack key nai');
+        if (!res?.key) throw new Error('WhatsApp ack key নাই');
     } catch {
         // Some clients/hosts reject remote GIF-as-video; image still shows it.
         const res = await sock.sendMessage(chatId, { image: { url }, caption, mentions }, { quoted: message });
-        if (!res?.key) throw new Error('WhatsApp ack key nai');
+        if (!res?.key) throw new Error('WhatsApp ack key নাই');
     }
 }
 
@@ -202,7 +202,7 @@ async function sendQuote(sock, chatId, message) {
         lines.push('', `🌸 ${target.tag}-এর জন্য`);
     } else if (sender.tag) lines.push('', `🌸 ${sender.tag}-এর জন্য`);
     const res = await sock.sendMessage(chatId, { text: lines.join('\n'), mentions: [...new Set(mentions)] }, { quoted: message });
-    if (!res?.key) throw new Error('WhatsApp ack key nai');
+    if (!res?.key) throw new Error('WhatsApp ack key নাই');
 }
 
 async function animeCommand(sock, chatId, message, args) {

@@ -1051,7 +1051,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 global.__maintNoticeAt = global.__maintNoticeAt || {};
                 if (Date.now() - (global.__maintNoticeAt[chatId] || 0) > 5 * 60 * 1000) {
                     global.__maintNoticeAt[chatId] = Date.now();
-                    await sock.sendMessage(chatId, { text: '🛠️ Mahiru maintenance cholche, kichukhon por abar try koro. Dhonnobad! 💗' }, { quoted: message });
+                    await sock.sendMessage(chatId, { text: '🛠️ Mahiru maintenance চলছে, kichukhon por আবার try করো. ধন্যবাদ! 💗' }, { quoted: message });
                 }
                 return;
             }
@@ -1242,7 +1242,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             }
 
             // Manual human takeover suppresses automatic AI replies in this private inbox.
-            if (!isGroup && !message.key.fromMe && takeoverControl.isEnabled(chatId)) { console.log('[MAHIRU AI] Skipped: ei inbox-e human takeover ON — .takeover off dile AI reply chalu hobe'); return; }
+            if (!isGroup && !message.key.fromMe && takeoverControl.isEnabled(chatId)) { console.log('[MAHIRU AI] Skipped: এই inbox-এ human takeover ON — .takeover off দিলে AI reply চালু হবে'); return; }
 
             // Mahiru AI access control remains the fallback for ordinary conversations.
             if (isPublic || isOwnerOrSudoCheck) {
@@ -1332,14 +1332,14 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 const tgExtra = require('./lib/telegramExtra');
                 if (!message.key.fromMe && !senderIsOwnerOrSudo && commandName !== '.rules') {
                     if (isGroup && tgExtra.isGroupCommandOff(chatId, commandName)) {
-                        await sock.sendMessage(chatId, { text: `⛔ Ei group-e ${commandName} command OFF ache.` }, { quoted: message });
+                        await sock.sendMessage(chatId, { text: `⛔ এই group-এ ${commandName} command OFF আছে.` }, { quoted: message });
                         return;
                     }
                     if (tgExtra.isNightNow()) {
                         global.__mahiruNightAt = global.__mahiruNightAt || {};
                         if (Date.now() - (global.__mahiruNightAt[chatId] || 0) > 10 * 60 * 1000) {
                             global.__mahiruNightAt[chatId] = Date.now();
-                            await sock.sendMessage(chatId, { text: '🌙 Night Mode ON ache, ekhon command bondho. Sokale abar try koro.' }, { quoted: message });
+                            await sock.sendMessage(chatId, { text: '🌙 Night Mode ON আছে, এখন command বন্ধ. Sokale আবার try করো.' }, { quoted: message });
                         }
                         return;
                     }
@@ -1348,7 +1348,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                         global.__mahiruCooldownAt = global.__mahiruCooldownAt || {};
                         const last = global.__mahiruCooldownAt[senderId] || 0;
                         if (Date.now() - last < cd.seconds * 1000) {
-                            await sock.sendMessage(chatId, { text: `⏱️ Ektu wait koro, ${cd.seconds} second cooldown ache.` }, { quoted: message });
+                            await sock.sendMessage(chatId, { text: `⏱️ একটু wait করো, ${cd.seconds} second cooldown আছে.` }, { quoted: message });
                             return;
                         }
                         global.__mahiruCooldownAt[senderId] = Date.now();
@@ -3144,9 +3144,9 @@ async function handleGroupParticipantUpdate(sock, update) {
                 if (!gName) { try { gName = (await sock.groupMetadata(id))?.subject || 'Group'; } catch { gName = 'Group'; } }
                 const count = Array.isArray(participants) ? participants.length : 0;
                 const labels = {
-                    add: `➕ ${count}jon group-e join korlo`, invite: `➕ ${count}jon group-e join korlo`,
-                    remove: `➖ ${count}jon group theke remove/leave korlo`, leave: `➖ ${count}jon group leave korlo`,
-                    promote: `⬆️ ${count}jon admin promote holo`, demote: `⬇️ ${count}jon admin demote holo`
+                    add: `➕ ${count}jon group-এ join korlo`, invite: `➕ ${count}jon group-এ join korlo`,
+                    remove: `➖ ${count}jon group থেকে remove/leave korlo`, leave: `➖ ${count}jon group leave korlo`,
+                    promote: `⬆️ ${count}jon admin promote হলো`, demote: `⬇️ ${count}jon admin demote হলো`
                 };
                 if (labels[actionName] && tgExtra.getJoinLeaveLog()) {
                     require('./lib/telegramControl').notifyGroupActivity(
@@ -3162,7 +3162,7 @@ async function handleGroupParticipantUpdate(sock, update) {
                         global.__mahiruRaidJoins[id] = [];
                         try { await sock.groupSettingUpdate(id, 'announcement'); } catch {}
                         require('./lib/telegramControl').notifyGroupActivity(
-                            `🚨 RAID ALERT: 1 minute-e ${arr.length} join!\n👥 ${gName}\n📣 Announce-only ON kore deya hoise.`, id);
+                            `🚨 RAID ALERT: 1 minute-এ ${arr.length} join!\n👥 ${gName}\n📣 Announce-only ON করে দেওয়া হইছে.`, id);
                     }
                 }
             }

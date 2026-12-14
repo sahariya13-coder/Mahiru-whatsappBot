@@ -26,7 +26,7 @@ assert.strictEqual(tc.isSubAdminActionAllowed('mybackup:2', [1]), false, 'onner 
 
 const help = require('../lib/telegramHelp');
 const normalHelp = help.helpPages('sub', tc.helpTgCats()).join('\n');
-assert.ok(normalHelp.includes('Amar Bot Add Koro'), 'help pair details');
+assert.ok(normalHelp.includes('আমার Bot add করো'), 'help pair details');
 assert.ok(normalHelp.includes('Telegram ID'), 'help own-ID bind');
 for (const banned of ['Main Bot', 'Sub-Bot', 'Owner Commands']) assert.ok(!normalHelp.includes(banned), 'leak: ' + banned);
 
@@ -54,7 +54,7 @@ for (const banned of ['Main Bot', 'Sub-Bot', 'Owner Commands']) assert.ok(!norma
 
     // Assigned-empty user /start -> pair screen, dead-end na
     let r = await tc.handleTelegramUpdate(msg('/start', 444), deps);
-    assert.ok(lastText().includes('Pair Koro') || lastText().includes('pair korte parba'), '/start pair entry: ' + lastText());
+    assert.ok(lastText().includes('Pair করো') || lastText().includes('pair করতে পারবা'), '/start pair entry: ' + lastText());
     assert.ok(!lastText().includes('Bot 1 nai'), 'dead-end text nai');
     assert.ok(!allText().includes('Sub-Bot'), 'Main/Sub label nai');
 
@@ -64,14 +64,14 @@ for (const banned of ['Main Bot', 'Sub-Bot', 'Owner Commands']) assert.ok(!norma
 
     // Guest (notun user) /start + /backup
     r = await tc.handleTelegramUpdate(msg('/start', 777), deps);
-    assert.ok(lastText().includes('pair korte parba'), 'guest /start pair');
+    assert.ok(lastText().includes('pair করতে পারবা'), 'guest /start pair');
     r = await tc.handleTelegramUpdate(msg('/backup', 777), deps);
     assert.strictEqual(r.action, 'subbot-type-number-prompt', 'guest /backup -> pair');
 
     // subctx empty callback -> pair screen
     r = await tc.handleTelegramUpdate(cb('subctx:1:menu', 444), deps);
     assert.strictEqual(r.action, 'subctx-empty-pair');
-    assert.ok(lastText().includes('Pair Koro'));
+    assert.ok(lastText().includes('Pair করো'));
 
     // Onner slot control block
     r = await tc.handleTelegramUpdate(cb('subctx:2:menu', 444), deps);

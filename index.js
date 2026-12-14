@@ -305,7 +305,7 @@ function scheduleReconnect(reason = 'connection closed', delayMs = 5000) {
     // Main Bot OFF (Telegram ⏻): never auto-reconnect until owner taps ON.
     try {
         if (!require('./lib/mainBotPower').isEnabled()) {
-            console.log(chalk.yellow('[CONNECTION] Main Bot OFF — reconnect hobe na, Telegram theke ON korlei connect hobe. (' + reason + ')'));
+            console.log(chalk.yellow('[CONNECTION] Main Bot OFF — reconnect হবে না, Telegram থেকে ON করলেই connect হবে. (' + reason + ')'));
             return;
         }
     } catch (_) {}
@@ -316,12 +316,12 @@ function scheduleReconnect(reason = 'connection closed', delayMs = 5000) {
         const cls0 = guard0.classifySession(path.resolve('./session'));
         const auth0 = !!require('./lib/pairingGate').authorizedNumber('main');
         if (guard0.planStartupSocket(cls0, { pairingAuthorized: auth0 }).action === 'idle') {
-            console.log(chalk.yellow('[CONNECTION] Session nai (' + cls0 + ') — reconnect hobe na, Pair + number dilei socket khulbe. (' + reason + ')'));
+            console.log(chalk.yellow('[CONNECTION] Session নাই (' + cls0 + ') — reconnect হবে না, Pair + number দিলেই socket খুলবে. (' + reason + ')'));
             return;
         }
     } catch (_) {}
     if (require('./lib/pairingGate').pairingHoldActive()) {
-        console.log(chalk.yellow('[CONNECTION] Pairing hold ON — reconnect schedule hobe na (' + reason + ').'));
+        console.log(chalk.yellow('[CONNECTION] Pairing hold ON — reconnect schedule হবে না (' + reason + ').'));
         return;
     }
     if (reconnectTimer) {
@@ -339,7 +339,7 @@ function scheduleReconnect(reason = 'connection closed', delayMs = 5000) {
     if (attempt === 5) {
         try {
             require('./lib/telegramControl').sendTelegramNotice(
-                '🔴 Mahiru WhatsApp reconnect bar bar fail hocche (5 bar try hoise). Bot backoff diye ekhono try kore jacche; session resume na hole nije thekei fresh pairing code-er flow start hobe.'
+                '🔴 Mahiru WhatsApp reconnect bar bar fail হচ্ছে (5 bar try হইছে). Bot backoff দিয়ে এখনো try করে যাচ্ছে; session resume না হলে নিজে থেকেই fresh pairing code-এর flow start হবে.'
             ).catch(() => {})
         } catch (_) {}
     }
@@ -390,7 +390,7 @@ async function createXeonBotInc() {
     // Telegram control + sub-bots keep running; session untouched.
     try {
         if (!require('./lib/mainBotPower').isEnabled()) {
-            console.log(chalk.yellow('[CONNECTION] Main Bot OFF — WhatsApp socket create hobe na. Telegram control cholbe, ON korlei same session-e connect hobe.'));
+            console.log(chalk.yellow('[CONNECTION] Main Bot OFF — WhatsApp socket create হবে না. Telegram control চলবে, ON করলেই same session-এ connect হবে.'));
             return null;
         }
     } catch (_) {}
@@ -399,7 +399,7 @@ async function createXeonBotInc() {
     // session, or generate a pairing code. Factory gate below is the
     // second lock; this early return avoids version lookup + timers.
     if (require('./lib/pairingGate').pairingHoldActive()) {
-        console.log(chalk.yellow('[CONNECTION] Pairing hold ON — WhatsApp socket create hobe na. Telegram control cholbe.'));
+        console.log(chalk.yellow('[CONNECTION] Pairing hold ON — WhatsApp socket create হবে না. Telegram control চলবে.'));
         return null;
     }
     let authSessionInvalidated = false;
@@ -421,10 +421,10 @@ async function createXeonBotInc() {
                 try { guardS.markCredsExhausted(guardS.readCreds(path.resolve('./session'))); } catch (_) {}
                 try { const a = backupLoggedOutSession(); if (a) console.log(chalk.yellow('[SESSION] Dead/incomplete session archived once: ' + a)); } catch (_) {}
             }
-            console.log(chalk.yellow('[CONNECTION] ' + planS.reason + ' — idle, Telegram control cholbe.'));
+            console.log(chalk.yellow('[CONNECTION] ' + planS.reason + ' — idle, Telegram control চলবে.'));
             try { require('./lib/telegramControl').sendTelegramNotice(
-                '🔴 Mahiru WhatsApp connected na — session nai. Pair korte chaile Pair button chap diye WhatsApp number-ta dao, tobei pairing code asbe.',
-                { inline_keyboard: [[{ text: '🔑 Pair Koro', callback_data: 'pair', style: 'success' }, { text: '📊 Status', callback_data: 'status' }]] }
+                '🔴 Mahiru WhatsApp connected না — session নাই. Pair করতে চাইলে Pair button চাপ দিয়ে WhatsApp number-ta দাও, tobei pairing code আসবে.',
+                { inline_keyboard: [[{ text: '🔑 Pair করো', callback_data: 'pair', style: 'success' }, { text: '📊 Status', callback_data: 'status' }]] }
             ).catch(() => {}); } catch (_) {}
             return null;
         }
@@ -553,13 +553,13 @@ async function createXeonBotInc() {
                 const archiveName = pendingSessionRestoreNotice;
                 pendingSessionRestoreNotice = null;
                 tg.sendTelegramNotice(
-                    `♻️ Archived registered WhatsApp session restore hoise (${archiveName}) — notun pairing code lagbe na, ager paired session diyei connect hocche.`
+                    `♻️ Archived registered WhatsApp session restore হইছে (${archiveName}) — নতুন pairing code লাগবে না, ager paired session diyei connect হচ্ছে.`
                 ).catch(() => {});
             }
             if (pendingFreshPairingNotice && !state.creds.registered) {
                 pendingFreshPairingNotice = false;
                 tg.sendTelegramNotice(
-                    '⚠️ Ager paired session resume fail hoise, tai oita ar restore kora hobe na. Pair korte chaile Telegram-e Pair button chap diye WhatsApp number-ta dao — number deyar age kono code asbe na.'
+                    '⚠️ Ager paired session resume fail হইছে, তাই oita ar restore করা হবে না. Pair করতে চাইলে Telegram-এ Pair button চাপ দিয়ে WhatsApp number-ta দাও — number দেওয়ার আগে কোনো code আসবে না.'
                 ).catch(() => {});
             }
             // Boot with no linked session: notice + Pair button ONLY.
@@ -568,9 +568,9 @@ async function createXeonBotInc() {
                 lastPairingBootNoticeAt = Date.now();
                 const mode = require('./lib/pairingMode').modeLabel(require('./lib/pairingMode').getPairingMode());
                 tg.sendTelegramNotice(
-                    `🔴 Mahiru WhatsApp connected na (${mode} mode) — session nai. Pair korte chaile niche Pair button chap dao, tarpor WhatsApp number-ta type kore dao. Number deyar age kono pairing code asbe na.`,
+                    `🔴 Mahiru WhatsApp connected না (${mode} mode) — session নাই. Pair করতে চাইলে নিচে Pair button চাপ দাও, তারপর WhatsApp number-ta type করে দাও. Number দেওয়ার আগে কোনো pairing code আসবে না.`,
                     { inline_keyboard: [[
-                        { text: '🔑 Pair Koro', callback_data: 'pair', style: 'success' },
+                        { text: '🔑 Pair করো', callback_data: 'pair', style: 'success' },
                         { text: '📊 Status', callback_data: 'status' }]] }
                 ).catch(() => {});
             }
@@ -861,7 +861,7 @@ async function createXeonBotInc() {
                 reconnectAttempts = 0;
                 try {
                     require('./lib/telegramControl').sendTelegramNotice(
-                        '⚠️ Ager paired session resume fail hoise, tai oita ar restore kora hobe na. Pair korte chaile Telegram-e Pair button chap diye WhatsApp number-ta dao — number deyar age kono code asbe na.'
+                        '⚠️ Ager paired session resume fail হইছে, তাই oita ar restore করা হবে না. Pair করতে চাইলে Telegram-এ Pair button চাপ দিয়ে WhatsApp number-ta দাও — number দেওয়ার আগে কোনো code আসবে না.'
                     ).catch(() => {});
                 } catch (_) {}
                 try {
@@ -876,10 +876,10 @@ async function createXeonBotInc() {
                 console.log(chalk.red('[SESSION] WhatsApp logged this device out. The old session was archived; pair again on the next start.'))
                 // Fresh pairing flow on a new socket (code to Telegram).
                 // No socket until owner Pair + number (scheduleReconnect gate also blocks)
-                console.log(chalk.yellow('[SESSION] Idle — Pair + number dilei fresh pairing socket khulbe.'))
+                console.log(chalk.yellow('[SESSION] Idle — Pair + number দিলেই fresh pairing socket খুলবে.'))
             } else if (require('./lib/pairingGate').authorizedNumber('main') && sessionClass !== 'registered' && Number(statusCode) !== 515) {
                 // Code was live on THIS socket; recreating invalidates it.
-                try { require('./lib/telegramControl').sendTelegramNotice('⚠️ Pairing code expire hoye geche (connection closed). 30 second por Resend chap diye notun code nao — purano code ar kaj korbe na. Account restriction thakle uthar age bar bar try koro na.').catch(() => {}); } catch (_) {}
+                try { require('./lib/telegramControl').sendTelegramNotice('⚠️ Pairing code expire হয়ে গেছে (connection closed). 30 second por Resend চাপ দিয়ে নতুন code নাও — পুরানো code ar কাজ করবে না. Account restriction থাকলে উঠার আগে bar bar try করো না.').catch(() => {}); } catch (_) {}
                 console.log(chalk.yellow('[PAIRING] Socket closed while pairing — code expired, no auto-recreate.'));
             } else if (isConflict) {
                 const waitMs = conflictRetryDelay
@@ -1039,7 +1039,7 @@ async function createXeonBotInc() {
     return XeonBotInc
     } catch (error) {
         if (require('./lib/pairingGate').isHoldError(error) || require('./lib/pairingGate').pairingHoldActive()) {
-            console.log(chalk.yellow('[CONNECTION] Pairing hold ON — startup/reconnect bondho, socket hobe na.'));
+            console.log(chalk.yellow('[CONNECTION] Pairing hold ON — startup/reconnect বন্ধ, socket হবে না.'));
             return null;
         }
         console.error('Error in startXeonBotInc:', error)
@@ -1058,7 +1058,7 @@ async function createXeonBotInc() {
 // Prevent overlapping startup attempts from creating multiple sockets in one process.
 function startXeonBotInc() {
     if (require('./lib/pairingGate').pairingHoldActive()) {
-        console.log(chalk.yellow('[CONNECTION] Pairing hold ON — WhatsApp start hobe na.'));
+        console.log(chalk.yellow('[CONNECTION] Pairing hold ON — WhatsApp start হবে না.'));
         return Promise.resolve(null);
     }
     if (startPromise) {
@@ -1088,7 +1088,7 @@ let mainPowerInProgress = false;
 global.__mahiruSetMainBotMode = async (mode) => {
     const power = require('./lib/mainBotPower');
     mode = require('./lib/botMode').normalizeMode(mode);
-    if (mainPowerInProgress) throw new Error('ON/OFF already cholche, ektu wait koro.');
+    if (mainPowerInProgress) throw new Error('ON/OFF already চলছে, একটু wait করো.');
     mainPowerInProgress = true;
     const t0 = Date.now();
     try {
@@ -1112,7 +1112,7 @@ global.__mahiruSetMainBotMode = async (mode) => {
             }
             try { old?.end?.(new Error('telegram-main-off')); } catch {}
             try { old?.ws?.close?.(); } catch {}
-            console.log('[MAIN POWER] Full OFF — socket bondho, session preserve, Telegram control cholche.');
+            console.log('[MAIN POWER] Full OFF — socket বন্ধ, session preserve, Telegram control চলছে.');
             return { mode, enabled: false, connected: false, seconds: Math.round((Date.now() - t0) / 100) / 10 };
         }
         // 'on' or 'silent': socket connected. Entering silent sends NO
@@ -1130,7 +1130,7 @@ global.__mahiruSetMainBotMode = async (mode) => {
         }
         const connected = !!(activeSocket?.user && activeSocket.__mahiruConnectionState === 'open');
         const seconds = Math.round((Date.now() - t0) / 100) / 10;
-        console.log(`[MAIN POWER] ${mode === 'silent' ? 'Silent ON (connected, WhatsApp-e kono response na)' : 'ON'} — ${connected ? 'WhatsApp connected' : 'socket started, WhatsApp ekhono open hoy nai (45s cap)'} (${seconds}s)`);
+        console.log(`[MAIN POWER] ${mode === 'silent' ? 'Silent ON (connected, WhatsApp-এ কোনো response না)' : 'ON'} — ${connected ? 'WhatsApp connected' : 'socket started, WhatsApp এখনো open হয় নাই (45s cap)'} (${seconds}s)`);
         return { mode, enabled: true, connected, seconds };
     } finally {
         mainPowerInProgress = false;
@@ -1142,8 +1142,8 @@ global.__mahiruRestartMainBot = async () => {
     require('./lib/pairingGate').assertSocketAllowed('main');
     // Restart from Full OFF implies ON; Silent ON stays silent.
     try { const pw = require('./lib/mainBotPower'); if (pw.getMode() === 'off') pw.setMode('on'); } catch (_) {}
-    if (restartMainInProgress) throw new Error('Restart already cholche, ektu wait koro.');
-    if (repairMainInProgress) throw new Error('Re-pair cholche, restart ekhon hobe na.');
+    if (restartMainInProgress) throw new Error('Restart already চলছে, একটু wait করো.');
+    if (repairMainInProgress) throw new Error('Re-pair চলছে, restart এখন হবে না.');
     restartMainInProgress = true;
     const t0 = Date.now();
     try {
@@ -1182,7 +1182,7 @@ global.__mahiruRepairMainBot = async (targetMode) => {
     require('./lib/pairingGate').assertSocketAllowed('main');
     // Re-pair implies ON.
     try { require('./lib/mainBotPower').setEnabled(true); } catch (_) {}
-    if (repairMainInProgress) throw new Error('Re-pair already cholche, ektu wait koro.');
+    if (repairMainInProgress) throw new Error('Re-pair already চলছে, একটু wait করো.');
     repairMainInProgress = true;
     try {
         const pm = require('./lib/pairingMode');
@@ -1255,7 +1255,7 @@ persistentDataReady.then(async () => {
     // Exit cleanly before any socket/lock — panel reads transfer-result.json
     // then stops the deployment. Restart is idempotent (no re-upload).
     if (['exported', 'export-already-done', 'export-failed'].includes(transferStatus.status)) {
-        console.log('[TRANSFER] Export mode sesh (' + transferStatus.status + ') — process exit, WhatsApp connect hobe na.');
+        console.log('[TRANSFER] Export mode শেষ (' + transferStatus.status + ') — process exit, WhatsApp connect হবে না.');
         process.exit(transferStatus.status === 'export-failed' ? 1 : 0);
     }
     const pairingHold = require('./lib/pairingGate').pairingHoldActive();
@@ -1276,10 +1276,10 @@ persistentDataReady.then(async () => {
         console.log('[TRANSFER] WhatsApp connect blocked on this host (' + transferStatus.status + '). Telegram control only.');
         try { require('./lib/telegramControl').sendTelegramNotice(
             transferStatus.status === 'source-stopped'
-                ? '⏸️ Ei host session transfer export koreche, tai ekhan theke WhatsApp connect bondho. Notun host start koro, ba rollback-e marker delete kore restart dao.'
+                ? '⏸️ এই host session transfer export koreche, তাই ekhan থেকে WhatsApp connect বন্ধ. নতুন host start করো, ba rollback-এ marker delete করে restart দাও.'
                 : transferStatus.status === 'pairing-hold'
-                ? '⏸️ Mahiru pairing hold-e ache — data import sesh, kintu WhatsApp pairing ekhono bondho (account restriction). Restriction uthle MAHIRU_PAIRING_HOLD remove kore restart dao, tarpor Pair button chap diye number dile code asbe.'
-                : '❌ Session transfer import fail hoise — fresh pairing-e jawa hoy nai. Env/key check kore restart dao.'
+                ? '⏸️ Mahiru pairing hold-এ আছে — data import শেষ, কিন্তু WhatsApp pairing এখনো বন্ধ (account restriction). Restriction উঠলে MAHIRU_PAIRING_HOLD remove করে restart দাও, তারপর Pair button চাপ দিয়ে number দিলে code আসবে.'
+                : '❌ Session transfer import fail হইছে — fresh pairing-এ jawa হয় নাই. Env/key check করে restart দাও.'
         ).catch(() => {}); } catch {}
         return null;
     }
@@ -1295,17 +1295,17 @@ persistentDataReady.then(async () => {
     setInterval(() => store.writeToFile(), settings.storeWriteInterval || 10000);
     try {
         if (require('./lib/mainBotPower').isSilent()) {
-            console.log('[MAIN POWER] Boot-e Main Bot Silent ON ache — connected thakbe, WhatsApp-e kono response korbe na.');
+            console.log('[MAIN POWER] Boot-এ Main Bot Silent ON আছে — connected থাকবে, WhatsApp-এ কোনো response করবে না.');
             require('./lib/telegramControl').sendTelegramNotice(
-                '🔇 Main Bot Silent ON ache — WhatsApp connected thakbe, kintu kono command/kichute response korbe na. Normal korte button chap dao.',
-                { inline_keyboard: [[{ text: '🟢 Main Bot ON Koro', callback_data: 'mainpower:on', style: 'success' }, { text: '📊 Status', callback_data: 'status' }]] }
+                '🔇 Main Bot Silent ON আছে — WhatsApp connected থাকবে, কিন্তু কোনো command/কিছুতেই response করবে না. Normal করতে button চাপ দাও.',
+                { inline_keyboard: [[{ text: '🟢 Main Bot ON করো', callback_data: 'mainpower:on', style: 'success' }, { text: '📊 Status', callback_data: 'status' }]] }
             ).catch(() => {});
         }
         if (!require('./lib/mainBotPower').isEnabled()) {
-            console.log('[MAIN POWER] Boot-e Main Bot OFF ache — WhatsApp connect hobe na, Telegram control + Sub-Bot cholbe.');
+            console.log('[MAIN POWER] Boot-এ Main Bot OFF আছে — WhatsApp connect হবে না, Telegram control + Sub-Bot চলবে.');
             require('./lib/telegramControl').sendTelegramNotice(
-                '🔴 Main Bot OFF ache — WhatsApp connect hoy nai, session preserve ache. ON korte chaile button chap dao, re-pair lagbe na.',
-                { inline_keyboard: [[{ text: '🟢 Main Bot ON Koro', callback_data: 'mainpower:on', style: 'success' }, { text: '📊 Status', callback_data: 'status' }]] }
+                '🔴 Main Bot OFF আছে — WhatsApp connect হয় নাই, session preserve আছে. ON করতে চাইলে button চাপ দাও, re-pair লাগবে না.',
+                { inline_keyboard: [[{ text: '🟢 Main Bot ON করো', callback_data: 'mainpower:on', style: 'success' }, { text: '📊 Status', callback_data: 'status' }]] }
             ).catch(() => {});
             return null;
         }

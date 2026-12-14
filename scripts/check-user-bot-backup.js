@@ -28,8 +28,8 @@ assert.ok(!full.buffer.includes('SHOULD_NOT_TRAVEL'), '.env nai');
 const info = ub.inspectUserBotBackup(full.buffer, full.key, { slot: 1, ownerTgId: '1001' });
 assert.strictEqual(info.meta.slot, 1);
 // Onno user / onno slot / bhul key reject
-assert.throws(() => ub.inspectUserBotBackup(full.buffer, full.key, { slot: 1, ownerTgId: '2002' }), /onno karo/);
-assert.throws(() => ub.inspectUserBotBackup(full.buffer, full.key, { slot: 2, ownerTgId: '1001' }), /onno karo/);
+assert.throws(() => ub.inspectUserBotBackup(full.buffer, full.key, { slot: 1, ownerTgId: '2002' }), /অন্য কারো/);
+assert.throws(() => ub.inspectUserBotBackup(full.buffer, full.key, { slot: 2, ownerTgId: '1001' }), /অন্য কারো/);
 const other = ub.createUserBotBackup({ root, slot: 1, ownerTgId: '9999', includeSession: false });
 assert.throws(() => ub.inspectUserBotBackup(other.buffer, full.key, { slot: 1, ownerTgId: '1001' }));
 
@@ -62,10 +62,10 @@ assert.strictEqual(tc.isOwnerOnlyAction('backup_full'), true, 'owner full backup
 // Help: normal user nijer backup details, admin leak nai; owner help-eo ache
 const help = require('../lib/telegramHelp');
 const normalHelp = help.helpPages('sub', tc.helpTgCats()).join('\n');
-assert.ok(normalHelp.includes('Amar Bot Backup / Restore'), 'normal help backup');
+assert.ok(normalHelp.includes('আমার Bot Backup / Restore'), 'normal help backup');
 for (const banned of ['Main Bot', 'Sub-Bot', 'Owner Commands']) assert.ok(!normalHelp.includes(banned), 'leak: ' + banned);
 const ownerHelp = help.helpPages('owner', tc.helpTgCats()).join('\n');
-assert.ok(ownerHelp.includes('Amar Bot Backup / Restore (user nijer Bot)'), 'owner help backup');
+assert.ok(ownerHelp.includes('আমার Bot Backup / Restore (user নিজের Bot)'), 'owner help backup');
 
 (async () => {
     // Telegram flow: malik nijer ta parbe, onner ta / Sub-Bot Admin parbe na
@@ -87,7 +87,7 @@ assert.ok(ownerHelp.includes('Amar Bot Backup / Restore (user nijer Bot)'), 'own
     const cb = (data, from) => ({ callback_query: { id: 'cb' + Math.random(), from: { id: from }, data, message: { message_id: 5, chat: { id: from, type: 'private' } } } });
     let r = await tc.handleTelegramUpdate(cb('mybackup:1', 444), deps);
     assert.strictEqual(r.action, 'mybackup-menu');
-    assert.ok(JSON.stringify(sent).includes('Amar Bot Backup'));
+    assert.ok(JSON.stringify(sent).includes('আমার Bot Backup'));
     assert.ok(!JSON.stringify(sent).includes('Sub-Bot'), 'normal screen-e Sub label nai');
     r = await tc.handleTelegramUpdate(cb('mybackup:1:full', 444), deps);
     assert.strictEqual(r.action, 'mybackup-ok');

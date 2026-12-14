@@ -44,5 +44,5 @@ for (const raw of ['🤖 Amar Sub-Bots (1ta)', 'Sub-Bot 2 Connected', 'Main Bot 
   const out = L.guestSafeText(raw);
   assert(!/main bot|sub-bot/i.test(out), 'guest text clean: ' + out);
 }
-assert.strictEqual(L.guestSafeText('Amar Sub-Bots'), 'Amar Bot List');
+assert.strictEqual(L.guestSafeText('Amar Sub-Bots'), 'আমার Bot List');
 console.log('guest wording OK');

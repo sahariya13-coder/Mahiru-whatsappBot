@@ -316,22 +316,22 @@ async function backupBeforeUpdate(fetchImpl = fetch) {
     const token = String(process.env.BACKUP_TG_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '').trim();
     const tgChatId = String(process.env.BACKUP_TG_CHAT_ID || process.env.TELEGRAM_CHAT_ID || '').trim();
     if (!token || !tgChatId) {
-        throw expectedError('Update-er age backup pathano jayni: BACKUP_TG_BOT_TOKEN / BACKUP_TG_CHAT_ID set nai. Update abort kora holo.');
+        throw expectedError('Update-এর আগে backup পাঠানো jayni: BACKUP_TG_BOT_TOKEN / BACKUP_TG_CHAT_ID set নাই. Update abort করা হলো.');
     }
     let buffer, fileName;
     try {
         ({ buffer, fileName } = await require('./backup').createTelegramBackup());
     } catch (e) {
-        throw expectedError('Update-er age backup toiri failed: ' + e.message + ' — Update abort kora holo.');
+        throw expectedError('Update-এর আগে backup toiri failed: ' + e.message + ' — Update abort করা হলো.');
     }
     if (!buffer || !buffer.length) {
-        throw expectedError('Update-er age backup empty asche. Update abort kora holo.');
+        throw expectedError('Update-এর আগে backup empty আসছে. Update abort করা হলো.');
     }
     try {
         await require('../lib/backupCard').sendBackupCard(fetchImpl, token, tgChatId,
             { buffer, fileName, title: '🛡️ Pre-Update Backup' });
     } catch (e) {
-        throw expectedError('Pre-update backup Telegram-e pathano failed: ' + e.message + ' — Update abort kora holo.');
+        throw expectedError('Pre-update backup Telegram-এ পাঠানো failed: ' + e.message + ' — Update abort করা হলো.');
     }
     return { fileName, size: buffer.length };
 }
@@ -346,9 +346,9 @@ async function updateCommand(sock, chatId, message, zipOverride) {
     }
     try {
         // Minimal UX
-        await sock.sendMessage(chatId, { text: '💾 Update-er age backup niye Telegram-e pathano hocche…' }, { quoted: message });
+        await sock.sendMessage(chatId, { text: '💾 Update-এর আগে backup নিয়ে Telegram-এ পাঠানো হচ্ছে…' }, { quoted: message });
         const preBackup = await backupBeforeUpdate();
-        await sock.sendMessage(chatId, { text: `✅ Pre-update backup Telegram-e pathano hoise (${preBackup.fileName})। 🔄 বট আপডেট হচ্ছে, অপেক্ষা করুন…` }, { quoted: message });
+        await sock.sendMessage(chatId, { text: `✅ Pre-update backup Telegram-এ পাঠানো হইছে (${preBackup.fileName})। 🔄 বট আপডেট হচ্ছে, অপেক্ষা করুন…` }, { quoted: message });
         if (await hasGitRepo()) {
             // silent
             const { oldRev, newRev, alreadyUpToDate, commits, files, localBackup } = await updateViaGit();

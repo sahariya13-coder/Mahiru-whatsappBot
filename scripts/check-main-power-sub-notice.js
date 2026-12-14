@@ -147,8 +147,8 @@ const sg = require('../lib/sessionGate');
     // --- Static wiring: OFF gates + sub notice paths ---
     const idx = fs.readFileSync('index.js', 'utf8');
     assert.ok(idx.includes('__mahiruSetMainBotEnabled'), 'power hook in index');
-    assert.ok(idx.includes("Main Bot OFF — WhatsApp socket create hobe na"), 'boot OFF gate');
-    assert.ok(idx.includes("Main Bot OFF — reconnect hobe na"), 'reconnect OFF gate');
+    assert.ok(idx.includes("Main Bot OFF — WhatsApp socket create হবে না"), 'boot OFF gate');
+    assert.ok(idx.includes("Main Bot OFF — reconnect হবে না"), 'reconnect OFF gate');
     assert.ok(idx.includes("__mahiruBotKind = 'main'"), 'main socket tagged');
     const sub = fs.readFileSync('lib/subBots.js', 'utf8');
     assert.ok(sub.includes("__mahiruBotKind = 'sub'"), 'sub socket tagged');

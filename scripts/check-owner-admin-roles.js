@@ -32,7 +32,7 @@ const roles = require('../lib/telegramRoles');
         assert.ok(!adminText.includes(banned), 'admin help leaks: ' + banned);
     assert.ok(adminText.includes('Status'), 'admin help-e normal control ache');
     const ownerText = help.helpPages('owner', tgCats).join('\n');
-    assert.ok(ownerText.includes('Owner Commands') && ownerText.includes('Shudhu Bot Owner'), 'owner help full + who label');
+    assert.ok(ownerText.includes('Owner Commands') && ownerText.includes('শুধু Bot Owner'), 'owner help full + who label');
     assert.ok(normal.items >= 14 && !JSON.stringify(normal.cats).includes('Bot Admin'), 'normal help clean');
     console.log(`HELP owner=${owner.items} admin=${admin.items} normal=${normal.items}`);
 
