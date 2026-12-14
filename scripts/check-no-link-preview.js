@@ -58,10 +58,14 @@ const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
     assert.strictEqual(sent[0].linkPreview, null, 'channel text post-e preview off');
     assert.ok(sent[0].text.includes('https://t.me/example'), 'link lekha thake');
 
-    // Relay proto path-e preview field (matchedText/thumbnail) banano hoy na
-    for (const f of ['lib/channelToWhatsApp.js', 'lib/buttonEngine.js', 'lib/telegramControl.js']) {
+    // Relay proto path-e preview card field banano hoy na; channel-e
+    // matchedText shudhu unofficial text link-er hidden link (card na,
+    // check-text-link-e assert), thumbnail/canonicalUrl kothao na.
+    for (const f of ['lib/buttonEngine.js', 'lib/telegramControl.js']) {
         const src = read(f);
         assert.ok(!/matchedText\s*:|canonicalUrl\s*:/.test(src), f + ': preview proto field nai');
     }
+    assert.ok(!/jpegThumbnail\s*:|canonicalUrl\s*:/.test(read('lib/channelToWhatsApp.js')),
+        'channel: thumbnail/canonicalUrl nai, preview card hobe na');
     console.log('check-no-link-preview: all assertions passed');
 })().catch((e) => { console.error(e); process.exit(1); });
