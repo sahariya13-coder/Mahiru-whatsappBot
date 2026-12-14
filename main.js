@@ -2953,7 +2953,7 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                 await handleAreactCommand(sock, chatId, message, isOwnerOrSudoCheck);
                 break;
 
-            case userMessage.startsWith('.sudo') || userMessage.startsWith('.adm'):
+            case userMessage.startsWith('.sudo') || userMessage.startsWith('.adm') || userMessage.startsWith('.tempadmin') || userMessage.startsWith('.tadmin'):
                 await sudoCommand(sock, chatId, message);
                 break;
 

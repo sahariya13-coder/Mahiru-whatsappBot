@@ -4,6 +4,8 @@ const isOwnerOrSudo = require('../lib/isOwner');
 const buttonEngine = require('../lib/buttonEngine');
 const { formatUserLabel } = require('../lib/displayName');
 const subSudo = require('../lib/subSudo');
+const tempAdmin = require('../lib/tempAdmin');
+const { formatDhakaTime } = require('../lib/timeFormat');
 
 function unwrap(message) {
     let m = message?.message || {};
@@ -108,9 +110,86 @@ async function sudoCommand(sock, chatId, message) {
             '┃ .sudo list',
             '┃ .sudo status',
             '┃ .sudo purge',
+            '┃ ⏳ Temporary Admin (শুধু Bot admin, group admin না):',
+            '┃ .sudo temp add <নম্বর/@mention/reply> <সময়: 30m/3h/1d/7d>',
+            '┃ .sudo temp del <নম্বর/@mention/reply/serial>',
+            '┃ .sudo temp list',
             '╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯',
-            'Alias: .adm'
+            'Alias: .adm / .tempadmin add|del|list'
         ].join('\n');
+
+        // Temporary Admin (Msk 2026-12-15): .sudo temp ... ba
+        // .tempadmin ... — somoy monmoto, meyad shesh-e auto remove.
+        const cmdName = (text.split(/\s+/)[0] || '').replace(/^\./, '').toLowerCase();
+        const isTempCmd = ['tempadmin', 'tadmin'].includes(cmdName) || sub === 'temp';
+        if (isTempCmd) {
+            const tArgs = sub === 'temp' ? args.slice(1) : args;
+            const tSub = (tArgs[0] || 'list').toLowerCase();
+            const scope = tempAdmin.scopeOf(sock);
+            if (tSub === 'list' || tSub === 'ls') {
+                const list = tempAdmin.listTempAdmins(scope);
+                const infos = await Promise.all(list.map(e => formatUserLabel(sock, e.jid, { chatId })));
+                const lines = list.map((e, i) =>
+                    (i + 1) + '. ⏳ ' + infos[i].tag + ' — ' + tempAdmin.formatRemaining(e.expiresAt) +
+                    ' (শেষ: ' + formatDhakaTime(new Date(e.expiresAt)) + ')');
+                await reply(sock, chatId, message,
+                    '⏳ Temporary Admin' + (isSub ? ' (শুধু এই Bot)' : '') + ' — group admin না, শুধু Bot admin\n\n' +
+                    (lines.length ? lines.join('\n') : 'কোনো Temporary Admin নেই।') +
+                    '\n\nAdd: .tempadmin add <নম্বর/@mention/reply> <30m/3h/1d/7d>',
+                    [...new Set(infos.flatMap(info => info.mentions))]);
+                return;
+            }
+            if (!['add', '+', 'del', 'remove', 'rm', '-'].includes(tSub)) {
+                await reply(sock, chatId, message, usage);
+                return;
+            }
+            // Target: mention/reply/number; del-e serial-o cholbe.
+            // Somoyer token age soriye nao, naile number-er digit-e
+            // mishe vul target hobe (8801... + 3h).
+            const targetText = tArgs.join(' ')
+                .replace(/\s*\d+(?:\.\d+)?\s*(m|min|minute|minutes|h|hr|hour|hours|d|day|days|w|week|weeks|মিনিট|ঘণ্টা|দিন|সপ্তাহ)\s*$/i, '');
+            let target = extractTarget(message, chatId, ['temp', ...targetText.split(/\s+/)]);
+            if (['del', 'remove', 'rm', '-'].includes(tSub) && /^\d{1,2}$/.test(tArgs[1] || '')) {
+                const selected = tempAdmin.listTempAdmins(scope)[Number(tArgs[1]) - 1];
+                if (selected) target = selected.jid;
+            }
+            if (!target) {
+                await reply(sock, chatId, message, 'টার্গেট মেনশন, রিপ্লাই অথবা নম্বর দিন।\nউদাহরণ: .tempadmin add 8801XXXXXXXXX 3h');
+                return;
+            }
+            if (isProtectedTarget(target, sock)) {
+                await reply(sock, chatId, message, '🔒 Owner বা Blocked identity-কে Temporary Admin করা যাবে না।');
+                return;
+            }
+            const targetInfo = await formatUserLabel(sock, target, { chatId, message });
+            if (['del', 'remove', 'rm', '-'].includes(tSub)) {
+                const ok = tempAdmin.removeTempAdmin(scope, target);
+                await reply(sock, chatId, message,
+                    ok ? '✅ Temporary Admin বাতিল হয়েছে: ' + targetInfo.tag : 'ℹ️ এই user Temporary Admin তালিকায় নেই।',
+                    targetInfo.mentions);
+                return;
+            }
+            // Somoy: sesher token (30m/3h/1d) ba number+unit (3 hour).
+            const rest = tArgs.slice(1).join(' ');
+            const durMatch = /(\d+(?:\.\d+)?)\s*(m|min|minute|minutes|h|hr|hour|hours|d|day|days|w|week|weeks|মিনিট|ঘণ্টা|দিন|সপ্তাহ)\s*$/i.exec(rest)
+                || /(\d+(?:\.\d+)?)\s*$/.exec(rest);
+            const durationMs = durMatch ? tempAdmin.parseDuration(durMatch[0]) : 0;
+            if (!durationMs) {
+                await reply(sock, chatId, message,
+                    '⏳ সময়টা ঠিকমতো দাও — মনমতো যেকোনো সময় চলবে।\nউদাহরণ: .tempadmin add @mention 30m / 3h / 1d / 7d');
+                return;
+            }
+            const entry = tempAdmin.addTempAdmin(scope, target, durationMs);
+            await reply(sock, chatId, message,
+                entry
+                    ? '✅ Temporary Admin হয়েছে: ' + targetInfo.tag +
+                      '\n⏳ ' + tempAdmin.formatRemaining(entry.expiresAt) +
+                      ' (শেষ: ' + formatDhakaTime(new Date(entry.expiresAt)) + ')' +
+                      '\nশুধু Bot admin — group admin না। মেয়াদ শেষে নিজে নিজে remove হয়ে যাবে।'
+                    : '❌ Temporary Admin যোগ করা যায়নি।',
+                targetInfo.mentions);
+            return;
+        }
 
         if (!sub || !['add', '+', 'del', 'remove', 'rm', '-', 'list', 'ls', 'status', 'audit', 'purge'].includes(sub)) {
             await reply(sock, chatId, message, usage);
@@ -121,10 +200,15 @@ async function sudoCommand(sock, chatId, message) {
             const list = (await getList()).filter(jid => !isProtectedTarget(jid, sock));
             const infos = await Promise.all(list.map(jid => formatUserLabel(sock, jid, { chatId })));
             const lines = infos.map((info, i) => (i + 1) + '. ' + info.tag);
+            const tempList = tempAdmin.listTempAdmins(tempAdmin.scopeOf(sock));
+            const tempInfos = await Promise.all(tempList.map(e => formatUserLabel(sock, e.jid, { chatId })));
+            const tempLines = tempList.map((e, i) =>
+                (i + 1) + '. ⏳ ' + tempInfos[i].tag + ' — ' + tempAdmin.formatRemaining(e.expiresAt));
             await reply(sock, chatId, message,
                 (isSub ? '👑 Bot Owner: এই Bot-এর মালিক (Sudo শুধু এই Bot-এই চলবে)\n\n' : '👑 Owner: MSK\n\n') +
-                (lines.length ? '🛡️ Active Sudo:\n' + lines.join('\n') : 'কোনো Sudo user নেই।'),
-                [...new Set(infos.flatMap(info => info.mentions))]
+                (lines.length ? '🛡️ Active Sudo:\n' + lines.join('\n') : 'কোনো Sudo user নেই।') +
+                (tempLines.length ? '\n\n⏳ Temporary Admin:\n' + tempLines.join('\n') : ''),
+                [...new Set([...infos, ...tempInfos].flatMap(info => info.mentions))]
             );
             return;
         }
