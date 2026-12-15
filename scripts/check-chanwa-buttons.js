@@ -87,7 +87,8 @@ const cw = require('../lib/channelToWhatsApp');
     assert.strictEqual(out.mode, 'button-edit');
     const protoMsg = relays[relays.length - 1][1].protocolMessage;
     assert.strictEqual(protoMsg.type, 14);
-    assert.strictEqual(protoMsg.editedMessage.interactiveMessage.body.text, 'Notun lekha');
+    assert.strictEqual(protoMsg.editedMessage.viewOnceMessage.message.interactiveMessage.body.text, 'Notun lekha');
+    assert.strictEqual(relays[relays.length - 1][2].additionalNodes[0].tag, 'biz');
     cw.updateButton(entries[0].id, { enabled: false }, file);
     out = await cw.editWhatsAppPost(sock, entry, 'Notun lekha\nSet-up video',
         { ...deps, buttonEntries: cw.listButtons(file) }, { textLinks: [] });

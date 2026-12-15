@@ -23,7 +23,7 @@ const ownerErrorNoticeTimes = new Map();
 const { isTransientError, errorFingerprint } = require('./lib/transientError');
 const { errorRoute, slotFromError } = require('./lib/errorRouting');
 const _timeFormat = (() => { try { return require('./lib/timeFormat'); } catch { return {}; } })();
-const _dhakaFallback = () => new Date().toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' });
+const _dhakaFallback = () => new Date().toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', hour12: true, hourCycle: 'h12' }).replace(/(^| )0(?=:)/, '$112');
 const formatDhaka = typeof _timeFormat.formatDhaka === 'function' ? _timeFormat.formatDhaka : _dhakaFallback;
 const formatDhakaTime = typeof _timeFormat.formatDhakaTime === 'function' ? _timeFormat.formatDhakaTime : _dhakaFallback;
 const originalConsoleError = console.error.bind(console);
