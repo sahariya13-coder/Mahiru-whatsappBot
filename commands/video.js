@@ -33,12 +33,57 @@ function fmtViews(x) {
   return 'Unavailable';
 }
 
+// Size জানা না থাকলে HEAD/range দিয়া আগে মাপি — limit-এর বাইরের
+// বড় format পুরা download না কইরাই পরের quality-তে যাওয়া যায়.
+async function probeSize(url) {
+  const headers = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36' };
+  try {
+    const head = await fetch(url, { method: 'HEAD', headers,
+      signal: AbortSignal.timeout(10000), redirect: 'follow' });
+    const length = Number(head.headers?.get?.('content-length')) || 0;
+    if (length > 0) return length;
+  } catch {}
+  try {
+    const res = await fetch(url, { headers: { ...headers, Range: 'bytes=0-0' },
+      signal: AbortSignal.timeout(10000), redirect: 'follow' });
+    const range = res.headers?.get?.('content-range') || '';
+    const total = Number(range.split('/')[1]) || 0;
+    try { await res.body?.cancel?.(); } catch {}
+    if (total > 0) return total;
+    const length = Number(res.headers?.get?.('content-length')) || 0;
+    // Range ignore কইরা পুরা file দিলে content-length-ই আসল size
+    if (res.status === 200 && length > 1) return length;
+  } catch {}
+  return 0;
+}
+
+async function downloadWithRetry(name, download) {
+  // Retry a closed CDN connection once, then continue to the next candidate.
+  let lastError;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const file = await fetchWhatsAppVideoFile(download);
+      console.log('[video] Downloaded via ' + name + (attempt > 1 ? ' (retry)' : ''));
+      return file;
+    } catch (error) {
+      lastError = error;
+      console.log('[video] ' + name + ' transfer attempt ' + attempt + ' failed:', error?.message || error);
+      if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 1200));
+    }
+  }
+  throw lastError || new Error('Video transfer failed');
+}
+
 async function resolveVideo(videoUrl) {
   const steps = [
     ['Mahiru YouTube API', async () => {
       const result = await youtubeApi.getFormats(videoUrl);
-      if (!result.video?.url) throw new Error('No video format available');
-      return { title: result.title, download: result.video.url };
+      const candidates = youtubeApi.videoCandidates(result.formats, fileRule.WA_VIDEO_MAX)
+        .map(f => ({ url: f.url, size: youtubeApi.formatSizeBytes(f) }));
+      if (!candidates.length && result.video?.url)
+        candidates.push({ url: result.video.url, size: youtubeApi.formatSizeBytes(result.video) });
+      if (!candidates.length) throw new Error('No video format available');
+      return { title: result.title, candidates };
     }],
     ['Mahiru legacy', () => APIs.knightVideoDownload(videoUrl)],
     ['Prince', () => APIs.princeVideoDownload(videoUrl)],
@@ -50,28 +95,68 @@ async function resolveVideo(videoUrl) {
 
   const failures = [];
   for (const [name, run] of steps) {
+    let fallbackFile = null; // limit-এর বাইরের সবচেয়ে ভালো quality (file হইবো)
+    let fallbackUrl = null;  // probe-এ বড় জানা, download করা হয় নাই
     try {
       const result = await run();
-      const download = result?.download || result?.dl_url || result?.dl || result?.url;
-      if (!download || !/^https?:\/\//i.test(download)) {
-        throw new Error('Provider returned no valid download URL');
+      let candidates = result?.candidates;
+      if (!candidates?.length) {
+        const download = result?.download || result?.dl_url || result?.dl || result?.url;
+        if (!download || !/^https?:\/\//i.test(download)) {
+          throw new Error('Provider returned no valid download URL');
+        }
+        candidates = [{ url: download, size: 0 }];
       }
+      candidates = candidates.filter(c => c?.url && /^https?:\/\//i.test(c.url)).slice(0, 5);
+      if (!candidates.length) throw new Error('Provider returned no valid download URL');
 
-      // Retry a closed CDN connection once, then continue to the next provider.
+      // Limit-এর ভিতরে playable, quality ভালো (Msk): ভালো quality
+      // আগে try, limit পার হইলে পরের quality; কোনোটাই না ঢুকলে
+      // সবচেয়ে ভালোটাই আগের মতো file/document হইয়া যাবে.
       let lastError;
-      for (let attempt = 1; attempt <= 2; attempt++) {
+      for (let i = 0; i < candidates.length; i++) {
+        const candidate = candidates[i];
+        const hasNext = i < candidates.length - 1;
+        let size = candidate.size || 0;
+        if (!size && candidates.length > 1) size = await probeSize(candidate.url);
+        if (size > fileRule.WA_VIDEO_MAX && hasNext) {
+          if (!fallbackUrl && !fallbackFile) fallbackUrl = candidate.url;
+          console.log('[video] ' + name + ' candidate ' + fileRule.fmtSize(size) +
+            ' limit-এর বাইরে, পরের quality try');
+          continue;
+        }
+        let file;
         try {
-          const file = await fetchWhatsAppVideoFile(download);
-          console.log('[video] Downloaded via ' + name + (attempt > 1 ? ' (retry)' : ''));
-          return { title: result.title || 'Video', file, provider: name };
+          file = await downloadWithRetry(name, candidate.url);
         } catch (error) {
           lastError = error;
-          console.log('[video] ' + name + ' transfer attempt ' + attempt + ' failed:', error?.message || error);
-          if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 1200));
+          if (hasNext) continue;
+          throw error;
         }
+        if (file.size <= fileRule.WA_VIDEO_MAX) {
+          if (fallbackFile) fallbackFile.cleanup();
+          return { title: result.title || 'Video', file, provider: name };
+        }
+        // Download-এর পরেও limit-এর বাইরে: পরের quality থাকলে
+        // এইটা fallback রাইখা আগাই, না থাকলে এইটাই file
+        if (hasNext) {
+          if (!fallbackFile) fallbackFile = file; else file.cleanup();
+          continue;
+        }
+        if (fallbackFile) { file.cleanup(); file = fallbackFile; fallbackFile = null; }
+        return { title: result.title || 'Video', file, provider: name };
+      }
+      if (fallbackFile) {
+        const file = fallbackFile; fallbackFile = null;
+        return { title: result.title || 'Video', file, provider: name };
+      }
+      if (fallbackUrl) {
+        const file = await downloadWithRetry(name, fallbackUrl);
+        return { title: result.title || 'Video', file, provider: name };
       }
       throw lastError || new Error('Video transfer failed');
     } catch (error) {
+      if (fallbackFile) fallbackFile.cleanup();
       failures.push(name + ': ' + String(error?.message || error).slice(0, 180));
       console.log('[video] ' + name + ' failed:', error?.message || error);
     }
@@ -149,7 +234,8 @@ async function videoCommand(sock, chatId, message) {
     const title = dl.title || preview.title || 'Video';
     const fileName = (title.replace(/[^\w\s-]/g, '').trim() || 'video') + '.mp4';
 
-    // Boro hoileo file-i (64MB-er beshi hoile document), link na (Msk)
+    // Limit-er bhitore playable video, quality bhalo; limit par
+    // hoile ager motoi file/document, link na (Msk)
     try {
       await sock.sendMessage(chatId, fileRule.waContent({
         filePath: dl.file.path, size: dl.file.size, mime: 'video/mp4', fileName,
