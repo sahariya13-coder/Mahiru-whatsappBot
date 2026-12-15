@@ -82,6 +82,11 @@ console.log('check-copy-button help-style ok');
         assert.deepStrictEqual(ch.buttons, [], role + ' help-e button ache');
         assert.ok(ch.html.includes('<h2>❓ Help'), role + ' help heading nai');
         assert.ok(ch.html.includes('<details name="mahiru-help"><summary>⌄ '), role + ' help dropdown nai');
+        // Full screen dropdown age, tarpor Show more (Msk 2026-12-16):
+        // prothom dropdown heading-er thik porei, html chhoto budget-e.
+        assert.ok(ch.html.indexOf('<summary>') < 300, role + ' help dropdown prothome nai');
+        assert.ok((ch.html.match(/<summary>/g) || []).length >= 20, role + ' help full screen dropdown row kom');
+        assert.ok(!/\.twitter|\.savestatus|PRO SHORTCUTS/.test(ch.html), role + ' help-e WhatsApp command');
         const tree = help.helpTree(role, tc2.helpTgCats());
         const names = [];
         const walk = (ns) => ns.forEach(n => n.items.forEach(it => { names.push(it.name); walk(it.children || []); }));

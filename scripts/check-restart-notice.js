@@ -1,5 +1,5 @@
 'use strict';
-// Update/Restart edit + Telegram Help WhatsApp command + Help
+// Update/Restart edit + Telegram Help shudhu TG command + Help
 // partial 10-12 line (Msk 2026-12-15).
 const assert = require('assert');
 const fs = require('fs');
@@ -16,13 +16,15 @@ rn.clearRestartNotice();
 
 (async () => {
     const tc = require('../lib/telegramControl');
-    // Telegram Help-e WhatsApp command (twitter/savestatus shoho)
+    // TG Help-e shudhu Telegram command/details (Msk 2026-12-16):
+    // WhatsApp command category/details bad.
     const pages = require('../lib/telegramHelp').helpPages('owner', tc.helpTgCats());
     const all = pages.join('\n');
-    for (const c of ['.twitter', '.savestatus', '.namecard', '.catalog'])
-        assert.ok(all.includes(c), 'Telegram Help-e ' + c);
+    for (const c of ['.twitter', '.savestatus', '.namecard', 'PRO SHORTCUTS', 'MASTER GROUP CONTROL'])
+        assert.ok(!all.includes(c), 'Telegram Help-e WhatsApp command thakbe na: ' + c);
     const admin = require('../lib/telegramHelp').helpPages('admin', tc.helpTgCats()).join('\n');
-    assert.ok(admin.includes('.twitter'), 'admin Help-e twitter');
+    assert.ok(!admin.includes('.twitter'), 'admin Help-e twitter thakbe na');
+    assert.ok(all.includes('/start') && all.includes('Status'), 'TG Help-e Telegram command/button ache');
     // Help partial: details-er age 10-12 line visible
     const html = tc.richFromText(pages[0]);
     const di = html.indexOf('<details');
