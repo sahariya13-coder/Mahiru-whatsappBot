@@ -97,11 +97,30 @@ function mockSock({ metadataFails = false } = {}) {
         ]);
         assert.strictEqual(sock.sent.length, 2, 'both joiners welcomed');
 
-        // 7. Restart/history snapshot gate stays in main.js (no spam):
-        //    welcome only for real participant events, never groups.upsert.
+        // 7. groups.upsert snapshot join (Msk 2026-12-15: History
+        //    send kore na, welcome-o dey na). First snapshot seeds
+        //    (restart spam na), porer snapshot-e notun member = join.
+        const tracker = require('../lib/joinTracker');
+        const tSock = { user: { id: '8801000000000@s.whatsapp.net' } };
+        assert.deepStrictEqual(tracker.diffSnapshot(tSock, G, [
+            { id: '111111111111111@lid' }, { lid: '222222222222222@lid', pn: '8801999999999@s.whatsapp.net' },
+        ]), [], 'first snapshot seeds only, no welcome spam');
+        const diff = tracker.diffSnapshot(tSock, G, [
+            { id: '111111111111111@lid' }, { phoneNumber: '8801999999999@s.whatsapp.net' },
+            { lid: '999999999999999@lid' },
+        ]);
+        assert.strictEqual(diff.length, 1, 'snapshot diff = only the new member');
+        assert.strictEqual(diff[0].lid, '999999999999999@lid');
+        assert.deepStrictEqual(tracker.diffSnapshot(tSock, G, [
+            { id: '111111111111111@lid' }, { lid: '999999999999999@lid' },
+        ]), [], 'same snapshot again: no re-join');
         const main = fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8');
-        assert.ok(/source !== 'groups\.upsert'[\s\S]{0,400}handleJoinEvent/.test(main),
-            'groups.upsert excluded from welcome');
+        assert.ok(/diffSnapshot\(sock, id, participants\)/.test(main),
+            'main diffs groups.upsert snapshot for real joiners');
+        assert.ok(/handleJoinEvent\(sock, id, joinInfo\.joiners\)/.test(main),
+            'welcome runs for snapshot-diff joiners');
+        assert.ok(!/if \(isPublic\) \{\s*\n\s*try \{ await handleJoinEvent/.test(main),
+            'welcome not public-only (private mode-eo jabe)');
 
         // 8. History bundle trigger: {lid,pn} joiner must be a receiver
         //    (same root cause silently emptied receivers before).

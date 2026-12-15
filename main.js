@@ -3488,6 +3488,29 @@ async function handleGroupParticipantUpdate(sock, update) {
     return require('./lib/botScope').runWithSock(sock, () => handleGroupParticipantUpdateScoped(sock, update));
 }
 async function handleGroupParticipantUpdateScoped(sock, update) {
+    // Real joiners: group-participants.update add/invite, OR a
+    // groups.upsert snapshot diff (Baileys v7 can deliver a join
+    // ONLY as a snapshot — excluding it meant no welcome and no
+    // history at all, Msk 2026-12-15). First snapshot only seeds
+    // the baseline, so restart never welcomes existing members.
+    const joinInfo = (() => {
+        try {
+            const { id, participants, action, source } = update || {};
+            const a = String(action || '').trim().toLowerCase();
+            if (typeof id !== 'string' || !id.endsWith('@g.us')) return { joiners: [], realJoin: false };
+            const tracker = require('./lib/joinTracker');
+            if (source === 'groups.upsert') {
+                const joiners = tracker.diffSnapshot(sock, id, participants);
+                return { joiners, realJoin: joiners.length > 0, fromSnapshot: true };
+            }
+            if (a === 'add' || a === 'invite') {
+                tracker.noteParticipants(sock, id, participants);
+                return { joiners: participants || [], realJoin: true, fromSnapshot: false };
+            }
+            if (a === 'remove' || a === 'leave') tracker.forgetParticipants(sock, id, participants);
+            return { joiners: [], realJoin: false };
+        } catch { return { joiners: [], realJoin: false }; }
+    })();
     // Silent ON: welcome/leave/notices stay off, but the official
     // history bundle still goes automatically on a real join (Msk
     // 2026-12-15). Full OFF: socket is closed, nothing goes.
@@ -3495,11 +3518,9 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
         const powerMode = require('./lib/botMode').modeForSock(sock);
         if (powerMode === 'off') return;
         if (powerMode === 'silent') {
-            const { id, participants, action, source } = update || {};
-            const a = String(action || '').trim().toLowerCase();
-            if ((a === 'add' || a === 'invite') && source !== 'groups.upsert' &&
-                typeof id === 'string' && id.endsWith('@g.us')) {
-                try { await require('./lib/groupHistory').sendHistoryToNewMembers(sock, id, participants); }
+            const { id } = update || {};
+            if (joinInfo.realJoin && typeof id === 'string' && id.endsWith('@g.us')) {
+                try { await require('./lib/groupHistory').sendHistoryToNewMembers(sock, id, joinInfo.joiners); }
                 catch (e) { console.error('[GROUP HISTORY] silent join send failed:', e?.message || e); }
             }
             return;
@@ -3569,8 +3590,14 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
             // Only groups.upsert carries a full member snapshot, so only that source
             // may use metadata membership as a fallback. A normal member-join event
             // must never be mistaken for Mahiru being added to the group.
+            // Snapshot diff with real joiners: bot was already in the
+            // group (it is in the baseline), a member joined — that
+            // is not Mahiru being added, unless the bot itself is
+            // one of the diff joiners.
             const botWasAdded = source === 'groups.upsert'
-                ? (botParticipantMatched || await isBotCurrentlyInGroup(sock, id, participants))
+                ? (joinInfo.realJoin
+                    ? await isBotInParticipantUpdate(sock, joinInfo.joiners)
+                    : (botParticipantMatched || await isBotCurrentlyInGroup(sock, id, participants)))
                 : botParticipantMatched;
             console.log('[GROUP ACCESS] Add event identity check:', {
                 groupId: id,
@@ -3768,22 +3795,23 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
             return;
         }
 
-        if ((actionName === 'add' || actionName === 'invite') && source !== 'groups.upsert') {
-            // groups.upsert contains the full existing member snapshot, not a list of new joiners.
-            // Welcome messages must only run for real participant-join events.
-            // Each step guarded separately: a transient Connection Closed in
-            // one must not block the others.
-            // Welcome stays public-mode only, but the official history
-            // bundle must go automatically on every real join (Msk
-            // 2026-12-15 screenshot: private mode left WhatsApp showing
-            // the manual "Send message history" prompt, nothing sent).
-            // Silent is handled at the top (history only); Full OFF
-            // returned there too, so this path is normal ON only.
-            if (isPublic) {
-                try { await handleJoinEvent(sock, id, participants); }
-                catch (e) { console.error('[WELCOME] join handler failed:', e?.message || e); }
-            }
-            try { await require('./lib/groupHistory').sendHistoryToNewMembers(sock, id, participants); }
+        if (joinInfo.realJoin) {
+            // Real joiners only: participant event, or groups.upsert
+            // snapshot diff (first snapshot seeds, never welcomes
+            // existing members). Each step guarded separately: a
+            // transient Connection Closed in one must not block
+            // the others.
+            // Welcome + official history bundle BOTH go on every
+            // real join, private mode-eo (Msk 2026-12-15 21:51:
+            // "History send kore na, welcome message-o dey na" —
+            // welcome was public-only, so private mode ate it;
+            // welcome toggle OFF thakle handleJoinEvent nijei
+            // skip kore). Silent is handled at the top (history
+            // only, welcome off); Full OFF returned there too, so
+            // this path is normal ON only.
+            try { await handleJoinEvent(sock, id, joinInfo.joiners); }
+            catch (e) { console.error('[WELCOME] join handler failed:', e?.message || e); }
+            try { await require('./lib/groupHistory').sendHistoryToNewMembers(sock, id, joinInfo.joiners); }
             catch (e) { console.error('[GROUP HISTORY] join send failed:', e?.message || e); }
         }
 
@@ -3798,14 +3826,10 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
         // a real member join: still try the welcome (its own dedupe
         // prevents a double welcome if it already ran).
         try {
-            const { id, participants, action, source } = update || {};
-            const a = String(action || '').trim().toLowerCase();
-            if ((a === 'add' || a === 'invite') && source !== 'groups.upsert' &&
-                typeof id === 'string' && id.endsWith('@g.us')) {
-                if (privateMode.modeFromData(botAccessData(sock), true) === 'public') {
-                    await handleJoinEvent(sock, id, participants);
-                }
-                try { await require('./lib/groupHistory').sendHistoryToNewMembers(sock, id, participants); }
+            const { id } = update || {};
+            if (joinInfo.realJoin && typeof id === 'string' && id.endsWith('@g.us')) {
+                await handleJoinEvent(sock, id, joinInfo.joiners);
+                try { await require('./lib/groupHistory').sendHistoryToNewMembers(sock, id, joinInfo.joiners); }
                 catch (e) { console.error('[GROUP HISTORY] fallback join send failed:', e?.message || e); }
             }
         } catch (e) { console.error('[WELCOME] fallback join handler failed:', e?.message || e); }

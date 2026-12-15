@@ -117,6 +117,7 @@ function getMessageContent(message) {
     let content = message?.message || {};
     for (let i = 0; i < 4; i++) {
         const wrapped = content.ephemeralMessage?.message ||
+            content.deviceSentMessage?.message ||
             content.viewOnceMessageV2?.message ||
             content.viewOnceMessageV2Extension?.message ||
             content.viewOnceMessage?.message ||
@@ -142,7 +143,47 @@ function getMediaInfo(content) {
         return { type: 'audio', message: content.audioMessage, extension };
     }
     if (content.stickerMessage) return { type: 'sticker', message: content.stickerMessage, extension: 'webp' };
+    if (content.ptvMessage) return { type: 'video', message: content.ptvMessage, extension: 'mp4' };
+    if (content.documentMessage) {
+        const name = String(content.documentMessage.fileName || '');
+        const ext = (name.match(/\.([A-Za-z0-9]{1,10})$/) || [])[1] || 'bin';
+        return { type: 'document', message: content.documentMessage, extension: ext.toLowerCase(), fileName: name };
+    }
     return null;
+}
+
+// Deleted message-er content report-e obosshoi thakbe (Msk
+// 2026-12-15: report ase, kon message delete hoise seta ase na).
+// Shudhu conversation/caption na — sob type-er text/kind ber kore.
+function extractDeletedText(content) {
+    const c = content || {};
+    return c.conversation || c.extendedTextMessage?.text ||
+        c.imageMessage?.caption || c.videoMessage?.caption ||
+        c.ptvMessage?.caption || c.documentMessage?.caption ||
+        c.buttonsResponseMessage?.selectedDisplayText ||
+        c.listResponseMessage?.title ||
+        c.templateButtonReplyMessage?.selectedDisplayText ||
+        c.interactiveResponseMessage?.body?.text ||
+        c.pollCreationMessage?.name || c.pollCreationMessageV3?.name ||
+        c.locationMessage?.name || c.locationMessage?.address ||
+        c.liveLocationMessage?.caption ||
+        c.contactMessage?.displayName ||
+        c.contactsArrayMessage?.contacts?.map(x => x.displayName).filter(Boolean).join(', ') ||
+        c.groupInviteMessage?.caption || c.productMessage?.product?.title ||
+        c.orderMessage?.orderTitle || '';
+}
+function deletedKindLabel(content, media) {
+    const c = content || {};
+    if (media?.type === 'image') return '🖼️ Image';
+    if (media?.type === 'video') return '🎬 Video';
+    if (media?.type === 'audio') return c.audioMessage?.ptt ? '🎤 Voice Message' : '🎵 Audio';
+    if (media?.type === 'sticker') return '🏷️ Sticker';
+    if (media?.type === 'document') return '📄 Document' + (media.fileName ? ': ' + media.fileName : '');
+    if (c.locationMessage || c.liveLocationMessage) return '📍 Location';
+    if (c.contactMessage || c.contactsArrayMessage) return '👤 Contact';
+    if (c.pollCreationMessage || c.pollCreationMessageV3) return '📊 Poll';
+    if (c.reactionMessage) return '❤️ Reaction: ' + (c.reactionMessage.text || '');
+    return '';
 }
 
 async function handleAntideleteCommand(sock, chatId, message, match) {
@@ -189,6 +230,11 @@ async function storeMessage(sock, message) {
         if (!key?.id || !key?.remoteJid) return;
 
         const content = getMessageContent(message);
+        // Revoke/edit protocol message nijei store hole ager record
+        // khali content diye overwrite hoye jeto (media/sticker/
+        // document-er content '' thakay protection kaj korto na) —
+        // report-e deleted message thakto na. Protocol store na.
+        if (content.protocolMessage) return;
         // Bot runs on owner's number: his own view-once must be captured
         // too or .vv on it can never find a stored copy. Other own
         // messages stay excluded (antidelete is for other people's).
@@ -202,29 +248,26 @@ async function storeMessage(sock, message) {
             content.audioMessage?.viewOnce);
         if (key.fromMe && !isViewOnce) return;
         const media = getMediaInfo(content);
-        const messageText =
-            content.conversation ||
-            content.extendedTextMessage?.text ||
-            content.imageMessage?.caption ||
-            content.videoMessage?.caption ||
-            content.documentMessage?.caption ||
-            content.buttonsResponseMessage?.selectedDisplayText ||
-            content.listResponseMessage?.title ||
-            '';
+        const messageText = extractDeletedText(content);
+        const kindLabel = deletedKindLabel(content, media);
 
         const storeKey = messageKey(key.remoteJid, key.id);
         // An empty shell redelivery (view-once content withheld) must not
         // overwrite a record that already captured text/media.
         const existing = messageStore.get(storeKey);
-        if (existing && (existing.mediaPath || existing.content) && !media && !messageText) return;
+        // Redelivery/empty shell kokhonoi ager record downgrade
+        // korbe na: content/media/kind ja chilo tai thakbe.
         const record = {
             id: key.id,
             remoteJid: key.remoteJid,
             sender: key.participant || key.remoteJid,
-            content: messageText,
-            mediaType: media?.type || '',
-            mediaPath: '',
-            timestamp: Date.now()
+            pushName: message.pushName || existing?.pushName || '',
+            content: messageText || existing?.content || '',
+            kind: kindLabel || existing?.kind || '',
+            mediaType: media?.type || existing?.mediaType || '',
+            mediaPath: existing?.mediaPath || '',
+            fileName: media?.fileName || existing?.fileName || '',
+            timestamp: existing?.timestamp || Date.now()
         };
 
         // Save text and message metadata immediately. Do not wait for media
@@ -318,12 +361,27 @@ async function handleMessageRevocation(sock, revocationMessage, forceEnabled) {
         const pendingMedia = pendingMediaDownloads.get(storeKey);
         if (pendingMedia) await pendingMedia;
 
-        const original = messageStore.get(storeKey);
-        if (!original) return;
+        let original = messageStore.get(storeKey);
+        let originalStoreKey = storeKey;
+        if (!original) {
+            // Inbox-e original remoteJid @lid, protocol key
+            // @s.whatsapp.net (ba ulta) hote pare — id diye khujo,
+            // nijer scope-er moddhei.
+            const scope = botScope.currentScope();
+            for (const [k, v] of messageStore) {
+                if (v?.id !== originalKey.id) continue;
+                if (scope === 'main' ? /^sub:\d+\|/.test(k) : !k.startsWith(scope + '|')) continue;
+                original = v; originalStoreKey = k; break;
+            }
+        }
+        if (!original) {
+            console.log('[ANTIDELETE] original message store-e nai, report hobe na:', originalKey.id);
+            return;
+        }
 
         // Consume and persist the saved message immediately so a second event
         // cannot report it again while metadata or message sending is pending.
-        messageStore.delete(storeKey);
+        messageStore.delete(originalStoreKey);
         persistMessageStore();
 
         const sender = original.sender || original.remoteJid;
@@ -347,7 +405,10 @@ async function handleMessageRevocation(sock, revocationMessage, forceEnabled) {
             '*🕒 মেসেজের সময়:* ' + time + '\n';
 
         if (groupName) report += '*👥 গ্রুপ:* ' + groupName + '\n';
-        if (original.content) report += '\n*💬 Deleted Message:*\n' + original.content;
+        // Deleted message obosshoi: text, na thakle kind (Image/
+        // Video/Sticker/Document...), media niche alada jabe.
+        const deletedBody = [original.kind, original.content].filter(Boolean).join('\n');
+        report += '\n*💬 Deleted Message:*\n' + (deletedBody || '(content pawa jay nai)');
 
         // Mirror the same report to the bot's own inbox and the owner's personal inbox.
         await sendToBotInboxAndOwner(sock, {
@@ -389,6 +450,12 @@ async function handleMessageRevocation(sock, revocationMessage, forceEnabled) {
                     });
                 } else if (original.mediaType === 'sticker') {
                     await sendToBotInboxAndOwner(sock, { sticker: { url: original.mediaPath } });
+                } else if (original.mediaType === 'document') {
+                    await sendToBotInboxAndOwner(sock, {
+                        document: { url: original.mediaPath },
+                        fileName: original.fileName || path.basename(original.mediaPath),
+                        caption, mentions: senderInfo.mentions
+                    });
                 }
             } catch (error) {
                 await sendToBotInboxAndOwner(sock, { text: '⚠️ ডিলিট হওয়া মিডিয়া পাঠাতে সমস্যা: ' + error.message });
@@ -483,4 +550,4 @@ async function handleMessageEdit(sock, editMessage) {
     }
 }
 
-module.exports = { handleAntideleteCommand, handleMessageRevocation, storeMessage, handleAntieditCommand, handleMessageEdit, loadAntieditConfig, saveAntieditConfig };
+module.exports = { handleAntideleteCommand, handleMessageRevocation, storeMessage, handleAntieditCommand, handleMessageEdit, loadAntieditConfig, saveAntieditConfig, extractDeletedText, deletedKindLabel, _messageStore: messageStore };

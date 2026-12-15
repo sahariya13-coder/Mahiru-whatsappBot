@@ -663,9 +663,15 @@ async function createXeonBotInc() {
                 // join after switching back ON gets no history bundle.
                 for (const mek of chatUpdate.messages || []) {
                     try { require('./lib/groupHistory').recordMessage(mek, XeonBotInc); } catch {}
+                    // Anti-delete store-o silent-e cholbe, naile
+                    // delete report-e message content thakbe na.
+                    try { if (mek?.message) await require('./commands/antidelete').storeMessage(XeonBotInc, mek); } catch {}
                 }
                 const so = require('./lib/silentOwner');
-                chatUpdate = { ...chatUpdate, messages: (chatUpdate.messages || []).filter(m => so.looksLikeCommand(m)) };
+                // Revoke (delete) event-o jabe: report Telegram/
+                // owner inbox-e, group-e kono notice na.
+                chatUpdate = { ...chatUpdate, messages: (chatUpdate.messages || []).filter(m =>
+                    so.looksLikeCommand(m) || m?.message?.protocolMessage?.type === 0) };
                 if (!chatUpdate.messages.length) return;
             }
         } catch (_) {}

@@ -73,6 +73,7 @@ const bundle = (receivers) => ({
     assert.strictEqual(subSent.length, 1);
     assert.strictEqual(subSent[0].message.conversation, 'sub only');
 
+    gh._historySentAt.clear();
     // 3. Join propagation lag: receiver absent from metadata first,
     //    present on re-check -> bundle still sent (not to nobody).
     let metaCalls = 0;
@@ -87,6 +88,7 @@ const bundle = (receivers) => ({
     assert.strictEqual(await gh.sendHistoryToNewMembers(sockLag, G, [{ lid: NEW }], { sleep: noSleep }), true);
     assert.ok(metaCalls >= 2, 'metadata re-checked after propagation wait');
 
+    gh._historySentAt.clear();
     // 4a. admin_share + bot NOT admin + server accepts the bundle:
     //     official history goes without admin (real Baileys result
     //     shape { bundle, sharedMessageKeys }).
@@ -109,6 +111,7 @@ const bundle = (receivers) => ({
     assert.strictEqual(sendCalls, 1, 'send attempted without admin');
     assert.strictEqual(notices.length, 0, 'no failure notice when server accepts');
 
+    gh._historySentAt.clear();
     // 4b. admin_share + bot NOT admin + server rejects (403 error ack):
     //     honest false + ONE throttled Owner notice with both ways out.
     const sockRejected = {
@@ -130,6 +133,7 @@ const bundle = (receivers) => ({
         && notices[0].includes('all_member_share'), 'clear Bangla reason + both fixes');
     assert.ok(!notices[0].includes(G), 'no raw group JID in notice');
 
+    gh._historySentAt.clear();
     // 4c. Bundle delivered but hidden notice failed (noticeError):
     //     history still went, must report success.
     const sockNoticeFail = {
@@ -146,6 +150,7 @@ const bundle = (receivers) => ({
     assert.strictEqual(await gh.sendHistoryToNewMembers(sockNoticeFail, G, [{ lid: NEW }],
         { sleep: noSleep, notifyImpl: async () => { throw new Error('must not notify'); } }), true);
 
+    gh._historySentAt.clear();
     // 5. admin_share + bot IS admin: sends.
     const sockAdmin = {
         user: { id: BOT },
@@ -157,6 +162,7 @@ const bundle = (receivers) => ({
     };
     assert.strictEqual(await gh.sendHistoryToNewMembers(sockAdmin, G, [{ lid: NEW }], { sleep: noSleep }), true);
 
+    gh._historySentAt.clear();
     // 6. Bundle accepted but receivers empty every time -> retry, then
     //    throttled notice, false (never claim sent).
     notices = [];
@@ -174,6 +180,7 @@ const bundle = (receivers) => ({
     assert.strictEqual(emptyCalls, 3, 'retried before giving up');
     assert.strictEqual(notices.length, 1);
 
+    gh._historySentAt.clear();
     // 7. Transient media-upload failure retries and then succeeds
     //    (3b0ad20 behaviour kept).
     let flaky = 0;
@@ -215,12 +222,14 @@ const bundle = (receivers) => ({
     assert.ok(notices[0].includes('পরিচয়'), 'no-receiver notice explains');
 
     notices = [];
+    gh._historySentAt.clear();
     assert.strictEqual(await gh.sendHistoryToNewMembers(
         { user: { id: BOT } }, G, [{ lid: NEW }],
         { sleep: noSleep, now: 1765702000000, notifyImpl: async (t) => notices.push(t) }), false);
     assert.strictEqual(notices.length, 1);
     assert.ok(notices[0].includes('sendGroupHistory'), 'unavailable notice explains');
 
+    gh._historySentAt.clear();
     // 9. participantAlt-only identity resolves as a receiver.
     let altSent = null;
     const sockAlt = {
@@ -235,14 +244,23 @@ const bundle = (receivers) => ({
         sockAlt, G, [{ participantAlt: NEW }], { sleep: noSleep }), true);
     assert.deepStrictEqual(altSent, [NEW]);
 
-    // 10. Join handler: history bundle is NOT gated on public mode
-    //     (private mode left the manual prompt, Msk 2026-12-15);
-    //     welcome still is.
+    // 10. Join handler: history + welcome duitai public gate-er
+    //     baire (Msk 2026-12-15 21:51: duitai jay na), snapshot
+    //     diff join-eo duitai chole.
     const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     assert.ok(!/if \(isPublic && \(actionName === 'add'/.test(mainSrc),
         'history send must not be inside the isPublic gate');
-    assert.ok(/if \(isPublic\) \{\s*\n\s*try \{ await handleJoinEvent/.test(mainSrc),
-        'welcome stays public-only');
+    assert.ok(!/if \(isPublic\) \{\s*\n\s*try \{ await handleJoinEvent/.test(mainSrc),
+        'welcome not public-only');
+    assert.ok(/joinInfo\.realJoin[\s\S]{0,900}sendHistoryToNewMembers\(sock, id, joinInfo\.joiners\)/.test(mainSrc),
+        'history runs for snapshot-diff joiners');
+    // Duplicate join event (participant + snapshot): bundle ekbar.
+    gh._historySentAt.clear();
+    let dupCalls = 0;
+    const sockDup = { ...sockOk, sendGroupHistory: async (jid, receivers) => { dupCalls++; return bundle(receivers); } };
+    assert.strictEqual(await gh.sendHistoryToNewMembers(sockDup, G, [{ lid: NEW }], { sleep: noSleep }), true);
+    assert.strictEqual(await gh.sendHistoryToNewMembers(sockDup, G, [{ lid: NEW }], { sleep: noSleep }), true);
+    assert.strictEqual(dupCalls, 1, 'duplicate join event: history bundle once');
     // Silent ON: history only, welcome off. Full OFF: nothing.
     assert.ok(/powerMode === 'silent'[\s\S]{0,600}sendHistoryToNewMembers/.test(mainSrc),
         'silent mode still sends history bundle');
