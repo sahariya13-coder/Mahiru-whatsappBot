@@ -36,7 +36,7 @@ assert.ok(ryze.includes('"⌄ 📋 Full Details"') && ryze.includes('<details><s
 console.log('check-copy-button dropdown ok');
 // Help TelebotCreator style (Msk video 2026-12-16): heading +
 // category heading + ⌄ dropdown (ekta khulle baki bondho) +
-// Copy pill + rich card; STYLE.md note.
+// Rich card, Copy Help + boro Next button BAD (Msk 2026-12-16); STYLE.md note.
 const help = require('../lib/telegramHelp');
 const rp = help.helpRichPages('owner', [{ title: '🏠 Main', items: [['📊 Status', 'status'], ['💾 Backup', 'backup']] }]);
 assert.ok(rp[0].html.includes('<h2>❓ Help'), 'Help heading nai');
@@ -46,6 +46,11 @@ assert.ok(rp[0].html.includes('<details name="mahiru-help"><summary>⌄ 📊 Sta
 assert.ok((rp[0].html.match(/name="mahiru-help"/g) || []).length >= 2,
     'accordion group nai (ekta khulle baki bondho)');
 assert.ok(rp[0].copyText.includes('Status'), 'Copy pill text nai');
-assert.ok(tg.includes("copyButton('Help'") && tg.includes('helpRichPages'), 'Help Copy pill wire nai');
+assert.ok(!tg.includes("copyButton('Help'") && tg.includes('helpRichPages'), 'Help-e Copy Help button thakbe na');
+assert.ok(!tg.includes("const rows = [[copyButton"), 'Help-e boro Copy/Next row thakbe na');
+assert.ok(rp[0].html.includes('<table bordered striped compact>'), 'Help table ghor nai');
+for (const lb of ['Work — কী কাজ করে', 'Path — কিভাবে যাবা', 'Who — কে পারবে'])
+    assert.ok(rp[0].html.includes(`<td>${lb}</td>`), 'Help EN/BN label ghor nai: ' + lb);
 assert.ok(fs.readFileSync('STYLE.md', 'utf8').includes('একটা খুললে বাকি বন্ধ'), 'STYLE note nai');
+assert.ok(fs.readFileSync('STYLE.md', 'utf8').includes('ঘর/table'), 'STYLE table note nai');
 console.log('check-copy-button help-style ok');
