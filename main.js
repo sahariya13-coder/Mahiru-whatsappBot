@@ -1268,8 +1268,8 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
 
         // Tic-Tac-Toe moves
         if (/^[1-9]$/.test(userMessage) || userMessage === 'surrender') {
-            await handleTicTacToeMove(sock, chatId, senderId, userMessage);
-            return;
+            // Game na thakle fall-through: Catalog number select (1-9) jeno atke na jay
+            if (await handleTicTacToeMove(sock, chatId, senderId, userMessage)) return;
         }
         if (!message.key.fromMe) incrementMessageCount(chatId, senderId);
 

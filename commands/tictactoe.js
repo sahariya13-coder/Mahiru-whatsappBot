@@ -95,18 +95,18 @@ async function handleTicTacToeMove(sock, chatId, senderId, text) {
             room.state === 'PLAYING'
         );
 
-        if (!room) return;
+        if (!room) return false;
 
         const isSurrender = /^(surrender|give up)$/i.test(text);
         
-        if (!isSurrender && !/^[1-9]$/.test(text)) return;
+        if (!isSurrender && !/^[1-9]$/.test(text)) return false;
 
         // Allow surrender at any time, not just during player's turn
         if (senderId !== room.game.currentTurn && !isSurrender) {
             await sock.sendMessage(chatId, { 
                 text: '❌ এখন আপনার চাল নয়!' 
             });
-            return;
+            return true;
         }
 
         let ok = isSurrender ? true : room.game.turn(
@@ -118,7 +118,7 @@ async function handleTicTacToeMove(sock, chatId, senderId, text) {
             await sock.sendMessage(chatId, { 
                 text: '❌ ভুল চাল! এই ঘরটি আগে থেকেই নেওয়া হয়েছে।' 
             });
-            return;
+            return true;
         }
 
         let winner = room.game.winner;
@@ -155,7 +155,7 @@ async function handleTicTacToeMove(sock, chatId, senderId, text) {
             
             // Delete the game immediately after surrender
             delete games[room.id];
-            return;
+            return true;
         }
 
         const [xLabel, oLabel, statusLabel] = await Promise.all([
@@ -196,7 +196,7 @@ async function handleTicTacToeMove(sock, chatId, senderId, text) {
         if (winner || isTie) {
             delete games[room.id];
         }
-
+        return true;
     } catch (error) {
         console.error('Error in tictactoe move:', error);
     }

@@ -23,11 +23,12 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     shop.deleteTrigger(idx);
     assert(!shop.matchTrigger('vip file chai'), 'trigger delete nai');
     // item/dam Msk fix
-    const it = shop.addItem('Paid File 1 মাস | 100 | Bypass সহ');
+    assert.strictEqual(shop.parseDuration('1 মাস'), '1 মাস'); assert.strictEqual(shop.parseDuration('7 din'), '7 দিন'); assert.strictEqual(shop.parseDuration('12 ঘণ্টা'), '12 ঘণ্টা'); assert.strictEqual(shop.parseDuration('1month'), '1 মাস');
+    const it = shop.addItem('Paid File | 100 | 1 মাস | Bypass সহ'); assert.strictEqual(it.duration, '1 মাস', 'duration save nai');
     assert(it && it.price === 100 && it.name.includes('Paid File'));
     shop.addItem('Bypass File | 50');
-    assert(shop.catalogText().includes('1. *Paid File') && shop.catalogText().includes('100 টাকা'));
-    const edited = shop.editItem(0, 'Paid File 1 মাস | 120 | Bypass সহ');
+    assert(shop.catalogText().includes('1. *Paid File') && shop.catalogText().includes('100 টাকা') && shop.catalogText().includes('⏰ 1 মাস'), 'catalog time nai');
+    const edited = shop.editItem(0, 'Paid File | 120 | 1 মাস | Bypass সহ');
     assert.strictEqual(edited.price, 120, 'dam edit nai');
     // buyer number pick -> order pending
     shop.setPendingSel('111@s.whatsapp.net', '111@s.whatsapp.net');
@@ -36,11 +37,11 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     assert(picked && picked.price === 120);
     const order = shop.createOrder({ item: picked, buyerJid: '111@s.whatsapp.net', buyerLabel: '@Rahim', chatId: '111@s.whatsapp.net', slot: 97 });
     assert(/^MSK-\d+$/.test(order.id) && order.status === 'pending');
-    assert(shop.orderCardText(order).includes('Pending'));
+    assert(shop.orderCardText(order).includes('Pending') && shop.orderCardText(order).includes('⏰ Time: 1 মাস'), 'order time nai');
     assert(JSON.stringify(shop.orderKeyboard(order)).includes('shop:paid:' + order.id));
     // paid -> invoice, delivered
     const paid = shop.setOrderStatus(order.id, 'paid', 'bKash');
-    assert(paid.paidAt && shop.invoiceText(paid).includes('Invoice — ' + order.id) && shop.invoiceText(paid).includes('120 টাকা') && shop.invoiceText(paid).includes('bKash'));
+    assert(paid.paidAt && shop.invoiceText(paid).includes('Invoice — ' + order.id) && shop.invoiceText(paid).includes('120 টাকা') && shop.invoiceText(paid).includes('bKash') && shop.invoiceText(paid).includes('⏰ Time: 1 মাস'), 'invoice time nai');
     const del = shop.setOrderStatus(order.id, 'delivered');
     assert(del.deliveredAt && del.status === 'delivered');
     assert.strictEqual(shop.getOrder(order.id.toLowerCase()).id, order.id);
@@ -60,7 +61,9 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
   for (const a of ["'shop'", 'shop:items', 'shop:triggers', 'shop:orders', 'shop:item:add', 'shop:trigger:add', 'shop:trigger:edit:', '27. 🛒 Catalog / Order', '23. 🛒 Catalog / Order', 'shop-item-add-name', 'shop-item-add-price', 'shop-item-add-desc', 'shop:item:skipdesc', 'shop-trigger-edit'])
     assert(tg.includes(a), 'telegram-e ' + a + ' nai');
   assert(!tg.includes('নাম | দাম | details\\nযেমন'), 'telegram catalog ekhono ek-line');
-  assert(tg.includes('ধাপ 1/3') && tg.includes('ধাপ 2/3') && tg.includes('ধাপ 3/3'), 'telegram catalog step nai');
+  assert(tg.includes('ধাপ 1/4') && tg.includes('ধাপ 2/4') && tg.includes('ধাপ 3/4') && tg.includes('ধাপ 4/4') && tg.includes('shop:item:skiptime'), 'telegram catalog time step nai');
+  assert(read('main.js').includes('if (await handleTicTacToeMove'), 'tictactoe digit fall-through nai');
+  assert(read('commands/tictactoe.js').includes('if (!room) return false'), 'tictactoe no-game false nai');
   assert(/catalog/.test(read('commands/help.js')) && /invoice/.test(read('commands/help.js')), 'WA Help nai');
   assert(/shop:/.test(read('lib/telegramHelp.js')) && /27\. 🛒/.test(read('lib/telegramHelp.js')), 'TG Help nai');
   try { fs.rmSync(path.join(root, 'data', 'sub-97'), { recursive: true, force: true }); } catch {}

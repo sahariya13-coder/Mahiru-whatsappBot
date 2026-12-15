@@ -48,8 +48,8 @@ async function catalogCommand(sock, chatId, message, senderId, argText, isOwner)
   }
   if (sub === 'add' || sub === 'edit' || sub === 'del' || sub === 'delete' || sub === 'on' || sub === 'off' || sub === 'payinfo') {
     if (!isOwner) return send('🛒 Catalog item/dam শুধু Bot Owner/Sudo fix করতে পারবে — Telegram control-এও আছে।');
-    if (sub === 'add') { const it = shop.addItem(restText); return send(it ? `🛒 Item add হইছে\n• ${it.name} — ${it.price} টাকা` : '🛒 এমনভাবে দাও: .catalog add Paid File 1 মাস | 100 | details'); }
-    if (sub === 'edit') { const [n, ...r2] = rest; const it = shop.editItem(Number(n) - 1, r2.join(' ')); return send(it ? `🛒 Item বদলাইছে\n• ${it.name} — ${it.price} টাকা` : '🛒 হয় নাই — .catalog দিয়া নম্বর দেখো।'); }
+    if (sub === 'add') { const it = shop.addItem(restText); return send(it ? `🛒 Item add হইছে\n• ${it.name} — ${it.price} টাকা${it.duration ? ' • ⏰ ' + it.duration : ''}` : '🛒 এমনভাবে দাও: .catalog add Paid File | 100 | 1 মাস | details'); }
+    if (sub === 'edit') { const [n, ...r2] = rest; const it = shop.editItem(Number(n) - 1, r2.join(' ')); return send(it ? `🛒 Item বদলাইছে\n• ${it.name} — ${it.price} টাকা${it.duration ? ' • ⏰ ' + it.duration : ''}` : '🛒 হয় নাই — .catalog দিয়া নম্বর দেখো।'); }
     if (sub === 'del' || sub === 'delete') return send(shop.deleteItem(Number(rest[0]) - 1) ? '🛒 Item delete হইছে।' : '🛒 ওই নম্বর নাই।');
     if (sub === 'payinfo') { shop.setPayInfo(restText); return send('💳 Payment নিয়ম save হইছে — order card-এ দেখবে।'); }
     shop.setAutoCatalog(sub === 'on');
