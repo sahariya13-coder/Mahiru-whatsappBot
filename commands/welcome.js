@@ -206,12 +206,27 @@ async function handleJoinEvent(sock, id, participants) {
                 console.log(`[WELCOME] sent to ${id} for ${mentionJid} via ${sent?.mode || 'interactive'}`);
             } catch (buttonError) {
                 console.error('[WELCOME] card failed, plain-text fallback:', buttonError?.message || buttonError);
-                const sent = await sock.sendMessage(id, {
-                    text: finalMessage,
-                    mentions
-                });
-                markWelcomed(id, participantJids);
-                console.log(`[WELCOME] sent to ${id} for ${mentionJid} via plain-text fallback, id=${sent?.key?.id || 'unknown'}`);
+                try {
+                    const sent = await sock.sendMessage(id, {
+                        text: finalMessage,
+                        mentions
+                    });
+                    markWelcomed(id, participantJids);
+                    console.log(`[WELCOME] sent to ${id} for ${mentionJid} via plain-text fallback, id=${sent?.key?.id || 'unknown'}`);
+                } catch (plainError) {
+                    // Announcement-only group + bot not admin: WhatsApp
+                    // rejects every send. Never silent (Msk 2026-12-16
+                    // invite-link join, shudhu manual prompt): Telegram-e
+                    // karon jao, jate admin kore dile bujha jay.
+                    console.error('[WELCOME] send failed (announcement group / bot admin na?):', plainError?.message || plainError);
+                    try {
+                        await require('../lib/telegramControl').sendTelegramNotice(
+                            '⚠️ Welcome পাঠানো যায় নাই\n• Group: ' + groupName +
+                            '\n• কারণ: ' + String(plainError?.message || plainError).slice(0, 200) +
+                            '\nGroup announcement-only হইলে Bot-কে admin করলে welcome যাবে।',
+                            null, { sock, force: true });
+                    } catch {}
+                }
             }
         }
     } catch (error) {

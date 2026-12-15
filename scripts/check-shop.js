@@ -33,6 +33,12 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     // buyer number pick -> order pending
     shop.setPendingSel('111@s.whatsapp.net', '111@s.whatsapp.net');
     assert(shop.getPendingSel('111@s.whatsapp.net', '111@s.whatsapp.net'));
+    // LID/PN identity flip trigger->number (Msk 2026-12-16 '1' reply nai)
+    shop.setPendingSel('999@lid', '111@s.whatsapp.net', ['999@lid', '111@s.whatsapp.net']);
+    assert(shop.getPendingSel('111@s.whatsapp.net', '999@lid', ['111@s.whatsapp.net']),
+      'pending sel identity flip-e hariye jay');
+    shop.clearPendingSel('111@s.whatsapp.net', '999@lid', ['999@lid']);
+    assert(!shop.getPendingSel('999@lid', '111@s.whatsapp.net'), 'pending sel clear nai');
     const picked = shop.pickItem('1');
     assert(picked && picked.price === 120);
     const order = shop.createOrder({ item: picked, buyerJid: '111@s.whatsapp.net', buyerLabel: '@Rahim', chatId: '111@s.whatsapp.net', slot: 97 });
@@ -79,6 +85,8 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
   assert(!tg.includes('নাম | দাম | details\\nযেমন'), 'telegram catalog ekhono ek-line');
   assert(tg.includes('ধাপ 1/4') && tg.includes('ধাপ 2/4') && tg.includes('ধাপ 3/4') && tg.includes('ধাপ 4/4') && tg.includes('shop:item:skiptime'), 'telegram catalog time step nai');
   assert(read('main.js').includes('if (await handleTicTacToeMove'), 'tictactoe digit fall-through nai');
+  assert(main.indexOf('Catalog number select FIRST') < main.indexOf('// Tic-Tac-Toe moves'),
+    'catalog select tictactoe/stepFlow-er age na');
   assert(read('commands/tictactoe.js').includes('if (!room) return false'), 'tictactoe no-game false nai');
   const shopCmd = read('commands/shop.js');
   for (const a of ['shopProofHandle', 'deliverOrder', 'Copy Number', 'Pending —', 'catalog delivery'.split(' ')[0]]) assert(shopCmd.includes(a), 'shop cmd-e ' + a + ' nai');

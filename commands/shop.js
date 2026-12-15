@@ -91,23 +91,23 @@ async function deliverOrder(sock, order, delivery) {
   await sock.sendMessage(order.chatId, { text: `📦 *Order Delivered — ${order.id}*\n• Item: ${order.itemName}\nInvoice: .invoice ${order.id}` });
   return { order: done, sentWhat };
 }
-async function sendCatalog(sock, chatId, message, senderId) {
-  shop.setPendingSel(senderId, chatId);
+async function sendCatalog(sock, chatId, message, senderId, senderCands) {
+  shop.setPendingSel(senderId, chatId, senderCands);
   await sock.sendMessage(chatId, { text: shop.catalogText() }, { quoted: message });
   return true;
 }
 /** Non-command message: trigger -> catalog, pending number -> order.
  * true return korle main AI reply skip korbe. */
-async function shopAutoHandle(sock, chatId, message, senderId, text) {
+async function shopAutoHandle(sock, chatId, message, senderId, text, senderCands) {
   const t = String(text || '').trim();
   if (message.key.fromMe || t.startsWith('.')) return false;
   if (await shopProofHandle(sock, chatId, message, senderId, t)) return true;
   if (!t) return false;
-  if (shop.matchTrigger(t)) { await sendCatalog(sock, chatId, message, senderId); return true; }
-  if (shop.getPendingSel(senderId, chatId)) {
+  if (shop.matchTrigger(t)) { await sendCatalog(sock, chatId, message, senderId, senderCands); return true; }
+  if (shop.getPendingSel(senderId, chatId, senderCands)) {
     const item = shop.pickItem(t);
     if (item) {
-      shop.clearPendingSel(senderId);
+      shop.clearPendingSel(senderId, chatId, senderCands);
       const info = await formatUserLabel(sock, senderId, { chatId, message });
       const order = shop.createOrder({ item, buyerJid: senderId, buyerLabel: info.label, chatId, slot: slotOf(sock) });
       await sendOrderCard(sock, chatId, message, order);

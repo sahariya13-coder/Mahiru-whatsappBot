@@ -187,9 +187,15 @@ function mockSock({ metadataFails = false } = {}) {
         assert.strictEqual(t2.stubJoinUpdate({ key: { remoteJid: G2 }, messageStubType: 27,
             messageTimestamp: nowSec - 3600, messageStubParameters: ['666666666666666@lid'] },
             { type: 'notify' }), null, 'old stub ignored');
-        assert.strictEqual(t2.stubJoinUpdate({ key: { remoteJid: G2 }, messageStubType: 27,
+        // Invite-link join (31, numeric-string shape) fresh stub,
+        // append batch-eo real join (Msk 2026-12-16 manual prompt).
+        const inviteStub = t2.stubJoinUpdate({ key: { remoteJid: G2 }, messageStubType: '31',
             messageTimestamp: nowSec, messageStubParameters: ['666666666666666@lid'] },
-            { type: 'append' }), null, 'history-sync stub ignored');
+            { type: 'append' });
+        assert.ok(inviteStub && inviteStub.participants.length === 1, 'invite-link fresh append stub = join');
+        assert.strictEqual(t2.stubJoinUpdate({ key: { remoteJid: G2 }, messageStubType: 31,
+            messageTimestamp: nowSec - 3600, messageStubParameters: ['666666666666666@lid'] },
+            { type: 'append' }), null, 'old invite stub ignored');
         const indexSrc = fs.readFileSync(path.join(ROOT, 'index.js'), 'utf8');
         const subSrc = fs.readFileSync(path.join(ROOT, 'lib', 'subBots.js'), 'utf8');
         assert.ok(indexSrc.includes('stubJoinUpdate') && indexSrc.includes('seedAllGroups'),

@@ -1266,6 +1266,18 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
             return;
         }
 
+        // Catalog number select FIRST (Msk 2026-12-16 live fail:
+        // trigger-e catalog ashe, '1' dile reply nai): pending
+        // selection thakle number-ta shop-er, menu/stepFlow/owner/
+        // tic-tac-toe keu age kheye felte parbe na.
+        if (!message.key.fromMe && /^\d{1,2}$/.test(String(rawText || '').trim())) {
+            try {
+                if (require('./lib/shop').getPendingSel(senderId, chatId, senderIdentityCandidates)) {
+                    if (await shopAutoHandle(sock, chatId, message, senderId, rawText, senderIdentityCandidates)) return;
+                }
+            } catch (e) { console.error('[SHOP] select handle failed:', e?.message || e); }
+        }
+
         // Tic-Tac-Toe moves
         if (/^[1-9]$/.test(userMessage) || userMessage === 'surrender') {
             // Game na thakle fall-through: Catalog number select (1-9) jeno atke na jay
@@ -1403,7 +1415,8 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
             // Catalog trigger (Msk 2026-12-15): paid/bypass file likhlei
             // .catalog charai catalog, number bollei order — AI reply na.
             if (!message.key.fromMe) {
-                try { if (await shopAutoHandle(sock, chatId, message, senderId, rawText || userMessage)) return; } catch {}
+                try { if (await shopAutoHandle(sock, chatId, message, senderId, rawText || userMessage, senderIdentityCandidates)) return; }
+                catch (e) { console.error('[SHOP] auto handle failed:', e?.message || e); }
             }
             if (!isGroup && !message.key.fromMe) {
                 try { const f12 = require('./lib/features1215'); const note = f12.shouldNotifyNote(senderId);
@@ -3795,6 +3808,9 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
             return;
         }
 
+        console.log('[JOIN] update:', { source: source || 'group-participants.update',
+            action: actionName, realJoin: joinInfo.realJoin,
+            joiners: joinInfo.joiners?.length || 0, groupId });
         if (joinInfo.realJoin) {
             // Real joiners only: participant event, or groups.upsert
             // snapshot diff (first snapshot seeds, never welcomes
