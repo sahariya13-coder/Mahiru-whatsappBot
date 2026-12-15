@@ -252,5 +252,56 @@ const bundle = (receivers) => ({
     assert.ok(/group-participants\.update[\s\S]{0,200}getSubBotMode\(slot\) === 'off'/.test(subSrc),
         'sub silent reaches participant handler, sub OFF does not');
 
+    // 11. Empty store (bot newly added, LM Network Zone 2026-12-15):
+    //     phone fetch (fetchMessageHistory) -> on-demand sync chunk
+    //     recorded -> official bundle sent from fetched messages.
+    const G2 = '120363000000000077@g.us';
+    const { EventEmitter } = require('events');
+    let fetchArgs = null; let fetchedSent = null;
+    const sockFetch = {
+        user: { id: BOT }, ev: new EventEmitter(),
+        groupMetadata: async () => ({
+            subject: 'New Group', memberShareGroupHistoryMode: 'all_member_share',
+            participants: [{ id: BOT }, { lid: NEW }],
+        }),
+        fetchMessageHistory: async (count, key, ts) => {
+            fetchArgs = { count, key, ts };
+            setImmediate(() => sockFetch.ev.emit('messaging-history.set', {
+                syncType: 6, // ON_DEMAND
+                messages: [
+                    { key: { remoteJid: G2, id: 'P2', participant: '8801000000002@s.whatsapp.net' },
+                      message: { conversation: 'phone newer' }, messageTimestamp: Math.floor(Date.now() / 1000) - 60 },
+                    { key: { remoteJid: G2, id: 'P1', participant: '8801000000002@s.whatsapp.net' },
+                      message: { conversation: 'phone older' }, messageTimestamp: Math.floor(Date.now() / 1000) - 120 },
+                    { key: { remoteJid: '8801000000002@s.whatsapp.net', id: 'DM1' },
+                      message: { conversation: 'dm not recorded' }, messageTimestamp: Math.floor(Date.now() / 1000) },
+                ],
+            }));
+            return 'req-id';
+        },
+        sendGroupHistory: async (jid, receivers, messages) => { fetchedSent = messages; return bundle(receivers); },
+    };
+    assert.strictEqual(await gh.sendHistoryToNewMembers(sockFetch, G2, [{ lid: NEW }],
+        { sleep: noSleep, historyWaitMs: 2000, notifyImpl: async () => { throw new Error('must not notify'); } }), true,
+        'empty store topped up from phone, bundle sent');
+    assert.strictEqual(fetchArgs.count, 50);
+    assert.strictEqual(fetchArgs.key.remoteJid, G2);
+    assert.deepStrictEqual(fetchedSent.map(m => m.message.conversation),
+        ['phone older', 'phone newer'], 'fetched sorted chronological, DM excluded');
+
+    // 12. Phone fetch returns nothing -> honest notice, no fake send.
+    notices = [];
+    const G3 = '120363000000000078@g.us';
+    const sockFetchEmpty = {
+        user: { id: BOT }, ev: new EventEmitter(),
+        groupMetadata: async () => ({ subject: 'Still Empty', participants: [{ id: BOT }, { lid: NEW }] }),
+        fetchMessageHistory: async () => 'req-id',
+        sendGroupHistory: async () => { throw new Error('must not send without messages'); },
+    };
+    assert.strictEqual(await gh.sendHistoryToNewMembers(sockFetchEmpty, G3, [{ lid: NEW }],
+        { sleep: noSleep, historyWaitMs: 10, now: 1765703000000, notifyImpl: async (t) => notices.push(t) }), false);
+    assert.strictEqual(notices.length, 1);
+    assert.ok(notices[0].includes('phone'), 'notice says phone fetch was tried');
+
     console.log('check-group-history: OK');
 })().catch((e) => { console.error(e); process.exit(1); });

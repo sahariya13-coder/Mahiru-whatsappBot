@@ -648,6 +648,7 @@ async function createXeonBotInc() {
         })
 
     store.bind(XeonBotInc.ev)
+    try { require('./lib/groupHistory').bindHistorySync(XeonBotInc); } catch {}
 
     // Message handling
     XeonBotInc.ev.on('messages.upsert', async chatUpdate => {
