@@ -159,10 +159,13 @@ async function handle(sock, chatId, userMessage, senderId, message, ctx = {}) {
                 : r === 'already' ? '🎁 তুমি আগেই যোগ হইছো।'
                 : '🎁 এখন কোনো Giveaway চলতাছে না।', message); }
         if (arg === 'list') {
+            // Members hide (Msk 2026-12-15): group-e ke Join korlo
+            // keu dekhbe na, shudhu songkhya. Naam shudhu owner-er
+            // Telegram control Join List-e.
             const c = F.getCfg(chatId);
-            const names = Object.values(c.giveaway?.entries || {});
-            return send(sock, chatId, names.length
-                ? `🎁 *Giveaway Entry (${names.length} জন)*\n` + names.map((n, i) => `${i + 1}. ${n || 'Member'}`).join('\n')
+            const count = Object.keys(c.giveaway?.entries || {}).length;
+            return send(sock, chatId, count
+                ? `🎁 *Giveaway Entry: ${count} জন*\nকে Join করছে group-এ দেখানো হয় না।`
                 : '🎁 এখনো কেউ যোগ হয় নাই।', message); }
         if (arg === 'cancel') { if (!await needAdmin()) return;
             return cancelGiveaway(sock, chatId, message); }
@@ -386,19 +389,51 @@ async function startGiveaway(sock, chatId, prize, mins, by, message, winnerCount
     // poll ekta message-i, '🎁 Join' option tap = chupchap join.
     // Poll pathano fail hole purano quick_reply button fallback —
     // tap silent + tap message delete try (upore join handler).
-    let pollSent = null;
+    // Members hide (Msk 2026-12-15): ke Join korlo group-e keu
+    // dekhbe na, shudhu vote/entry songkhya. WhatsApp-er nijer
+    // 'Hide voter names' = proto hideParticipantName. Baileys
+    // sendMessage poll-e field-ta nao thakte pare, tai proto-te
+    // field thakle raw relay; na thakle/fail hole normal poll
+    // fallback (join cholbe). Naam shudhu owner Telegram Join List.
+    let pollSent = null, pollSecret = null, pollHidden = false;
     try {
-        pollSent = await sock.sendMessage(chatId, { poll: {
-            name: gaText(c),
-            values: [GA_JOIN_OPTION, GA_NO_OPTION], selectableCount: 1,
-        } });
-    } catch (e) { console.warn('[GROUP5] giveaway poll:', e.message); pollSent = null; }
-    const secret = pollSent?.message?.messageContextInfo?.messageSecret;
-    if (pollSent?.key?.id && secret) {
+        const baileys = require('@whiskeysockets/baileys');
+        const proto = baileys.proto;
+        const fields = proto?.Message?.PollCreationMessage?.fields || {};
+        if (sock.relayMessage && baileys.generateWAMessageFromContent &&
+            ('hideParticipantName' in fields)) {
+            pollSecret = crypto.randomBytes(32);
+            const waMessage = baileys.generateWAMessageFromContent(chatId, {
+                pollCreationMessageV3: {
+                    name: gaText(c),
+                    options: [{ optionName: GA_JOIN_OPTION }, { optionName: GA_NO_OPTION }],
+                    selectableOptionsCount: 1,
+                    hideParticipantName: true,
+                },
+                messageContextInfo: { messageSecret: pollSecret },
+            }, { userJid: sock.user?.id });
+            await sock.relayMessage(chatId, waMessage.message, { messageId: waMessage.key.id });
+            pollSent = waMessage; pollHidden = true;
+        }
+    } catch (e) { console.warn('[GROUP5] giveaway hidden poll:', e.message); pollSent = null; pollSecret = null; }
+    if (!pollSent) {
+        try {
+            pollSent = await sock.sendMessage(chatId, { poll: {
+                name: gaText(c),
+                values: [GA_JOIN_OPTION, GA_NO_OPTION], selectableCount: 1,
+                hideVoter: true, hideVoterNames: true, hideParticipantName: true,
+            } });
+            pollSecret = pollSent?.message?.messageContextInfo?.messageSecret;
+            pollHidden = Boolean(pollSent?.message?.pollCreationMessageV3?.hideParticipantName ||
+                pollSent?.message?.pollCreationMessage?.hideParticipantName);
+        } catch (e) { console.warn('[GROUP5] giveaway poll:', e.message); pollSent = null; }
+    }
+    if (pollSent?.key?.id && pollSecret) {
         return F.setCfg(chatId, c => { if (c.giveaway?.open) {
             c.giveaway.pollMsgId = pollSent.key.id;
-            c.giveaway.pollSecret = Buffer.from(secret).toString('base64');
+            c.giveaway.pollSecret = Buffer.from(pollSecret).toString('base64');
             c.giveaway.joinMode = 'poll';
+            c.giveaway.pollHidden = pollHidden;
         } });
     }
     console.warn('[GROUP5] giveaway poll secret/id nai — quick_reply fallback');
@@ -452,16 +487,26 @@ async function endGiveaway(sock, chatId, message, opts = {}) {
             console.warn('[GROUP5] prize deliver:', e.message);
         }
     }
+    // Prize dewa hoile bot thaika delete (Msk 2026-12-15): sob
+    // winner-er delivery sofol hoilei Vault entry + disk file
+    // delete. Ekjonero fail hoile delete na, retry-r jonno thakbe.
+    let prizeDeleted = false;
+    if (item && !prizeFailed && prizeDelivered === out.winners.length && prizeDelivered > 0) {
+        try { prizeDeleted = F.deletePrize(item.id); }
+        catch (e) { console.warn('[GROUP5] prize delete:', e.message); }
+    }
     // Prize/congrats private-e na gele chup thaka jabe na — Telegram
     // control theke end korleo error report jabei.
     if (prizeFailed) await gaTelegramReport(sock,
         `⚠️ Giveaway prize winner private-এ পাঠানো যায় নাই\n• Prize: ${c.giveaway.prize}\n` +
-        `• Winner: ${winnerNames.join(', ')}\n• Fail: ${prizeFailed} জন\n• কারণ: ${failReasons[0] || 'unknown'}`);
+        `• Winner: ${winnerNames.join(', ')}\n• Fail: ${prizeFailed} জন\n• কারণ: ${failReasons[0] || 'unknown'}` +
+        (item ? '\n• Prize Vault-এই রাখা হইছে, delete হয় নাই — retry করা যাইবো।' : ''));
     if (opts.telegramReport !== false) await gaTelegramReport(sock,
         `🎉 Giveaway Winner group-এ broadcast হইছে\n• Prize: ${c.giveaway.prize}\n` +
         `• Winner: ${winnerNames.join(', ')}\n• মোট entry: ${out.total}` +
-        `\n• ${item ? 'Prize' : 'অভিনন্দন'} private-এ পাঠানো: ${prizeDelivered} জন${prizeFailed ? `, fail ${prizeFailed} জন` : ''}`);
-    return { out, cfg: c, winnerNames, prizeDelivered, prizeFailed };
+        `\n• ${item ? 'Prize' : 'অভিনন্দন'} private-এ পাঠানো: ${prizeDelivered} জন${prizeFailed ? `, fail ${prizeFailed} জন` : ''}` +
+        (prizeDeleted ? '\n• Prize দেওয়া শেষ — Vault থাইকা file delete হইয়া গেছে।' : ''));
+    return { out, cfg: c, winnerNames, prizeDelivered, prizeFailed, prizeDeleted };
 }
 async function cancelGiveaway(sock, chatId, message) {
     clearGaTimer(chatId);

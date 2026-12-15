@@ -95,7 +95,7 @@ function encryptVote(secret, pollMsgId, creator, voter, optionName) {
         const grp = sent.slice(beforeEnd).filter(x => x.jid === chat);
         assert(grp.some(x => String(x.content.text || '').includes('Winner')), 'group winner broadcast');
         assert(!grp.some(x => String(x.content.text || '').includes('SECRET-PRIZE-TEXT')), 'prize group-e na');
-        assert(F.deletePrize(rec.id) && F.listPrizes().length === 0, 'vault delete');
+        assert(endR.prizeDeleted && !F.getPrize(rec.id) && F.listPrizes().length === 0, 'delivery sofol -> vault auto delete');
 
         // File prize + caption: winner LID entry, alt phone JID-te
         // private document jabe obhinondon+caption soho, group-e na
@@ -116,7 +116,7 @@ function encryptVote(secret, pollMsgId, creator, voter, optionName) {
         const fileGrp = sent.slice(beforeFile).filter(x => x.jid === chat);
         assert(!fileGrp.some(x => x.content.document ||
             JSON.stringify(x.content).includes('SECRET-CAPTION')), 'prize file/caption group-e na');
-        F.deletePrize(frec.id);
+        assert(fileR.prizeDeleted && !F.getPrize(frec.id), 'file prize delivery -> auto delete');
 
         // Guard: winner JID group JID hole prize group-e jabe na, fail report count
         const grec = F.addPrize({ name: 'Guard prize', type: 'text', text: 'GUARD-SECRET' });
@@ -182,7 +182,7 @@ function encryptVote(secret, pollMsgId, creator, voter, optionName) {
     assert(main.includes('pollUpdateMessage') && main.includes('groupFeatures5.handlePollVote'), 'main poll hook');
     const cmd = fs.readFileSync(path.join(__dirname, '..', 'commands', 'groupFeatures5.js'), 'utf8');
     assert(!cmd.includes('reaction'), 'reaction system na');
-    assert(cmd.includes('100 * 1024 * 1024') && cmd.includes('WhatsApp limit 100 MB'), 'WA prize 100MB');
+    assert(cmd.includes('WA_MAX_BYTES') && cmd.includes('WhatsApp limit 2GB'), 'WA prize 2GB file rule');
     const tg = fs.readFileSync(path.join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
     assert(tg.includes('20 * 1024 * 1024') && tg.includes('Telegram bot limit 20 MB'), 'TG prize 20MB');
     assert(tg.includes('caption: msg.caption'), 'TG vault caption save');
