@@ -438,5 +438,58 @@ const cw = require('../lib/channelToWhatsApp');
     await cw.editWhatsAppPost({ relayMessage: async (jid, msg) => { editRelay.push(msg); } },
         { ...qRec, proto: { conversation: 'Reply post eta' } }, 'Reply post bodleche', { file: qFile });
     assert.strictEqual(editRelay[0].protocolMessage.editedMessage.extendedTextMessage.contextInfo.stanzaId, 'WA1');
+
+    // Delete sync (Msk 2026-12-16): TG post delete -> WA post delete.
+    const dFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cw-del-')), 'm.json');
+    cw.addMapping({ channelUsername: 'msknet0', groupJid: '111@g.us', groupName: 'Bot test' }, dFile);
+    const dSent = [], dDeleted = [], dNotes = [];
+    const dSock = { user: { id: '8801:5@s.whatsapp.net', lid: '777:5@lid' },
+        sendMessage: async (jid, payload) => {
+            if (payload.delete) { dDeleted.push([jid, payload.delete]); return {}; }
+            dSent.push([jid, payload]);
+            return { key: { id: 'WAD' + dSent.length, remoteJid: jid, fromMe: true },
+                message: { conversation: payload.text || '' } }; } };
+    const dDeps = { ...deps, file: dFile, getSock: () => dSock, probeDelayMs: 0,
+        notify: async (t) => { dNotes.push(t); } };
+    await cw.processChannelPost({ channel_post: { message_id: 301,
+        chat: { id: -1001, username: 'msknet0' }, text: 'Delete hobe ei post' } }, dDeps);
+    await cw.processChannelPost({ channel_post: { message_id: 302,
+        chat: { id: -1001, username: 'msknet0' }, text: 'Thakbe ei post' } }, dDeps);
+    assert.strictEqual(Object.keys(cw.load(dFile).posts).length, 2);
+    // Reaction probe: 301 not found (definitive), 302 exists.
+    const tgApiProbe = async (f, tok, method, body) => {
+        assert.strictEqual(method, 'setMessageReaction');
+        if (body.message_id === 301) throw new Error('Bad Request: message to react not found');
+        return true;
+    };
+    let dr = await cw.checkChannelPostDeletes({ ...dDeps, tgApi: tgApiProbe, token: 'x' });
+    assert.strictEqual(dr.deleted, 1, JSON.stringify(dr));
+    assert.strictEqual(dDeleted.length, 1);
+    assert.strictEqual(dDeleted[0][1].id, 'WAD1');
+    assert.strictEqual(dDeleted[0][1].fromMe, true);
+    assert.strictEqual(Object.keys(cw.load(dFile).posts).length, 1, 'record sore geche');
+    assert(dNotes.some(t => t.includes('delete hoise')), JSON.stringify(dNotes));
+    // Abar check: thaka post delete hobe na.
+    dr = await cw.checkChannelPostDeletes({ ...dDeps, tgApi: tgApiProbe, token: 'x' });
+    assert.strictEqual(dr.deleted, 0);
+    assert.strictEqual(dDeleted.length, 1);
+    // Embed miss 1 bar-e delete na, 2 bar-e delete (bhul delete rokkha).
+    const embedMiss = async () => ({ ok: true,
+        text: async () => '<div class="tgme_widget_message_error">Post not found</div>' });
+    const reactionOff = async () => { throw new Error('Bad Request: REACTION_INVALID'); };
+    dr = await cw.checkChannelPostDeletes({ ...dDeps, tgApi: reactionOff, token: 'x', fetchImpl: embedMiss });
+    assert.strictEqual(dr.deleted, 0, '1 miss-e delete na');
+    dr = await cw.checkChannelPostDeletes({ ...dDeps, tgApi: reactionOff, token: 'x', fetchImpl: embedMiss });
+    assert.strictEqual(dr.deleted, 1, '2 miss-e delete');
+    assert.strictEqual(dDeleted[1][1].id, 'WAD2');
+    assert.strictEqual(Object.keys(cw.load(dFile).posts).length, 0);
+    // Unknown probe (network fail) -> delete na.
+    await cw.processChannelPost({ channel_post: { message_id: 303,
+        chat: { id: -1001, username: 'msknet0' }, text: 'Unknown probe post' } }, dDeps);
+    dr = await cw.checkChannelPostDeletes({ ...dDeps, tgApi: reactionOff, token: 'x',
+        fetchImpl: async () => { throw new Error('network'); } });
+    assert.strictEqual(dr.deleted, 0);
+    assert.strictEqual(Object.keys(cw.load(dFile).posts).length, 1);
+
     console.log('check-channel-whatsapp PASS');
 })().catch(e => { console.error(e); process.exit(1); });
