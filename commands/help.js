@@ -99,7 +99,12 @@ const MENU_CATEGORIES = Object.freeze({
             { cmd: 'shadowadmin add / del / list', run: 'shadowadmin list', desc: 'Shadow Admin — নতুন Admin-এর kick/delete আগে approval' },
             { cmd: 'inboxchatbot on / off', run: 'inboxchatbot', desc: 'Inbox Chatbot আলাদা toggle (Inbox OFF, Group ON থাকবে)' },
             { cmd: 'pair / pair bind <TG ID>', desc: 'নিজের Bot Pair — group/inbox-এ .pair, number ধাপে ধাপে, code ওই chat-এই Resend/Number Change/Cancel button সহ, শেষে TG ID bind (Skip-ও আছে, TG ID button-এ সরাসরি Telegram control bot)' },
-            { cmd: 'catalog / buy <নম্বর> / order <ID> / invoice <ID>', run: 'catalog', desc: 'Catalog+Order+Invoice — paid/bypass file লিখলেই catalog (.catalog লাগবে না), number বললেই order, Paid হইলে invoice card; item/dam/trigger Owner fix করে' }
+            { cmd: 'catalog / buy <নম্বর> / order <ID> / invoice <ID>', run: 'catalog', desc: 'Catalog+Order+Invoice — paid/bypass file লিখলেই catalog (.catalog লাগবে না), number বললেই order, Paid হইলে invoice card; item/dam/trigger Owner fix করে' },
+            { cmd: 'antibot on / off', desc: 'অন্য Bot ঠেকানো' },
+            { cmd: 'setpp / resetlink', desc: 'Group ছবি / invite link reset' },
+            { cmd: 'setgname / setgdesc / setgpp', desc: 'Group নাম / বিবরণ / ছবি' },
+            { cmd: 'warnings / staff / listadmin', desc: 'Warning ও Admin list' },
+            { cmd: 'tagnotadmin', desc: 'শুধু member-দের tag' }
         ]
     },
     ai: {
@@ -112,6 +117,8 @@ const MENU_CATEGORIES = Object.freeze({
             { cmd: 'imagine <প্রম্পট>', desc: 'AI ইমেজ জেনারেটর' },
             { cmd: 'tts <টেক্সট>', desc: 'টেক্সট থেকে অডিও' },
             { cmd: 'remini / removebg', desc: 'ফটো Enhance ও Background remove' },
+            { cmd: 'namecard / tweet / ytcomment', desc: 'Card / Tweet / Comment ছবি' },
+            { cmd: 'sora <প্রম্পট> / character', desc: 'AI video / character' },
         ]
     },
     owner: {
@@ -160,7 +167,10 @@ const MENU_CATEGORIES = Object.freeze({
             { cmd: 'dcmd / trigger / brand / orule', run: 'dcmd list', desc: 'Dynamic commands, triggers, branding and owner rules' },
             { cmd: 'sch / remind / tasks', run: 'sch list', desc: 'শিডিউল তৈরি, তালিকা দেখা ও বাতিল' },
             { cmd: 'anticall / pmblocker / antidelete / antiedit', run: 'anticall toggle', desc: 'কল ও ইনবক্স সুরক্ষা' },
-            { cmd: 'autoread / autotyping / autostatus', run: 'autoread', desc: 'অটোমেশন কন্ট্রোল' }
+            { cmd: 'autoread / autotyping / autostatus', run: 'autoread', desc: 'অটোমেশন কন্ট্রোল' },
+            { cmd: 'ownerpref / voicestudio / memory', desc: 'Owner পছন্দ / voice / memory' },
+            { cmd: 'syshealth / subbot', desc: 'System health / Sub-Bot control' },
+            { cmd: 'antiabuse / areact / autoreact', desc: 'Abuse guard / auto reaction' }
         ]
     },
     media: {
@@ -181,7 +191,9 @@ const MENU_CATEGORIES = Object.freeze({
             { cmd: 'fb <লিংক>', desc: 'ফেসবুক HD ভিডিও' },
             { cmd: 'ig <লিংক> / igs <লিংক>', desc: 'ইনস্টাগ্রাম রিলস ও স্টোরি' },
             { cmd: 'spotify <নাম>', desc: 'স্পটিফাই ট্র্যাক ডাউনলোড' },
-            { cmd: 'lyrics <গানের নাম>', desc: 'যেকোনো গানের লিরিক্স' }
+            { cmd: 'lyrics <গানের নাম>', desc: 'যেকোনো গানের লিরিক্স' },
+            { cmd: 'twitter <লিংক>', desc: 'Twitter/X video download' },
+            { cmd: 'savestatus', desc: 'Status save করা' }
         ]
     },
     tools: {
@@ -198,6 +210,8 @@ const MENU_CATEGORIES = Object.freeze({
             { cmd: 'news', desc: 'সর্বশেষ সংবাদ' },
             { cmd: 'url (ছবিতে রিপ্লাই)', desc: 'ছবি থেকে ডাইরেক্ট লিংক' },
             { cmd: 'jid / uid', desc: 'চ্যাট বা ইউজারের আইডি দেখা' },
+            { cmd: 'github <user/repo> / gid / botstats', desc: 'GitHub তথ্য / group ID / bot stats' },
+            { cmd: 'translate <টেক্সট>', desc: 'অনুবাদ' },
 
         ]
     },
@@ -252,7 +266,9 @@ const MENU_CATEGORIES = Object.freeze({
             { cmd: 'fortune / pickup', desc: 'আজকের ভাগ্য ও পিকআপ লাইন' },
             { cmd: 'voicefun <টেক্সট>', desc: 'টেক্সট থেকে মজার ভয়েস নোট' },
             { cmd: 'birthday add @user MM-DD / list', desc: 'জন্মদিন সেভ ও অটো শুভেচ্ছা' },
-            { cmd: 'leaderboard / topmembers', desc: 'গ্রুপ লিডারবোর্ড: সক্রিয়তা + পয়েন্ট' }
+            { cmd: 'leaderboard / topmembers', desc: 'গ্রুপ লিডারবোর্ড: সক্রিয়তা + পয়েন্ট' },
+            { cmd: 'goodnight / insult / simp', desc: 'Fun reply' },
+            { cmd: 'pies / roseday / stickertelegram', desc: 'Fun / sticker' }
         ]
     },
     all: {
