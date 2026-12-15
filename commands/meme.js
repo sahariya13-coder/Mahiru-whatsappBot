@@ -1,4 +1,4 @@
-const fetch = require('node-fetch');
+// Node 24 global fetch (node-fetch dependency lagbe na).
 
 async function memeCommand(sock, chatId, message, opts = {}) {
     const banglish = opts.mode === 'banglish' || /\bbanglish\b/i.test((opts.args || []).join(' '));
@@ -8,7 +8,7 @@ async function memeCommand(sock, chatId, message, opts = {}) {
         // Check if response is an image
         const contentType = response.headers.get('content-type');
         if (contentType && contentType.includes('image')) {
-            const imageBuffer = await response.buffer();
+            const imageBuffer = Buffer.from(await response.arrayBuffer());
             
             const buttons = [
                 { buttonId: '.meme', buttonText: { displayText: banglish ? '🎭 Aro Meme' : '🎭 আরো মিম' }, type: 1 },

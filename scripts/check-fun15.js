@@ -16,10 +16,6 @@ const { insultCommand } = require('../commands/insult');
 const shipCommand = require('../commands/ship');
 const { startTrivia, answerTrivia, _games: triviaGames } = require('../commands/trivia');
 const { tictactoeCommand } = require('../commands/tictactoe');
-// meme.js uses node-fetch (not global.fetch): stub it in the require
-// cache before loading the command so the test never hits the network.
-require.cache[require.resolve('node-fetch')] = { exports: async () => ({
-    headers: { get: () => 'image/jpeg' }, buffer: async () => Buffer.from('img') }) };
 const memeCommand = require('../commands/meme');
 const tc = require('../lib/telegramControl');
 
@@ -103,7 +99,11 @@ const msg = (jid = '111@lid') => ({ key: { remoteJid: '123@g.us', participant: j
         assert.ok(!/[\u0980-\u09FF]/.test(sock.sent[0].content.text), 'pickup banglish roman');
         // 11 Meme image + Bangla button, content-only (no caption filler)
         sock = mockSock();
-        await memeCommand(sock, G, msg(), { args: [] });
+        const realFetch = global.fetch;
+        global.fetch = async () => ({ headers: { get: () => 'image/jpeg' },
+            arrayBuffer: async () => Buffer.from('img') });
+        try { await memeCommand(sock, G, msg(), { args: [] }); }
+        finally { global.fetch = realFetch; }
         assert.ok(Buffer.isBuffer(sock.sent[0].content.image), 'meme image sent');
         assert.ok(/[\u0980-\u09FF]/.test(sock.sent[0].content.buttons[0].buttonText.displayText), 'meme Bangla button');
         // 12 EmojiMix/Sticker + 13 VoiceFun: source wiring present
