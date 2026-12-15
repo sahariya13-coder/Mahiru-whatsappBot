@@ -53,4 +53,8 @@ for (const lb of ['Work — কী কাজ করে', 'Path — কিভা�
     assert.ok(rp[0].html.includes(`<td>${lb}</td>`), 'Help EN/BN label ghor nai: ' + lb);
 assert.ok(fs.readFileSync('STYLE.md', 'utf8').includes('একটা খুললে বাকি বন্ধ'), 'STYLE note nai');
 assert.ok(fs.readFileSync('STYLE.md', 'utf8').includes('ঘর/table'), 'STYLE table note nai');
+// Boro Next regression (Msk 2026-12-16): withNavFooter Back/Main Menu
+// chhaite Next eka full-width hoito — Help noNavFooter, ek row-te nav.
+assert.ok(tg.includes('noNavFooter: true, richHtml: richPages[page].html'), 'Help noNavFooter nai — boro Next ashbe');
+assert.ok(tg.includes('opts.noNavFooter ? keyboard : withNavFooter(keyboard)'), 'send noNavFooter mane na');
 console.log('check-copy-button help-style ok');
