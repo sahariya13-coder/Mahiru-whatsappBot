@@ -30,6 +30,15 @@ assert.strictEqual(info.meta.slot, 1);
 // Onno user / onno slot / bhul key reject
 assert.throws(() => ub.inspectUserBotBackup(full.buffer, full.key, { slot: 1, ownerTgId: '2002' }), /অন্য কারো/);
 assert.throws(() => ub.inspectUserBotBackup(full.buffer, full.key, { slot: 2, ownerTgId: '1001' }), /অন্য কারো/);
+// Meta owner alada holeo slot-er assigned malik / Bot Owner nijer
+// Bot restore parbe (Msk 2026-12-15: nijer file+key-teo verify fail).
+assert.strictEqual(ub.inspectUserBotBackup(full.buffer, full.key,
+    { ownerTgId: '2002', assignedOwnerTgId: '2002' }).meta.slot, 1, 'assigned malik pass');
+assert.strictEqual(ub.inspectUserBotBackup(full.buffer, full.key,
+    { ownerTgId: '2002', isBotOwner: true }).meta.slot, 1, 'bot owner normal mode pass');
+// Key copy-te code fence/label thakleo asol key ber hobe.
+assert.strictEqual(ub.inspectUserBotBackup(full.buffer,
+    '🔐 Key:\n```\n' + full.key + '\n```', { ownerTgId: '1001' }).meta.slot, 1, 'key fence shoho pass');
 const other = ub.createUserBotBackup({ root, slot: 1, ownerTgId: '9999', includeSession: false });
 assert.throws(() => ub.inspectUserBotBackup(other.buffer, full.key, { slot: 1, ownerTgId: '1001' }));
 
