@@ -30,7 +30,7 @@ const tc = require('../lib/telegramControl');
     assert.strictEqual(exitCalled, false, 'process.exit must NOT be used for restart');
     const texts = tgSent.map(x => String(x.body.text || x.body.rich_message?.html || ''));
     assert.ok(texts.some(t => t.includes('⏳ Restart হচ্ছে')), 'stage 1 pending message');
-    assert.ok(texts.some(t => t.includes('✅ Restart complete') && t.includes('3.2s')), 'stage 2 connected with seconds');
+    assert.ok(texts.some(t => t.includes('✅ Restart সম্পন্ন, Bot Connected') && t.includes('3.2s')), 'stage 2 connected with seconds');
 
     // Not-yet-open case reports pending, never fake success.
     deps.restartMainBot = async () => ({ connected: false, seconds: 45 });

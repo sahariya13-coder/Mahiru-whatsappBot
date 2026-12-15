@@ -435,7 +435,12 @@ async function helpCommand(sock, chatId, message) {
                 idx = built.nextIndex;
             }
 
-            const body = `${headerFrame}\n${READ_MORE}\n\n${sections.join('\n\n')}\n\n🔢 _কোনো কমান্ড চালাতে এই মেসেজে Reply করে শুধু তার নম্বরটা লিখো (যেমন: 1)_`;
+            // Partial-first 10-12 line (Msk 2026-12-15): header +
+            // prothom command line-gula visible, baki Read More-e.
+            const allLines = `${headerFrame}\n\n${sections.join('\n\n')}`.split('\n');
+            const body = allLines.slice(0, 11).join('\n') + '\n' + READ_MORE + '\n' +
+                allLines.slice(11).join('\n') +
+                '\n\n🔢 _কোনো কমান্ড চালাতে এই মেসেজে Reply করে শুধু তার নম্বরটা লিখো (যেমন: 1)_';
             const sentAll = await sendInteractiveCard(sock, chatId, {
                 body,
                 footer,

@@ -506,6 +506,7 @@ async function updateCommand(sock, chatId, message, zipOverride) {
         }
         try {
             const v = require('../settings').version || '';
+            try { require('../lib/restartNotice').saveRestartNotice({ kind: 'update' }); } catch {}
             await sock.sendMessage(chatId, { text: `✅ আপডেট সম্পন্ন। বট রিস্টার্ট হচ্ছে…` }, { quoted: message });
         } catch {
             await sock.sendMessage(chatId, { text: '✅ সফলভাবে রিস্টার্ট হয়েছে।\nনতুন সংস্করণ দেখতে .ping লিখুন।' }, { quoted: message });
