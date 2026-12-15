@@ -23,7 +23,7 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     shop.deleteTrigger(idx);
     assert(!shop.matchTrigger('vip file chai'), 'trigger delete nai');
     // item/dam Msk fix
-    assert.strictEqual(shop.parseDuration('1 মাস'), '1 মাস'); assert.strictEqual(shop.parseDuration('7 din'), '7 দিন'); assert.strictEqual(shop.parseDuration('12 ঘণ্টা'), '12 ঘণ্টা'); assert.strictEqual(shop.parseDuration('1month'), '1 মাস');
+    assert.strictEqual(shop.parseDuration('1 মাস'), '1 মাস'); assert.strictEqual(shop.parseDuration('7 din'), '7 দিন'); assert.strictEqual(shop.parseDuration('12 ঘণ্টা'), '12 ঘণ্টা'); assert.strictEqual(shop.parseDuration('1month'), '1 মাস'); assert.strictEqual(shop.parseDuration('30 মিনিট'), '30 মিনিট'); assert.strictEqual(shop.parseDuration('45 minute'), '45 মিনিট'); assert.strictEqual(shop.parseDuration('30min'), '30 মিনিট');
     const it = shop.addItem('Paid File | 100 | 1 মাস | Bypass সহ'); assert.strictEqual(it.duration, '1 মাস', 'duration save nai');
     assert(it && it.price === 100 && it.name.includes('Paid File'));
     shop.addItem('Bypass File | 50');
