@@ -9,28 +9,40 @@ async function notify(sock, text, kb) {
 }
 /** Order card + payment number-e 📋 Copy Number button (tap-e copy). */
 async function sendOrderCard(sock, chatId, message, order) {
-  // Plain card age (Msk 2026-12-16): interactive Copy button WhatsApp-e
-  // unsupported hoile order reply-i hariye jaito. Plain nishchit, tarpor
-  // alada bKash/Nagad Copy button — fail hoileo card thakbe.
-  const sent = await sock.sendMessage(chatId, { text: shop.orderCardText(order) }, message ? { quoted: message } : {});
-  if (order.status === 'pending') {
-    const entries = shop.payEntries ? shop.payEntries() : shop.payNumbers().map(n => ({ label: '', number: n }));
-    if (entries.length) {
-      try {
-        const { sendButtons } = require('../lib/waPairSystem');
-        const list = entries.slice(0, 3);
-        const r = await sendButtons(sock, chatId,
-          '📋 Payment number copy koro:\n' + list.map(e => `• ${e.label || 'Number'}: ${e.number}`).join('\n'),
-          list.map(e => ({ text: '📋 Copy ' + (e.label || 'Number'), copyCode: e.number })), message);
-        // Button unsupported/tap-e copy na holeo number jeno copy
-        // kora jay: plain number alada message-e fallback (relay
-        // success holeo client unsupported dekhate pare, tai always).
-        if (r?.mode === 'button') for (const e of list)
-          await sock.sendMessage(chatId, { text: e.number });
-      } catch {}
-    }
+  // Ek message-ei order card + Copy button (Msk 2026-12-16): plain
+  // number alada ashbe na, alada fallback message-o na. Button
+  // channel post-er proven interactive path-e (viewOnce + biz node,
+  // cta_copy display_text+copy_code). Relay fail hoile shudhu plain
+  // order card ek message-ei jabe (number body-te achei).
+  const body = shop.orderCardText(order);
+  const entries = order.status === 'pending'
+    ? (shop.payEntries ? shop.payEntries() : shop.payNumbers().map(n => ({ label: '', number: n }))) : [];
+  let sent = null;
+  if (entries.length) {
+    try {
+      const { sendButtons } = require('../lib/waPairSystem');
+      const r = await sendButtons(sock, chatId, body,
+        entries.slice(0, 3).map(e => ({ text: '📋 Copy ' + (e.label || 'Number'), copyCode: e.number })),
+        message, { noSeparateFallback: true });
+      sent = { key: r?.key };
+      if (r?.mode !== 'button') console.error('[SHOP] order Copy button relay fail, plain card gelo:', r?.error || r?.mode);
+    } catch (e) { console.error('[SHOP] order card button send fail:', e?.message || e); }
   }
+  if (!sent?.key) sent = await sock.sendMessage(chatId, { text: body }, message ? { quoted: message } : {});
+  try { if (sent?.key) shop.setOrderCardKey(order.id, sent.key); } catch {}
   return sent;
+}
+/** Cancel (Msk 2026-12-16): ager order message-tai edit, edit na
+ *  hoile (key nai / WhatsApp edit limit / reject) notun message. */
+async function updateOrderCard(sock, order) {
+  const text = shop.orderCardText(order);
+  if (order?.cardKey?.id) {
+    try { await sock.sendMessage(order.chatId, { text, edit: order.cardKey }); return 'edited'; }
+    catch (e) { console.error('[SHOP] order card edit failed, notun message:', e?.message || e); }
+  }
+  const sent = await sock.sendMessage(order.chatId, { text });
+  try { if (sent?.key) shop.setOrderCardKey(order.id, sent.key); } catch {}
+  return 'sent';
 }
 const unwrap = m => m?.message?.ephemeralMessage?.message || m?.message?.viewOnceMessage?.message ||
   m?.message?.viewOnceMessageV2?.message || m?.message || {};
@@ -213,7 +225,8 @@ async function orderCommand(sock, chatId, message, senderId, argText, isOwner) {
   if (isOwner && ['paid', 'delivered', 'cancel'].includes(sub)) {
     const o = shop.setOrderStatus(rest[0], sub === 'cancel' ? 'cancelled' : sub, rest.slice(1).join(' '));
     if (!o) return send('🛒 ওই Order ID নাই — .order list দেখো।');
-    try { await sock.sendMessage(o.chatId, { text: sub === 'paid' ? shop.invoiceText(o) : shop.orderCardText(o) }); } catch {}
+    try { if (sub === 'cancel') await updateOrderCard(sock, o);
+      else await sock.sendMessage(o.chatId, { text: sub === 'paid' ? shop.invoiceText(o) : shop.orderCardText(o) }); } catch {}
     if (sub === 'paid') {
       const item = shop.listItems().find(i => i.id === o.itemId);
       if (shop.itemDelivery(item)) { const r = await deliverOrder(sock, o);
@@ -251,4 +264,4 @@ async function shopReportReplyHandle(sock, chatId, message, text) {
   await sock.sendMessage(chatId, { text: `✅ Buyer-কে answer গেছে — ${ref.orderId}` }, { quoted: message });
   return true;
 }
-module.exports = { shopAutoHandle, shopReportReplyHandle, shopProofHandle, deliverOrder, sendOrderCard, catalogCommand, buyCommand, orderCommand, invoiceCommand, sendCatalog };
+module.exports = { shopAutoHandle, shopReportReplyHandle, shopProofHandle, deliverOrder, sendOrderCard, updateOrderCard, catalogCommand, buyCommand, orderCommand, invoiceCommand, sendCatalog };

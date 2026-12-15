@@ -30,8 +30,12 @@ for (const f of ['lib/waPairSystem.js', 'lib/buttonEngine.js', 'lib/channelToWha
     assert.ok(src.includes('copy_code:'), f + ' cta_copy copy_code nai');
 }
 const shopCmdSrc = fs.readFileSync('commands/shop.js', 'utf8');
-assert.ok(shopCmdSrc.includes("r?.mode === 'button'") && shopCmdSrc.includes('plain number alada message-e fallback'),
-    'shop copy unsupported fallback nai');
+// Ek message-ei order card + Copy button, plain number alada na
+// (Msk 2026-12-16: plain number alada jeno na ashe)
+assert.ok(shopCmdSrc.includes('noSeparateFallback: true') && shopCmdSrc.includes('Ek message-ei order card + Copy button'),
+    'shop order card ek message-e button nai');
+assert.ok(!shopCmdSrc.includes('plain number alada message-e fallback'),
+    'shop-e alada plain number fallback roye geche');
 console.log('check-copy-button ok');
 // Ryze: same Copy button design + 2 style
 const ryze = fs.readFileSync('ryze/ryze_bot.py', 'utf8');

@@ -78,6 +78,31 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     assert.strictEqual(shop.getOrder(order.id.toLowerCase()).id, order.id);
     // auto off
     shop.setAutoCatalog(false); assert(!shop.matchTrigger('paid file')); shop.setAutoCatalog(true);
+    // Cancel: ager order message edit, fail hoile notun (Msk 2026-12-16)
+    const { updateOrderCard } = require('../commands/shop');
+    const o2 = shop.createOrder({ item: shop.listItems()[0], buyerJid: '111@s.whatsapp.net', buyerLabel: '@user', chatId: '111@s.whatsapp.net', slot: 97 });
+    shop.setOrderCardKey(o2.id, { id: 'CARDMSG1', remoteJid: '111@s.whatsapp.net', fromMe: true });
+    const cancelled = shop.setOrderStatus(o2.id, 'cancelled');
+    assert.strictEqual(cancelled.cardKey.id, 'CARDMSG1', 'order card key save nai');
+    const calls = [];
+    const sockOk = { sendMessage: async (jid, c) => { calls.push(c); return { key: { id: 'NEW1', remoteJid: jid } }; } };
+    assert.strictEqual(await updateOrderCard(sockOk, cancelled), 'edited', 'cancel edit hoilo na');
+    assert(calls.length === 1 && calls[0].edit.id === 'CARDMSG1' && calls[0].text.includes('Cancelled'), 'cancel edit payload thik na');
+    const calls2 = [];
+    const sockFail = { sendMessage: async (jid, c) => { calls2.push(c); if (c.edit) throw new Error('edit limit'); return { key: { id: 'NEW2', remoteJid: jid } }; } };
+    assert.strictEqual(await updateOrderCard(sockFail, cancelled), 'sent', 'edit fail-e notun message nai');
+    assert(calls2.length === 2 && !calls2[1].edit && calls2[1].text.includes('Cancelled'), 'fallback notun card thik na');
+    assert.strictEqual(shop.getOrder(o2.id).cardKey.id, 'NEW2', 'fallback card key save nai');
+    // Order card ek message-ei Copy button, plain number alada na
+    shop.setPayInfo('bKash Personal: 01700000000');
+    const o3 = shop.createOrder({ item: shop.listItems()[0], buyerJid: '111@s.whatsapp.net', buyerLabel: '@user', chatId: '111@s.whatsapp.net', slot: 97 });
+    const sentMsgs = [];
+    const sockCard = { user: { id: '999@s.whatsapp.net' },
+      sendMessage: async (jid, c) => { sentMsgs.push(c); return { key: { id: 'CARD3', remoteJid: jid } }; } };
+    await require('../commands/shop').sendOrderCard(sockCard, '111@s.whatsapp.net', null, o3);
+    assert.strictEqual(sentMsgs.length, 1, 'order card alada message geche: ' + sentMsgs.length);
+    assert(sentMsgs[0].text.includes('Order — ' + o3.id), 'ek message-e order card nai');
+    assert(!/^\d+$/.test(sentMsgs[0].text.trim()), 'plain number alada message geche');
     // item off/delete
     shop.toggleItem(1); assert.strictEqual(shop.listItems(true).length, 1);
     assert(shop.deleteItem(1));
@@ -98,7 +123,7 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     'catalog select tictactoe/stepFlow-er age na');
   assert(read('commands/tictactoe.js').includes('if (!room) return false'), 'tictactoe no-game false nai');
   const shopCmd = read('commands/shop.js');
-  for (const a of ['shopProofHandle', 'deliverOrder', 'Copy ', 'payEntries', 'Plain card age', 'Pending —', 'catalog delivery'.split(' ')[0]]) assert(shopCmd.includes(a), 'shop cmd-e ' + a + ' nai');
+  for (const a of ['shopProofHandle', 'deliverOrder', 'Copy ', 'payEntries', 'Ek message-ei order card + Copy button', 'noSeparateFallback', 'updateOrderCard', 'Pending —', 'catalog delivery'.split(' ')[0]]) assert(shopCmd.includes(a), 'shop cmd-e ' + a + ' nai');
   // Proof-er age report na, proof-e Telegram+WhatsApp report, WA reply answer
   assert(!shopCmd.includes('notify(sock, shop.orderTelegramText(order)'), 'order toiritei report jaitache, proof-er age na');
   assert(shopCmd.includes('orderWhatsappReportText') && shopCmd.includes('setReportReply') && shopCmd.includes('shopReportReplyHandle'), 'WA proof report/reply nai');
