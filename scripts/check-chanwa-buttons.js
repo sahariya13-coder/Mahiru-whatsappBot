@@ -215,6 +215,31 @@ const cw = require('../lib/channelToWhatsApp');
         groupJid: '333@g.us', mappingId: mapB.id };
     out = await cw.editWhatsAppPost(sock, editEntryB, 'Edit lekha\nJoin', { file }, { textLinks: [] });
     assert(out.buttons.some(b => b.url === 'https://example.com/join-b'), JSON.stringify(out.buttons));
+    // Order (Msk 2026-12-16): Set-up video age, tarpor always button.
+    const orderR = cw.applyButtons('Lekha\nSet-up video', cw.buttonsForMapping(mapA.id, file));
+    assert.strictEqual(orderR.buttons[0].text, 'Set-up video', JSON.stringify(orderR.buttons));
+    // Copy button (Msk 2026-12-16): per-group copy always, tap-e copy;
+    // global copy text match-e. Customize/edit/override/delete.
+    const copyA = cw.addButton({ text: '📋 Copy Config', type: 'copy', copyText: 'COPY-ME-A', mappingId: mapA.id }, file);
+    assert(copyA.ok && copyA.entry.type === 'copy' && !copyA.entry.url, JSON.stringify(copyA));
+    assert.strictEqual(cw.addButton({ text: 'X2', type: 'copy', copyText: '  ' }, file).ok, false);
+    const copyR = cw.applyButtons('Hi', cw.buttonsForMapping(mapA.id, file));
+    assert(copyR.buttons.some(b => b.copyText === 'COPY-ME-A'), JSON.stringify(copyR));
+    assert.strictEqual(copyR.text, 'Hi');
+    const imCopy = cw.buildInteractiveMessage('Hi', copyR.buttons);
+    const copyNative = imCopy.nativeFlowMessage.buttons.find(b => b.name === 'cta_copy');
+    assert(copyNative && JSON.parse(copyNative.buttonParamsJson).copy_code === 'COPY-ME-A');
+    assert(cw.updateButton(copyA.entry.id, { copyText: 'COPY-ME-A2' }, file).ok);
+    assert(cw.applyButtons('Hi', cw.buttonsForMapping(mapA.id, file)).buttons
+        .some(b => b.copyText === 'COPY-ME-A2'));
+    const copyG = cw.addButton({ text: 'Copy Global', type: 'copy', copyText: 'COPY-G' }, file);
+    assert(copyG.ok);
+    assert(!cw.applyButtons('Hi', cw.buttonsForMapping(mapB.id, file)).buttons
+        .some(b => b.copyText === 'COPY-G'), 'global copy match chara na');
+    assert(cw.applyButtons('Copy Global', cw.buttonsForMapping(mapB.id, file)).buttons
+        .some(b => b.copyText === 'COPY-G'));
+    assert(cw.deleteButton(copyG.entry.id, file));
+    assert(cw.deleteButton(copyA.entry.id, file));
     // Mapping delete hole tar nijer button-o jabe, global/A thakbe.
     assert(cw.deleteMapping(mapB.id, file));
     assert.strictEqual(cw.listButtons(file, mapB.id).length, 0);
@@ -272,6 +297,16 @@ const cw = require('../lib/channelToWhatsApp');
             assert.strictEqual(r.action, 'chanwa-btn-map-list');
             assert.strictEqual(cw.listButtons(undefined, uiMap.id)
                 .find(b => b.id === uiBtn.id).enabled, false);
+            r = await tc.handleTelegramUpdate(cb('chanwa:btnaddcopy:' + uiMap.id), deps);
+            assert.strictEqual(r.action, 'chanwa-btn-addcopy-prompt');
+            r = await tc.handleTelegramUpdate(msg('📋 Copy UI'), deps);
+            assert.strictEqual(r.action, 'chanwa-btn-addcopy-copy-prompt');
+            r = await tc.handleTelegramUpdate(msg('UI-COPY-TEXT'), deps);
+            assert.strictEqual(r.action, 'chanwa-btn-copy-added');
+            const uiCopy = cw.listButtons(undefined, uiMap.id).find(b => b.text === '📋 Copy UI');
+            assert(uiCopy && uiCopy.copyText === 'UI-COPY-TEXT');
+            r = await tc.handleTelegramUpdate(cb('chanwa:btnmap:' + uiMap.id), deps);
+            assert(last().includes('Copy Button add'), last());
         } finally {
             if (hadData) fs.writeFileSync(dataFile, oldData);
             else { try { fs.unlinkSync(dataFile); } catch {} }
