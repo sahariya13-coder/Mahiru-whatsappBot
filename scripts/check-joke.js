@@ -35,14 +35,14 @@ const BANGLA = /[\u0980-\u09FF]/g;
         tgSent.push({ body: JSON.parse(opts.body || '{}') });
         return { ok: true, json: async () => ({ ok: true, result: { message_id: 99, entities: [{ type: 'custom_emoji' }] } }) };
     };
-    const waSock = { user: { id: '999@s.whatsapp.net', name: 'Mahiru Shiina' },
+    const waSock = { user: { id: '999@s.whatsapp.net', name: 'Mahiru Shiina' }, authState: { creds: { registered: true } }, __mahiruConnectionState: 'open', ws: { readyState: 1 }, 
         groupFetchAllParticipating: async () => ({}), groupMetadata: async () => ({ participants: [] }),
         sendMessage: async (chatId, payload) => { waSent.push({ chatId, payload }); return { key: { id: 'wa1' } }; } };
     const chat = { chatId: '120363@g.us', isGroup: true, groupName: 'Bot test', name: '', phone: '', lid: '', lastTime: 1, messages: [] };
     const deps = { config: { token: 'test-token', chatId: '111', adminIds: ['111'] }, fetchImpl,
         getSock: () => waSock, telegramInbox: { listChats: () => [chat], getChat: () => chat } };
     const cb = (data) => ({ callback_query: { id: 'cb1', from: { id: 111 }, data, message: { message_id: 5, chat: { id: 111, type: 'private' } } } });
-    const lastText = () => String(tgSent[tgSent.length - 1].body.text || '');
+    const lastText = () => String(tgSent[tgSent.length - 1].body.text || tgSent[tgSent.length - 1].body.rich_message?.html || '');
 
     let r = await tc.handleTelegramUpdate(cb('x:funpick:0'), deps); // Joke: no language buttons
     assert.strictEqual(r.action, 'x-chat-picker');
@@ -51,7 +51,7 @@ const BANGLA = /[\u0980-\u09FF]/g;
     assert.strictEqual(waSent.length, 1);
     assert.ok(!waSent[0].payload.text.includes('বাংলা জোকস'), 'WA bangla joke no label');
     assert.strictEqual((waSent[0].payload.text.match(/[A-Za-z]/g) || []).length, 0, 'WA zero English');
-    assert.ok(tgSent.some(m => String(m.body.text || '').includes('পাঠানো হচ্ছে')), 'pending before confirm');
+    assert.ok(tgSent.some(m => String(m.body.text || m.body.rich_message?.html || '').includes('পাঠানো হচ্ছে')), 'pending before confirm');
     assert.ok(lastText().includes('✅') && lastText().includes('WhatsApp confirm'), 'confirm after ack');
     r = await tc.handleTelegramUpdate(cb('x:joke:banglish'), deps);
     assert.strictEqual(r.action, 'x-joke-ok');

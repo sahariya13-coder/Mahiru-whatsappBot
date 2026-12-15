@@ -95,9 +95,9 @@ const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
     }
     const index = read('index.js');
     for (const needle of [
-        'Pairing hold ON — reconnect schedule hobe na',
-        'Pairing hold ON — WhatsApp socket create hobe na',
-        'Pairing hold ON — WhatsApp start hobe na',
+        'Pairing hold ON — reconnect schedule হবে না',
+        'Pairing hold ON — WhatsApp socket create হবে না',
+        'Pairing hold ON — WhatsApp start হবে না',
         "assertSocketAllowed('main')", // restart + repair hooks
         'pairingHoldActive()) return null', // ensurePairingSocket
     ]) assert.ok(index.includes(needle), 'index.js gate: ' + needle);

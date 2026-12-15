@@ -19,7 +19,11 @@ const fetchImpl = async (url, opts) => {
 let waBehavior = async () => ({ key: { id: 'out1' } });
 const waSent = [];
 const sock = {
-    user: { name: 'Mahiru Shiina' },
+    // Authenticated + connection open, or the session gate blocks sends.
+    user: { id: '111@s.whatsapp.net', name: 'Mahiru Shiina' },
+    authState: { creds: { registered: true } },
+    __mahiruConnectionState: 'open',
+    ws: { readyState: 1 },
     groupFetchAllParticipating: async () => ({ '123@g.us': { subject: 'Bot test' }, '456@g.us': { subject: 'Second' } }),
     sendMessage: async (chatId, content, opts) => { waSent.push({ chatId, content }); return waBehavior(chatId, content, opts); }
 };
@@ -34,7 +38,7 @@ const deps = { mediaGroupDelayMs: 50, broadcastDelayMs: 0, waAckTimeoutMs: 300,
     config: { token: 'test-token', chatId: '111', adminIds: ['111'] }, fetchImpl, getSock: () => sock, telegramInbox: inbox };
 const cb = (data) => ({ callback_query: { id: 'cb1', from: { id: 111 }, data, message: { message_id: 5, chat: { id: 111, type: 'private' } } } });
 const msg = (text) => ({ message: { message_id: 6, from: { id: 111 }, chat: { id: 111, type: 'private' }, text } });
-const tgTexts = () => sent.map(x => String(x.body.text || ''));
+const tgTexts = () => sent.map(x => String(x.body.text || x.body.rich_message?.html || ''));
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 (async () => {

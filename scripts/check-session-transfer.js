@@ -55,7 +55,7 @@ function fakeHost() {
     // Unregistered session cannot export.
     const bad = fakeHost();
     fs.writeFileSync(path.join(bad, 'session', 'creds.json'), JSON.stringify({ registered: false }));
-    assert.throws(() => transfer.createBundle({ root: bad }), /registered na/);
+    assert.throws(() => transfer.createBundle({ root: bad }), /registered না/);
 
     // Source-stop marker.
     transfer.writeSourceStopMarker(header.bundleId, src);

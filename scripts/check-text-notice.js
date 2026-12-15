@@ -56,9 +56,9 @@ const extra = require('../lib/telegramExtra');
             assert.strictEqual(ok, true);
         } finally { global.fetch = realFetch; }
         assert.strictEqual(calls.length, 1, 'one Telegram send');
-        assert.ok(calls[0].url.endsWith('/sendMessage'), calls[0].url);
+        assert.ok(calls[0].url.endsWith('/sendRichMessage'), calls[0].url); // rich card style
         assert.strictEqual(calls[0].body.chat_id, '111');
-        assert.ok(calls[0].body.text.includes('assalamu alaikum'));
+        assert.ok(String(calls[0].body.rich_message?.html || '').includes('assalamu alaikum'));
         const btns = calls[0].body.reply_markup.inline_keyboard.flat();
         assert.deepStrictEqual(btns.map(b => b.callback_data.split(':')[1]), ['reply', 'react', 'delete']);
         const fid = btns[0].callback_data.split(':')[2];

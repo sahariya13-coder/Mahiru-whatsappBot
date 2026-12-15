@@ -27,11 +27,12 @@ for (const b of [
 assert(tg.buildSubStatusText({ slot: 987651, connected: false, mode: 'silent' }, null, false).includes('not connected'),
     'Silent + disconnected-e connected bolbe na');
 
-// Home keyboard: serial 1-14 por por, Ping 11, pair 2-per-row
+// Home keyboard: serial por por (new feature button jog holeo), Ping 11, pair 2-per-row
 const kb = tg.subHomeKeyboard(3, true);
 const texts = kb.inline_keyboard.flat().map((b) => b.text);
 assert.deepStrictEqual(texts.map((t) => Number(t.split('.')[0])),
-    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], 'serial 1-14: ' + texts.join(' | '));
+    texts.map((_, i) => i + 1), 'serial por por: ' + texts.join(' | '));
+assert.ok(texts.length >= 28, 'new feature buttons present: ' + texts.length);
 assert(texts[10].includes('Ping'), 'Ping 11 number');
 const paired = tg.pairSerialKeyboard(kb);
 assert(paired.inline_keyboard.every((r) => r.length === 2), 'sob row 2-per-row');

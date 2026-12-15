@@ -46,11 +46,22 @@ fs.writeFileSync(regFile, JSON.stringify({ '1': { mode: 'silent' } }));
         // private hole block (privileged chara).
         const privateMode = require('../lib/privateMode');
         const subSettings = require('../lib/subBotSettings');
-        const pub = subSettings.accessData(subSock, { isPublic: true, groupMode: 'public', inboxMode: 'public' });
+        // Full isolation: sub mode is its OWN setting, global data ignored.
+        const setFile = subSettings.FILE;
+        const hadSet = fs.existsSync(setFile);
+        const setBackup = hadSet ? fs.readFileSync(setFile, 'utf8') : null;
+        try {
+        subSettings.setMode(1, { groupMode: 'public', inboxMode: 'public' });
+        const pub = subSettings.accessData(subSock, { isPublic: false, groupMode: 'private', inboxMode: 'private' });
         assert.strictEqual(privateMode.isPrivateBlocked({ data: pub, isGroup: false, fromMe: false, privileged: false }), false, 'sub public normal block na');
-        const priv = subSettings.accessData(subSock, { isPublic: false, groupMode: 'private', inboxMode: 'private' });
+        subSettings.setMode(1, { groupMode: 'private', inboxMode: 'private' });
+        const priv = subSettings.accessData(subSock, { isPublic: true, groupMode: 'public', inboxMode: 'public' });
         assert.strictEqual(privateMode.isPrivateBlocked({ data: priv, isGroup: false, fromMe: false, privileged: false }), true, 'sub private normal block');
         assert.strictEqual(privateMode.isPrivateBlocked({ data: priv, isGroup: false, fromMe: false, privileged: true }), false, 'sub private privileged block na');
+        } finally {
+            if (hadSet) fs.writeFileSync(setFile, setBackup);
+            else { try { fs.unlinkSync(setFile); } catch {} }
+        }
 
         // System command sub-e bondhoi, feature command na.
         const sys = require('../lib/systemCommands');

@@ -46,7 +46,7 @@ const BANGLA = /[\u0980-\u09FF]/;
         tgSent.push({ body: JSON.parse(opts.body || '{}') });
         return { ok: true, json: async () => ({ ok: true, result: { message_id: 99, entities: [{ type: 'custom_emoji' }] } }) };
     };
-    const waSock = { user: { id: '999@s.whatsapp.net', name: 'Mahiru Shiina' },
+    const waSock = { user: { id: '999@s.whatsapp.net', name: 'Mahiru Shiina' }, authState: { creds: { registered: true } }, __mahiruConnectionState: 'open', ws: { readyState: 1 }, 
         groupFetchAllParticipating: async () => ({}), groupMetadata: async () => ({ participants: [] }),
         sendMessage: async (chatId, payload) => { waSent.push({ chatId, payload }); return { key: { id: 'wa1' } }; } };
     const chat = { chatId: '120363@g.us', isGroup: true, groupName: 'Bot test', name: '', phone: '', lid: '', lastTime: 1, messages: [] };
@@ -54,7 +54,7 @@ const BANGLA = /[\u0980-\u09FF]/;
         getSock: () => waSock, telegramInbox: { listChats: () => [chat], getChat: () => chat } };
     const cb = (data) => ({ callback_query: { id: 'cb1', from: { id: 111 }, data, message: { message_id: 5, chat: { id: 111, type: 'private' } } } });
     const lastKb = () => tgSent[tgSent.length - 1].body.reply_markup.inline_keyboard;
-    const lastText = () => String(tgSent[tgSent.length - 1].body.text || '');
+    const lastText = () => String(tgSent[tgSent.length - 1].body.text || tgSent[tgSent.length - 1].body.rich_message?.html || '');
 
     // Fun menu Shayari is index 13.
     let r = await tc.handleTelegramUpdate(cb('x:funpick:13'), deps);
@@ -73,7 +73,7 @@ const BANGLA = /[\u0980-\u09FF]/;
     assert.strictEqual(r.action, 'x-shayari-menu');
     assert.strictEqual(waSent.length, 1);
     assert.ok(!DEVANAGARI.test(waSent[0].payload.text), 'WA hinglish zero Devanagari');
-    assert.ok(tgSent.some(m => String(m.body.text || '').includes('পাঠানো হচ্ছে')), 'pending before confirm');
+    assert.ok(tgSent.some(m => String(m.body.text || m.body.rich_message?.html || '').includes('পাঠানো হচ্ছে')), 'pending before confirm');
     assert.ok(lastText().includes('✅') && lastText().includes('WhatsApp confirm'), 'confirm after ack');
     // Context retained: bangla sends directly.
     r = await tc.handleTelegramUpdate(cb('x:shayari:bangla'), deps);

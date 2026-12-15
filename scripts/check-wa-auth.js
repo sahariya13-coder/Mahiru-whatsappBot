@@ -18,10 +18,8 @@ for (const m of ['logged out 401','pairing code bad-request','Pairing hold ON','
 assert.equal(health.errorCount(), 0);
 assert.equal(health.evaluate({ connected:false, suppressExpected:true, uptimeSec:999, offlineSince:Date.now()-999999, errors:99, errorThreshold:5 }).length, 0);
 assert.ok(health.evaluate({ connected:true, errors:99, errorThreshold:5 }).some(a=>a.type==='errors'));
-// Duplicate update dedupe (pure helper via telegramControl export; no network)
-process.env.BACKUP_TG_BOT_TOKEN='x'; process.env.BACKUP_TG_CHAT_ID='1';
-const tg = require('../lib/telegramControl');
-const upd = { update_id: 424242, message: { message_id: 7, chat: { id: 1 }, text: 'hi' } };
-assert.equal(tg.tgUpdateSeen(upd), false);
-assert.equal(tg.tgUpdateSeen(upd), true, 'same update twice = duplicate');
+// Duplicate updates: polling offset advances past each update_id, so
+// Telegram never redelivers it (tgUpdateSeen helper was removed).
+const tgSrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
+assert.ok(tgSrc.includes('offset = Math.max(offset, (update.update_id || 0) + 1)'), 'polling offset dedupe');
 console.log('check-wa-auth OK');

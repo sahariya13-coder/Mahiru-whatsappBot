@@ -34,7 +34,7 @@ const BANGLA = /[\u0980-\u09FF]/;
         tgSent.push({ body: JSON.parse(opts.body || '{}') });
         return { ok: true, json: async () => ({ ok: true, result: { message_id: 99, entities: [{ type: 'custom_emoji' }] } }) };
     };
-    const waSock = { user: { id: '999@s.whatsapp.net', name: 'Mahiru Shiina' },
+    const waSock = { user: { id: '999@s.whatsapp.net', name: 'Mahiru Shiina' }, authState: { creds: { registered: true } }, __mahiruConnectionState: 'open', ws: { readyState: 1 }, 
         groupFetchAllParticipating: async () => ({}),
         groupMetadata: async () => ({ subject: 'Bot test', participants: [
             { id: '111111@lid', notify: 'Murad Hasan' }, { id: '222222@lid', notify: 'Rahim Uddin' }] }),
@@ -44,7 +44,7 @@ const BANGLA = /[\u0980-\u09FF]/;
         getSock: () => waSock, telegramInbox: { listChats: () => [chat], getChat: () => chat } };
     const cb = (data) => ({ callback_query: { id: 'cb1', from: { id: 111 }, data, message: { message_id: 5, chat: { id: 111, type: 'private' } } } });
     const lastKb = () => tgSent[tgSent.length - 1].body.reply_markup.inline_keyboard;
-    const lastText = () => String(tgSent[tgSent.length - 1].body.text || '');
+    const lastText = () => String(tgSent[tgSent.length - 1].body.text || tgSent[tgSent.length - 1].body.rich_message?.html || '');
 
     // Compliment is FUN index 11, Fact index 9.
     let r = await tc.handleTelegramUpdate(cb('x:funpick:11'), deps);

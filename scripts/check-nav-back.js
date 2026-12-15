@@ -17,11 +17,11 @@ const fetchImpl = async (url, opts) => {
     sent.push({ method: String(url).split('/').pop(), body });
     return { ok: true, json: async () => ({ ok: true, result: { message_id: 99, entities: [{ type: 'custom_emoji' }] } }) };
 };
-const sock = { user: { name: 'Mahiru Shiina' }, groupFetchAllParticipating: async () => ({}),
+const sock = { user: { id: '111@s.whatsapp.net', name: 'Mahiru Shiina' }, authState: { creds: { registered: true } }, __mahiruConnectionState: 'open', ws: { readyState: 1 },  groupFetchAllParticipating: async () => ({}),
     sendMessage: async () => ({ key: { id: 'out1' } }) };
 const deps = { config: { token: 'test-token', chatId: '111', adminIds: ['111'] }, fetchImpl, getSock: () => sock };
 const cb = (data) => ({ callback_query: { id: 'cb1', from: { id: 111 }, data, message: { message_id: 5, chat: { id: 111, type: 'private' } } } });
-const lastText = () => String(sent[sent.length - 1]?.body?.text || '');
+const lastText = () => String(sent[sent.length - 1]?.body?.text || sent[sent.length - 1]?.body?.rich_message?.html || '').replace(/&amp;/g, '&');
 
 (async () => {
     try {

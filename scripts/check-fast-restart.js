@@ -28,15 +28,15 @@ const tc = require('../lib/telegramControl');
     assert.strictEqual(r.action, 'restart-ok');
     assert.strictEqual(hookCalled, true, 'in-process restart hook used');
     assert.strictEqual(exitCalled, false, 'process.exit must NOT be used for restart');
-    const texts = tgSent.map(x => String(x.body.text || ''));
-    assert.ok(texts.some(t => t.includes('⏳ Restart hocche')), 'stage 1 pending message');
+    const texts = tgSent.map(x => String(x.body.text || x.body.rich_message?.html || ''));
+    assert.ok(texts.some(t => t.includes('⏳ Restart হচ্ছে')), 'stage 1 pending message');
     assert.ok(texts.some(t => t.includes('✅ Restart complete') && t.includes('3.2s')), 'stage 2 connected with seconds');
 
     // Not-yet-open case reports pending, never fake success.
     deps.restartMainBot = async () => ({ connected: false, seconds: 45 });
     const r2 = await tc.handleTelegramUpdate(cb('restart_yes'), deps);
     assert.strictEqual(r2.action, 'restart-pending');
-    assert.ok(tgSent.map(x => String(x.body.text || '')).some(t => t.includes('ekhono open hoy nai')));
+    assert.ok(tgSent.map(x => String(x.body.text || x.body.rich_message?.html || '')).some(t => t.includes('Socket restart হইছে')));
 
     console.log('check-fast-restart OK');
 })().catch((e) => { console.error(e); process.exit(1); });

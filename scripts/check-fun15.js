@@ -16,6 +16,10 @@ const { insultCommand } = require('../commands/insult');
 const shipCommand = require('../commands/ship');
 const { startTrivia, answerTrivia, _games: triviaGames } = require('../commands/trivia');
 const { tictactoeCommand } = require('../commands/tictactoe');
+// meme.js uses node-fetch (not global.fetch): stub it in the require
+// cache before loading the command so the test never hits the network.
+require.cache[require.resolve('node-fetch')] = { exports: async () => ({
+    headers: { get: () => 'image/jpeg' }, buffer: async () => Buffer.from('img') }) };
 const memeCommand = require('../commands/meme');
 const tc = require('../lib/telegramControl');
 
@@ -97,12 +101,11 @@ const msg = (jid = '111@lid') => ({ key: { remoteJid: '123@g.us', participant: j
         assert.ok(sock.sent[0].content.mentions.includes('222@lid')); noDevanagari(sock.sent[0].content.text);
         sock = mockSock(); await fun15.pickupCommand(sock, G, msg(), { args: ['banglish'] });
         assert.ok(!/[\u0980-\u09FF]/.test(sock.sent[0].content.text), 'pickup banglish roman');
-        // 11 Meme Bangla caption (mock fetch)
-        const realFetch = global.fetch;
-        global.fetch = async () => ({ ok: true, json: async () => ({ url: 'https://example.com/m.jpg', title: 'x' }) });
+        // 11 Meme image + Bangla button, content-only (no caption filler)
         sock = mockSock();
-        try { await memeCommand(sock, G, msg(), { args: [] }); } finally { global.fetch = realFetch; }
-        assert.ok(/[\u0980-\u09FF]/.test(sock.sent[0].content.caption || ''), 'meme Bangla caption');
+        await memeCommand(sock, G, msg(), { args: [] });
+        assert.ok(Buffer.isBuffer(sock.sent[0].content.image), 'meme image sent');
+        assert.ok(/[\u0980-\u09FF]/.test(sock.sent[0].content.buttons[0].buttonText.displayText), 'meme Bangla button');
         // 12 EmojiMix/Sticker + 13 VoiceFun: source wiring present
         const tgSrc = fs.readFileSync(path.join(ROOT, 'lib/telegramControl.js'), 'utf8');
         const mainSrc = fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8');
@@ -135,7 +138,7 @@ const msg = (jid = '111@lid') => ({ key: { remoteJid: '123@g.us', participant: j
             calls.push({ method, body });
             return { ok: true, json: async () => ({ ok: true, result: { message_id: nextId++ } }) };
         };
-        const waSock = { user: { name: 'Mahiru' },
+        const waSock = { user: { id: '111@s.whatsapp.net', name: 'Mahiru' }, authState: { creds: { registered: true } }, __mahiruConnectionState: 'open', ws: { readyState: 1 },
             groupFetchAllParticipating: async () => ({ [G]: { subject: 'Bot test' } }),
             sendMessage: async () => ({ key: { id: 'ack' } }) };
         const chat = { chatId: G, isGroup: true, groupName: 'Bot test', name: '', phone: '', lid: '', lastTime: 1,
@@ -150,13 +153,13 @@ const msg = (jid = '111@lid') => ({ key: { remoteJid: '123@g.us', participant: j
         const r2 = await tc.handleTelegramUpdate(
             { message: { message_id: 6, from: { id: 111 }, chat: { id: 111, type: 'private' }, text: 'hello edit' } }, deps);
         assert.strictEqual(r2.action, 'inbox-reply-sent');
-        const pendingCall = calls.find(c => String(c.body.text || '').includes('পাঠানো হচ্ছে'));
-        const confirmCall = calls.find(c => String(c.body.text || '').includes('confirm দিছে'));
+        const pendingCall = calls.find(c => String(c.body.text || c.body.rich_message?.html || '').includes('পাঠানো হচ্ছে'));
+        const confirmCall = calls.find(c => String(c.body.text || c.body.rich_message?.html || '').includes('confirm দিছে'));
         assert.ok(pendingCall && confirmCall, 'pending + confirm present: ' + JSON.stringify(calls.map(c => [c.method, c.body.text])));
-        assert.strictEqual(pendingCall.method, 'sendMessage', 'pending is its own message');
+        assert.ok(['sendMessage','sendRichMessage'].includes(pendingCall.method), 'pending is its own message');
         assert.strictEqual(confirmCall.method, 'editMessageText', 'confirm EDITS pending, no new message');
         assert.strictEqual(confirmCall.body.message_id, 700, 'same message_id as pending');
-        assert.strictEqual(calls.filter(c => c.method === 'sendMessage').length, 1, 'exactly one new message (pending)');
+        assert.strictEqual(calls.filter(c => ['sendMessage','sendRichMessage'].includes(c.method)).length, 1, 'exactly one new message (pending)');
 
         console.log('check-fun15: all 15 + pending-edit OK');
     } finally { restore(); }

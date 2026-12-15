@@ -44,7 +44,8 @@ const help = require('../lib/telegramHelp');
     // Silent owner exception: messages gate owner command pass kore,
     // participants+status gate silent-i thake.
     assert.ok(read('main.js').includes('isSilentOwnerCommand'), 'silent owner command gate');
-    assert.ok((read('main.js').match(/isWhatsAppSilentSock/g) || []).length >= 2, 'participants+status gates');
+    assert.ok(read('main.js').includes("powerMode === 'silent'"), 'participants silent gate (history only)');
+    assert.ok(read('main.js').includes('isWhatsAppSilentSock(sock)) return'), 'status silent gate');
     assert.ok(read('lib/subBots.js').includes("getSubBotMode(slot) === 'off'"), 'sub handler gate');
     assert.ok(read('lib/subBots.js').includes('setSubBotMode'), 'sub mode setter');
     assert.ok(read('index.js').includes('__mahiruSetMainBotMode'), 'main mode hook');

@@ -25,7 +25,12 @@ const fetchImpl = async (url, opts) => {
     return { ok: true, json: async () => ({ ok: true, result }) };
 };
 const sock = {
-    user: { name: 'Mahiru Shiina' },
+    // Authenticated + connection open, or the session gate (correctly)
+    // blocks WhatsApp-dependent reply screens before presets show.
+    user: { id: '111@s.whatsapp.net', name: 'Mahiru Shiina' },
+    authState: { creds: { registered: true } },
+    __mahiruConnectionState: 'open',
+    ws: { readyState: 1 },
     groupFetchAllParticipating: async () => ({ '123@g.us': { subject: 'Bot test' } }),
     sendMessage: async (chatId, content, opts) => { waSent.push({ chatId, content, opts }); return { key: { id: 'out1' } }; }
 };

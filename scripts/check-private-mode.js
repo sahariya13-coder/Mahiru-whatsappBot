@@ -31,8 +31,10 @@ for (const marker of ['matchAutoReply', 'resolveMenuSelection', 'await handleCha
 // use করতে পারবে, তাই rules handling gate-এর আগেই থাকবে।
 assert(main.indexOf('isRulesViewTrigger) {') < gate, 'rules must run before private gate');
 assert(main.includes('if (!privateBlocked && message.message?.buttonsResponseMessage)'));
-assert(main.includes("if (!privateBlocked && require('./lib/subPairCommand')"));
-// welcome/goodbye gated by group mode
-assert(main.includes("if (isPublic && (actionName === 'add'"));
+assert(main.includes("if (!privateBlocked && (require('./lib/subPairCommand')"));
+// Welcome gated by group mode; official history bundle auto on every
+// join incl. private/Silent (Msk 2026-12-15), so it sits outside isPublic.
+assert(main.includes('if (isPublic) {\n                try { await handleJoinEvent'));
+assert(main.includes("require('./lib/groupHistory').sendHistoryToNewMembers"));
 assert(main.includes("if (isPublic && (actionName === 'remove'"));
 console.log('check-private-mode OK');

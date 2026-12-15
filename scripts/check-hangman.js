@@ -64,7 +64,7 @@ function mockSock(sent) {
         tgSent.push({ method: String(url).split('/').pop(), body: JSON.parse(opts.body || '{}') });
         return { ok: true, json: async () => ({ ok: true, result: { message_id: 99, entities: [{ type: 'custom_emoji' }] } }) };
     };
-    const waSock = { user: { id: '999@s.whatsapp.net', name: 'Mahiru Shiina' },
+    const waSock = { user: { id: '999@s.whatsapp.net', name: 'Mahiru Shiina' }, authState: { creds: { registered: true } }, __mahiruConnectionState: 'open', ws: { readyState: 1 }, 
         groupFetchAllParticipating: async () => ({}), groupMetadata: async () => ({ participants: [] }),
         sendMessage: async (chatId, payload) => { waSent.push({ chatId, payload }); return { key: { id: 'wa1' } }; } };
     const chat = { chatId: '120363@g.us', isGroup: true, groupName: 'Bot test', name: '', phone: '', lid: '', lastTime: 1, messages: [] };
@@ -72,7 +72,7 @@ function mockSock(sent) {
         getSock: () => waSock, telegramInbox: { listChats: () => [chat], getChat: () => chat } };
     const cb = (data) => ({ callback_query: { id: 'cb1', from: { id: 111 }, data, message: { message_id: 5, chat: { id: 111, type: 'private' } } } });
     const lastKb = () => tgSent[tgSent.length - 1].body.reply_markup.inline_keyboard;
-    const lastText = () => String(tgSent[tgSent.length - 1].body.text || '');
+    const lastText = () => String(tgSent[tgSent.length - 1].body.text || tgSent[tgSent.length - 1].body.rich_message?.html || '');
 
     // Fun menu -> Hangman button (index 6) -> hangman screen with Start.
     let tr = await tc.handleTelegramUpdate(cb('x:fun'), deps);
@@ -88,7 +88,7 @@ function mockSock(sent) {
     assert.strictEqual(tr.action, 'x-hangman-menu');
     assert.strictEqual(waSent.length, 1, 'start sent to WhatsApp');
     assert.ok(waSent[0].payload.text.includes('Hangman game শুরু'), 'WA start message');
-    assert.ok(tgSent.some(m => String(m.body.text || '').includes('পাঠানো হচ্ছে')), 'pending before confirm');
+    assert.ok(tgSent.some(m => String(m.body.text || m.body.rich_message?.html || '').includes('পাঠানো হচ্ছে')), 'pending before confirm');
     assert.ok(lastText().includes('✅') && lastText().includes('WhatsApp confirm'), 'confirm after ack');
     const flat = lastKb().flat().map(b => b.callback_data);
     for (const c of 'abcdefghijklmnopqrstuvwxyz') assert.ok(flat.includes('x:hang:letter:' + c), 'letter button ' + c);

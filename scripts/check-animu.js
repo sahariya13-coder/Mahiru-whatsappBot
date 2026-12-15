@@ -108,7 +108,7 @@ const firstDone = (async () => {
         return { ok: true, json: async () => ({ ok: true, result: { message_id: 99, entities: [{ type: 'custom_emoji' }] } }) };
     };
     const sock = {
-        user: { id: '999@s.whatsapp.net', name: 'Mahiru Shiina' },
+        user: { id: '999@s.whatsapp.net', name: 'Mahiru Shiina' }, authState: { creds: { registered: true } }, __mahiruConnectionState: 'open', ws: { readyState: 1 }, 
         groupFetchAllParticipating: async () => ({}),
         groupMetadata: async () => ({ participants: [] }),
         sendMessage: async (chatId, payload) => { waSent.push({ chatId, payload }); return { key: { id: 'wa1' } }; }
@@ -121,7 +121,7 @@ const firstDone = (async () => {
     };
     const cb = (data) => ({ callback_query: { id: 'cb1', from: { id: 111 }, data, message: { message_id: 5, chat: { id: 111, type: 'private' } } } });
     const lastKb = () => tgSent[tgSent.length - 1].body.reply_markup.inline_keyboard;
-    const lastText = () => String(tgSent[tgSent.length - 1].body.text || '');
+    const lastText = () => String(tgSent[tgSent.length - 1].body.text || tgSent[tgSent.length - 1].body.rich_message?.html || '');
 
     animu._setFetchForTest(async () => ({ ok: true, status: 200, json: async () => ({ results: [{ url: 'https://nekos.best/api/v2/hug/x.gif' }] }) }));
 
@@ -162,7 +162,7 @@ const firstDone = (async () => {
     assert.strictEqual(r.action, 'x-animu-ok');
     assert.strictEqual(waSent.length, 1, 'one WhatsApp send');
     assert.ok(waSent[0].payload.gifPlayback && waSent[0].chatId === '120363@g.us', 'gif to selected chat');
-    assert.ok(tgSent.some(m => String(m.body.text || '').includes('পাঠানো হচ্ছে')), 'pending shown before confirm');
+    assert.ok(tgSent.some(m => String(m.body.text || m.body.rich_message?.html || '').includes('পাঠানো হচ্ছে')), 'pending shown before confirm');
     // ✅ may be wrapped in a premium <tg-emoji> tag, so check parts.
     assert.ok(lastText().includes('✅') && lastText().includes('WhatsApp confirm'), 'confirm after ack: ' + lastText());
 

@@ -31,7 +31,7 @@ console.log('check-expand-short OK');
   const di=html.indexOf('<details><summary>📊 Full Status</summary>');
   assert.ok(di>0,'details row present');
   const before=html.slice(0,di), inside=html.slice(di);
-  for(const sec of ['<h2>🤖 Mahiru Shiina — Status</h2>','Connection','Mode','👥 Group Mode','📥 Inbox Mode'])
+  for(const sec of ['<h2>🤖 Mahiru Shiina — Status</h2>','Connection','Mode','👥 Group Mode','📥 Inbox Mode','🤖 Chatbot (Group)','📥 Inbox Chatbot'])
     assert.ok(before.includes(sec),'partial visible: '+sec);
   for(const sec of ['🖥️ System','⏱️ Uptime','🧠 RAM','💽 Disk','📊 Bot Info','⚙️ Version','👥 Groups','🧩 Command files','💾 Backup &amp; Data','💾 Last backup','🗄️ Data','🕒 Time'])
     assert.ok(inside.includes(sec)&&!before.includes(sec),'only in details: '+sec);
