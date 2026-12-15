@@ -141,7 +141,7 @@ const groupFeatures5 = require('./commands/groupFeatures5');
 const { apkCommand } = require('./commands/apk');
 const { reportCommand, errDoctorCommand } = require('./commands/features2815');
 const { payVerifyCommand, noteCommand, shadowCommand, shadowIntercept, inboxChatbotCommand } = require('./commands/features1215');
-const { shopAutoHandle, catalogCommand, buyCommand, orderCommand, invoiceCommand } = require('./commands/shop');
+const { shopAutoHandle, shopReportReplyHandle, catalogCommand, buyCommand, orderCommand, invoiceCommand } = require('./commands/shop');
 const { sajanoCommand, logDoctorCommand, serverStatusCommand, learnCommand, handleLearnReaction, handleTeachMessage } = require('./commands/features451117');
 const { handleAntitagCommand, handleTagDetection } = require('./commands/antitag');
 const { Antilink } = require('./lib/antilink');
@@ -1264,6 +1264,14 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                 });
             }
             return;
+        }
+
+        // WhatsApp proof report-e reply -> answer buyer-er kache
+        // (Msk 2026-12-16). Report mapping thaklei, owner-er nijer
+        // reply-i jabe, onno karo message-e na.
+        if (message.key.fromMe && rawText) {
+            try { if (await shopReportReplyHandle(sock, chatId, message, rawText)) return; }
+            catch (e) { console.error('[SHOP] report reply failed:', e?.message || e); }
         }
 
         // Catalog number select FIRST (Msk 2026-12-16 live fail:

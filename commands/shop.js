@@ -18,8 +18,15 @@ async function sendOrderCard(sock, chatId, message, order) {
     if (entries.length) {
       try {
         const { sendButtons } = require('../lib/waPairSystem');
-        await sendButtons(sock, chatId, '📋 Payment number copy koro:',
-          entries.slice(0, 3).map(e => ({ text: '📋 Copy ' + (e.label || 'Number'), copyCode: e.number })), message);
+        const list = entries.slice(0, 3);
+        const r = await sendButtons(sock, chatId,
+          '📋 Payment number copy koro:\n' + list.map(e => `• ${e.label || 'Number'}: ${e.number}`).join('\n'),
+          list.map(e => ({ text: '📋 Copy ' + (e.label || 'Number'), copyCode: e.number })), message);
+        // Button unsupported/tap-e copy na holeo number jeno copy
+        // kora jay: plain number alada message-e fallback (relay
+        // success holeo client unsupported dekhate pare, tai always).
+        if (r?.mode === 'button') for (const e of list)
+          await sock.sendMessage(chatId, { text: e.number });
       } catch {}
     }
   }
@@ -58,18 +65,34 @@ async function shopProofHandle(sock, chatId, message, senderId, text) {
   const updated = shop.attachProof(order.id, { kind: media ? media.kind : 'text', caption: t });
   if (!updated) return false;
   await sock.sendMessage(chatId, { text: `⏳ *Pending — ${updated.id}*\n\nProof পাইছি, check হইতাছে।\n• Item: ${updated.itemName}\n• দাম: ${updated.price} টাকা\nStatus: .order ${updated.id}` }, { quoted: message });
+  // Report shudhu proof-er porei (Msk 2026-12-16): order toirite
+  // kono report na. Proof ashle Telegram card + WhatsApp report,
+  // WhatsApp report-e reply dile answer buyer-er kache jabe.
   const card = '🧾 Payment Proof — ' + updated.id + '\n\n' + shop.orderTelegramText(updated);
+  let buffer = null;
+  if (media) { try { buffer = await downloadWa(message, sock); } catch {} }
   let sent = false;
-  if (media) {
+  if (buffer?.length) {
     try {
-      const buffer = await downloadWa(message, sock);
-      if (buffer?.length) sent = await require('../lib/telegramControl').sendMediaToTelegram({
+      sent = await require('../lib/telegramControl').sendMediaToTelegram({
         sock, buffer, type: media.type, caption: card, chatId, msgId: message.key.id,
         senderName: updated.buyerLabel, text: t, participant: senderId, fromMe: false,
         fileName: media.fileName, mimetype: media.mime, keyboard: shop.orderKeyboard(updated) });
     } catch {}
   }
   if (!sent) await notify(sock, card, shop.orderKeyboard(updated));
+  try {
+    // Silent-e WhatsApp report na, Telegram card-i jabe (double na).
+    if (require('../lib/botMode').isWhatsAppSilentSock(sock)) return true;
+    const waText = shop.orderWhatsappReportText(updated);
+    const content = buffer?.length && media
+      ? (media.type === 'image' ? { image: buffer, caption: waText }
+        : media.type === 'video' ? { video: buffer, caption: waText }
+        : { document: buffer, mimetype: media.mime, fileName: media.fileName || 'proof', caption: waText })
+      : { text: waText };
+    const r = await require('../lib/ownerNotify').sendToBotInboxAndOwner(sock, content);
+    for (const d of (r?.sentDetails || [])) if (d.key?.id) shop.setReportReply(d.key.id, updated);
+  } catch (e) { console.error('[SHOP] WhatsApp proof report failed:', e?.message || e); }
   return true;
 }
 /** Delivery: file/media/text/link buyer-er kache, na dile shudhu
@@ -117,7 +140,7 @@ async function shopAutoHandle(sock, chatId, message, senderId, text, senderCands
       const info = await formatUserLabel(sock, senderId, { chatId, message });
       const order = shop.createOrder({ item, buyerJid: senderId, buyerLabel: info.label, chatId, slot: slotOf(sock) });
       await sendOrderCard(sock, chatId, message, order);
-      await notify(sock, shop.orderTelegramText(order), shop.orderKeyboard(order));
+      // Proof-er age report na (Msk 2026-12-16) — proof ashle report.
       return true;
     }
   }
@@ -143,7 +166,7 @@ async function catalogCommand(sock, chatId, message, senderId, argText, isOwner)
     if (sub === 'add') { const it = shop.addItem(restText); return send(it ? `🛒 Item add হইছে\n• ${it.name} — ${it.price} টাকা${it.duration ? ' • ⏰ ' + it.duration : ''}` : '🛒 এমনভাবে দাও: .catalog add Paid File | 100 | 1 মাস | details'); }
     if (sub === 'edit') { const [n, ...r2] = rest; const it = shop.editItem(Number(n) - 1, r2.join(' ')); return send(it ? `🛒 Item বদলাইছে\n• ${it.name} — ${it.price} টাকা${it.duration ? ' • ⏰ ' + it.duration : ''}` : '🛒 হয় নাই — .catalog দিয়া নম্বর দেখো।'); }
     if (sub === 'del' || sub === 'delete') return send(shop.deleteItem(Number(rest[0]) - 1) ? '🛒 Item delete হইছে।' : '🛒 ওই নম্বর নাই।');
-    if (sub === 'payinfo') { shop.setPayInfo(restText); return send('💳 Payment নিয়ম save হইছে — order card-এ payment number 📋 Copy Number button সহ দেখবে।'); }
+    if (sub === 'payinfo') { const saved = shop.setPayInfo(restText); return send('💳 Payment নিয়ম save হইছে ✅\n\n' + saved + '\n\nOrder card-এ payment number 📋 Copy button সহ দেখবে।'); }
     if (sub === 'delivery') {
       const n = Number(rest[0]) - 1; const item = shop.listItems()[n];
       if (!item) return send('📦 .catalog delivery <item নম্বর> <text/link> — অথবা file-এ reply দিয়া .catalog delivery <নম্বর>');
@@ -170,7 +193,7 @@ async function catalogCommand(sock, chatId, message, senderId, argText, isOwner)
     const info = await formatUserLabel(sock, senderId, { chatId, message });
     const order = shop.createOrder({ item, buyerJid: senderId, buyerLabel: info.label, chatId, slot: slotOf(sock) });
     await sendOrderCard(sock, chatId, message, order);
-    await notify(sock, shop.orderTelegramText(order), shop.orderKeyboard(order));
+    // Proof-er age report na (Msk 2026-12-16) — proof ashle report.
     return true;
   }
   return sendCatalog(sock, chatId, message, senderId);
@@ -212,4 +235,20 @@ async function invoiceCommand(sock, chatId, message, senderId, argText, isOwner)
   if (!isOwner && shop.cleanJid(o.buyerJid) !== shop.cleanJid(senderId)) return send('🧾 এই invoice-টা তোমার না। নিজের Order ID দাও।');
   return send(shop.invoiceText(o));
 }
-module.exports = { shopAutoHandle, shopProofHandle, deliverOrder, sendOrderCard, catalogCommand, buyCommand, orderCommand, invoiceCommand, sendCatalog };
+/** WhatsApp proof report-e owner reply -> answer buyer-er kache. */
+async function shopReportReplyHandle(sock, chatId, message, text) {
+  const t = String(text || '').trim();
+  if (!t || !message?.key?.fromMe) return false;
+  const u = unwrap(message);
+  const ctx = u.extendedTextMessage?.contextInfo || u.imageMessage?.contextInfo ||
+    u.videoMessage?.contextInfo || u.documentMessage?.contextInfo || {};
+  const ref = ctx.stanzaId ? shop.getReportReply(ctx.stanzaId) : null;
+  if (!ref) return false;
+  const order = shop.getOrder(ref.orderId);
+  const target = order?.chatId || ref.chatId;
+  if (!target) return false;
+  await sock.sendMessage(target, { text: t });
+  await sock.sendMessage(chatId, { text: `✅ Buyer-কে answer গেছে — ${ref.orderId}` }, { quoted: message });
+  return true;
+}
+module.exports = { shopAutoHandle, shopReportReplyHandle, shopProofHandle, deliverOrder, sendOrderCard, catalogCommand, buyCommand, orderCommand, invoiceCommand, sendCatalog };

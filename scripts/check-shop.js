@@ -57,6 +57,11 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     assert(proof.proofAt && proof.status === 'pending', 'proof pending na');
     assert(shop.orderCardText(proof).includes('proof পাইছি, check হইতাছে'), 'buyer pending card nai');
     assert(shop.orderTelegramText(proof).includes('Proof: পাইছি'), 'telegram proof card nai');
+    // WhatsApp proof report + reply mapping (Msk 2026-12-16)
+    assert(shop.orderWhatsappReportText(proof).includes('Reply কইরা'), 'WA proof report reply line nai');
+    shop.setReportReply('REPORTMSG1', proof);
+    assert.strictEqual(shop.getReportReply('REPORTMSG1')?.orderId, proof.id, 'report reply mapping nai');
+    assert(!shop.getReportReply('NOPE'), 'report reply false mapping');
     // delivery preset text + file
     shop.setItemDelivery(0, { kind: 'text', text: 'https://example.com/file' });
     assert(shop.itemDelivery(shop.listItems()[0]).text.includes('example.com'), 'delivery preset nai');
@@ -94,6 +99,11 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
   assert(read('commands/tictactoe.js').includes('if (!room) return false'), 'tictactoe no-game false nai');
   const shopCmd = read('commands/shop.js');
   for (const a of ['shopProofHandle', 'deliverOrder', 'Copy ', 'payEntries', 'Plain card age', 'Pending —', 'catalog delivery'.split(' ')[0]]) assert(shopCmd.includes(a), 'shop cmd-e ' + a + ' nai');
+  // Proof-er age report na, proof-e Telegram+WhatsApp report, WA reply answer
+  assert(!shopCmd.includes('notify(sock, shop.orderTelegramText(order)'), 'order toiritei report jaitache, proof-er age na');
+  assert(shopCmd.includes('orderWhatsappReportText') && shopCmd.includes('setReportReply') && shopCmd.includes('shopReportReplyHandle'), 'WA proof report/reply nai');
+  assert(main.includes('shopReportReplyHandle'), 'main-e report reply hook nai');
+  assert(shopCmd.includes('Payment নিয়ম save হইছে ✅\\n\\n') && tg.includes('Payment নিয়ম save হইছে ✅\\n\\n'), 'payment save preview nai');
   assert(tg.includes('shop:deliveryskip:') && tg.includes('shop-delivery') && tg.includes('shop:item:delivery:'), 'telegram delivery nai');
   assert(/catalog/.test(read('commands/help.js')) && /invoice/.test(read('commands/help.js')), 'WA Help nai');
   assert(/shop:/.test(read('lib/telegramHelp.js')) && /27\. 🛒/.test(read('lib/telegramHelp.js')), 'TG Help nai');

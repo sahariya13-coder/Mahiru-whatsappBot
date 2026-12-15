@@ -22,6 +22,16 @@ assert.ok(fs.readFileSync('commands/transfer.js', 'utf8').includes("'📋 Copy E
 // Pairing code age thekei duijaygay
 assert.ok(fs.readFileSync('lib/waPairSystem.js', 'utf8').includes("'📋 Copy Code'"));
 assert.ok(fs.readFileSync('lib/subPairCommand.js', 'utf8').includes("'📋 Copy Code'"));
+// cta_copy params shudhu display_text+copy_code, id extra na
+// (Msk live 2026-12-16: Copy button tap-e kaj kore na)
+for (const f of ['lib/waPairSystem.js', 'lib/buttonEngine.js', 'lib/channelToWhatsApp.js']) {
+    const src = fs.readFileSync(f, 'utf8');
+    assert.ok(!/cta_copy[\s\S]{0,200}?id:\s*String\(b\.(copyCode|id)/.test(src), f + ' cta_copy-te id extra ache');
+    assert.ok(src.includes('copy_code:'), f + ' cta_copy copy_code nai');
+}
+const shopCmdSrc = fs.readFileSync('commands/shop.js', 'utf8');
+assert.ok(shopCmdSrc.includes("r?.mode === 'button'") && shopCmdSrc.includes('plain number alada message-e fallback'),
+    'shop copy unsupported fallback nai');
 console.log('check-copy-button ok');
 // Ryze: same Copy button design + 2 style
 const ryze = fs.readFileSync('ryze/ryze_bot.py', 'utf8');
