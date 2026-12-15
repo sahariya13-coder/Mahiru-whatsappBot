@@ -127,9 +127,121 @@ const cw = require('../lib/channelToWhatsApp');
     const postRec = Object.values(data.posts)[0];
     assert.strictEqual(postRec.buttons.length, 1);
     assert.strictEqual(postRec.buttons[0].text, 'Set-up video');
+    // Per-mapping/group customize (Msk 2026-12-16): global sob group-e,
+    // mapping-er nijer entry shudhu oi group-e, ek-i text-e override.
+    const mapA = cw.addMapping({ channelUsername: 'chanx', groupJid: '222@g.us', groupName: 'Group A' }, file).mapping;
+    const mapB = cw.addMapping({ channelUsername: 'chanx', groupJid: '333@g.us', groupName: 'Group B' }, file).mapping;
+    const ownA = cw.addButton({ text: 'Download Now', url: 'https://example.com/group-a', mappingId: mapA.id }, file);
+    assert(ownA.ok, JSON.stringify(ownA));
+    assert.strictEqual(cw.addButton({ text: 'download now', url: 'https://example.com/dup', mappingId: mapA.id }, file).ok, false);
+    assert(cw.addButton({ text: 'Join', url: 'https://example.com/join-a', mappingId: mapA.id }, file).ok);
+    assert(cw.addButton({ text: 'Join', url: 'https://example.com/join-b', mappingId: mapB.id }, file).ok);
+    assert.strictEqual(cw.addButton({ text: 'Nope', url: 'https://example.com/x', mappingId: 'missing' }, file).ok, false);
+    let effA = cw.buttonsForMapping(mapA.id, file), effB = cw.buttonsForMapping(mapB.id, file);
+    assert.strictEqual(effA.find(b => b.text === 'Download Now').url, 'https://example.com/group-a');
+    assert.strictEqual(effB.find(b => b.text === 'Download Now').url, 'https://example.com/dl2');
+    assert.strictEqual(effA.find(b => b.text === 'Join').url, 'https://example.com/join-a');
+    assert.strictEqual(effB.find(b => b.text === 'Join').url, 'https://example.com/join-b');
+    assert.strictEqual(cw.listButtons(file).some(b => b.text === 'Join'), false, 'global list-e mapping entry na');
+    // Global override copy: A-te alada link, B-te global-i; OFF override
+    // A-te global bondho, B-te chole; override delete-e global fire ase.
+    const over = cw.overrideButton(entries[0].id, mapA.id, file);
+    assert(over.ok && over.entry.mappingId === mapA.id);
+    assert(cw.updateButton(over.entry.id, { url: 'https://example.com/setup-a' }, file).ok);
+    assert.strictEqual(cw.buttonsForMapping(mapA.id, file).find(b => b.text === 'Set-up video').url,
+        'https://example.com/setup-a');
+    assert.strictEqual(cw.buttonsForMapping(mapB.id, file).find(b => b.text === 'Set-up video').url, seedUrl);
+    assert(cw.updateButton(over.entry.id, { enabled: false }, file).ok);
+    assert.strictEqual(cw.applyButtons('Set-up video', cw.buttonsForMapping(mapA.id, file)).buttons.length, 0);
+    assert.strictEqual(cw.applyButtons('Set-up video', cw.buttonsForMapping(mapB.id, file)).buttons.length, 1);
+    assert(cw.deleteButton(over.entry.id, file));
+    assert.strictEqual(cw.buttonsForMapping(mapA.id, file).find(b => b.text === 'Set-up video').url, seedUrl);
+    // Ek-i channel post dui mapping-e: prottek group nijer button pabe.
+    const relaysBeforePerGroup = relays.length;
+    const perGroup = await cw.processChannelPost({ channel_post: { message_id: 77,
+        chat: { id: -1002, username: 'chanx', title: 'Chan X' },
+        text: 'Notun post\nSet-up video\nJoin\nDownload Now' } },
+        { file, getSock: () => sock, token: 'T', noAlbumCollect: true,
+          generateReply: async () => ({ ok: false }), tgApi: async () => ({}), fetchImpl: fetch });
+    assert.strictEqual(perGroup.results.filter(x => x.sent).length, 2, JSON.stringify(perGroup));
+    const perGroupBtns = relays.slice(relaysBeforePerGroup).map(r =>
+        r[1].viewOnceMessage.message.interactiveMessage.nativeFlowMessage.buttons
+            .map(b => JSON.parse(b.buttonParamsJson).url));
+    assert(perGroupBtns[0].includes('https://example.com/join-a'), JSON.stringify(perGroupBtns));
+    assert(perGroupBtns[0].includes('https://example.com/group-a'), JSON.stringify(perGroupBtns));
+    assert(perGroupBtns[1].includes('https://example.com/join-b'), JSON.stringify(perGroupBtns));
+    assert(perGroupBtns[1].includes('https://example.com/dl2'), JSON.stringify(perGroupBtns));
+    // Edit sync-o mapping onujayi: A entry-te Join button, B entry-te na.
+    const editEntryA = { waKey: { id: 'KA', remoteJid: '222@g.us' }, groupJid: '222@g.us',
+        mappingId: mapA.id, kind: 'button', mediaType: '', proto: rec.proto, textLinks: [] };
+    out = await cw.editWhatsAppPost(sock, editEntryA, 'Edit lekha\nJoin', { file }, { textLinks: [] });
+    assert.strictEqual(out.mode, 'button-edit');
+    assert.strictEqual(out.buttons[0].url, 'https://example.com/join-a');
+    const editEntryB = { ...editEntryA, waKey: { id: 'KB', remoteJid: '333@g.us' },
+        groupJid: '333@g.us', mappingId: mapB.id };
+    out = await cw.editWhatsAppPost(sock, editEntryB, 'Edit lekha\nJoin', { file }, { textLinks: [] });
+    assert.strictEqual(out.buttons[0].url, 'https://example.com/join-b');
+    // Mapping delete hole tar nijer button-o jabe, global/A thakbe.
+    assert(cw.deleteMapping(mapB.id, file));
+    assert.strictEqual(cw.listButtons(file, mapB.id).length, 0);
+    assert(cw.listButtons(file, mapA.id).length >= 2);
+    assert(cw.listButtons(file).some(b => b.text === 'Set-up video'));
     // Delete seed -> ar seed fire asbe na (buttons: [] save thake)
     assert(cw.deleteButton(entries[0].id, file));
     assert(cw.deleteButton(add.entry.id, file));
     assert.strictEqual(cw.listButtons(file).length, 0);
+    // Telegram UI: Button System -> Global / prottek group alada,
+    // group screen-e global override + nijer Add step flow.
+    {
+        const dataFile = path.join(__dirname, '..', 'data', 'channelToWhatsApp.json');
+        const hadData = fs.existsSync(dataFile);
+        const oldData = hadData ? fs.readFileSync(dataFile, 'utf8') : null;
+        try {
+            try { fs.unlinkSync(dataFile); } catch {}
+            const uiMap = cw.addMapping({ channelUsername: 'uichan', groupJid: '444@g.us',
+                groupName: 'UI Group' }).mapping;
+            const tc = require('../lib/telegramControl');
+            const sent = [];
+            const fetchImpl = async (url, opts) => {
+                sent.push({ method: String(url).split('/').pop(), body: JSON.parse(opts.body || '{}') });
+                return { ok: true, json: async () => ({ ok: true, result: { message_id: 99 } }) };
+            };
+            const deps = { config: { token: 'test-token', chatId: '111', adminIds: ['111'] },
+                fetchImpl, getSock: () => ({ user: { id: '111@s.whatsapp.net', name: 'Mahiru Shiina' },
+                    authState: { creds: { registered: true } }, __mahiruConnectionState: 'open',
+                    ws: { readyState: 1 }, groupFetchAllParticipating: async () => ({}),
+                    sendMessage: async () => ({ key: { id: 'out1' } }) }) };
+            const cb = (data) => ({ callback_query: { id: 'cb1', from: { id: 111 }, data,
+                message: { message_id: 5, chat: { id: 111, type: 'private' } } } });
+            const msg = (text) => ({ message: { message_id: 6, from: { id: 111 },
+                chat: { id: 111, type: 'private' }, text } });
+            const last = () => JSON.stringify(sent[sent.length - 1]?.body || {});
+            let r = await tc.handleTelegramUpdate(cb('chanwa:btn'), deps);
+            assert.strictEqual(r.action, 'chanwa-btn-scope-list');
+            assert(last().includes('Global Button') && last().includes('UI Group'), last());
+            r = await tc.handleTelegramUpdate(cb('chanwa:btnmap:' + uiMap.id), deps);
+            assert.strictEqual(r.action, 'chanwa-btn-map-list');
+            assert(last().includes('এই group-এ বদলাও'), last());
+            r = await tc.handleTelegramUpdate(cb('chanwa:btnover:' + uiMap.id + ':btn-seed-setup-video'), deps);
+            assert.strictEqual(r.action, 'chanwa-btn-map-list');
+            assert.strictEqual(cw.listButtons(undefined, uiMap.id).length, 1);
+            r = await tc.handleTelegramUpdate(cb('chanwa:btnadd:' + uiMap.id), deps);
+            assert.strictEqual(r.action, 'chanwa-btn-add-prompt');
+            r = await tc.handleTelegramUpdate(msg('UI Join'), deps);
+            assert.strictEqual(r.action, 'chanwa-btn-add-link-prompt');
+            r = await tc.handleTelegramUpdate(msg('https://example.com/ui-join'), deps);
+            assert.strictEqual(r.action, 'chanwa-btn-added');
+            const uiBtn = cw.listButtons(undefined, uiMap.id).find(b => b.text === 'UI Join');
+            assert(uiBtn && uiBtn.url === 'https://example.com/ui-join');
+            assert.strictEqual(cw.listButtons().some(b => b.text === 'UI Join'), false);
+            r = await tc.handleTelegramUpdate(cb('chanwa:btntoggle:' + uiBtn.id), deps);
+            assert.strictEqual(r.action, 'chanwa-btn-map-list');
+            assert.strictEqual(cw.listButtons(undefined, uiMap.id)
+                .find(b => b.id === uiBtn.id).enabled, false);
+        } finally {
+            if (hadData) fs.writeFileSync(dataFile, oldData);
+            else { try { fs.unlinkSync(dataFile); } catch {} }
+        }
+    }
     console.log('check-chanwa-buttons OK');
 })().catch(e => { console.error(e); process.exit(1); });
