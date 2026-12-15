@@ -36,7 +36,8 @@ assert.ok(ryze.includes('"⌄ 📋 Full Details"') && ryze.includes('<details><s
 console.log('check-copy-button dropdown ok');
 // Help TelebotCreator style (Msk video 2026-12-16): heading +
 // category heading + ⌄ dropdown (ekta khulle baki bondho) +
-// Rich card, Copy Help + boro Next button BAD (Msk 2026-12-16); STYLE.md note.
+// Rich card, Copy Help BAD, Next/Prev PURA BAD (Msk 2026-12-16
+// "Next button thakbe nh"): category button -> ⌄ dropdown scroll.
 const help = require('../lib/telegramHelp');
 const rp = help.helpRichPages('owner', [{ title: '🏠 Main', items: [['📊 Status', 'status'], ['💾 Backup', 'backup']] }]);
 assert.ok(rp[0].html.includes('<h2>❓ Help'), 'Help heading nai');
@@ -46,15 +47,50 @@ assert.ok(rp[0].html.includes('<details name="mahiru-help"><summary>⌄ 📊 Sta
 assert.ok((rp[0].html.match(/name="mahiru-help"/g) || []).length >= 2,
     'accordion group nai (ekta khulle baki bondho)');
 assert.ok(rp[0].copyText.includes('Status'), 'Copy pill text nai');
-assert.ok(!tg.includes("copyButton('Help'") && tg.includes('helpRichPages'), 'Help-e Copy Help button thakbe na');
-assert.ok(!tg.includes("const rows = [[copyButton"), 'Help-e boro Copy/Next row thakbe na');
+assert.ok(!tg.includes("copyButton('Help'") && tg.includes('helpScreen'), 'Help-e Copy Help button thakbe na');
+assert.ok(!tg.includes("const rows = [[copyButton"), 'Help-e boro Copy row thakbe na');
+assert.ok(!tg.includes("callback_data: 'help:page:'"), 'Help-e Next/Prev page button thakbe na');
+assert.ok(!tg.includes("text: 'Next ➡️', callback_data: 'help:"), 'Help-e Next button thakbe na');
+assert.ok(tg.includes("'help:cat:' + b.path.join('.')"), 'Help category button nai');
 assert.ok(rp[0].html.includes('<table bordered striped compact>'), 'Help table ghor nai');
 for (const lb of ['Work — কী কাজ করে', 'Path — কিভাবে যাবা', 'Who — কে পারবে'])
     assert.ok(rp[0].html.includes(`<td>${lb}</td>`), 'Help EN/BN label ghor nai: ' + lb);
 assert.ok(fs.readFileSync('STYLE.md', 'utf8').includes('একটা খুললে বাকি বন্ধ'), 'STYLE note nai');
 assert.ok(fs.readFileSync('STYLE.md', 'utf8').includes('ঘর/table'), 'STYLE table note nai');
-// Boro Next regression (Msk 2026-12-16): withNavFooter Back/Main Menu
-// chhaite Next eka full-width hoito — Help noNavFooter, ek row-te nav.
-assert.ok(tg.includes('noNavFooter: true, richHtml: richPages[page].html'), 'Help noNavFooter nai — boro Next ashbe');
+// Next pura bad regression (Msk 2026-12-16): Help noNavFooter,
+// footer shudhu Back/Main Menu; category/dropdown scroll-e sob.
+assert.ok(tg.includes('noNavFooter: true, richHtml: scr.html'), 'Help noNavFooter nai');
 assert.ok(tg.includes('opts.noNavFooter ? keyboard : withNavFooter(keyboard)'), 'send noNavFooter mane na');
 console.log('check-copy-button help-style ok');
+
+// Help Next chara sob item dropdown-e paowa jay kina (sob role):
+// root category button dhore ghure prottek screen rich limit-e,
+// plain text Telegram limit-e, summary count = total item.
+{
+    const tc2 = require('../lib/telegramControl');
+    for (const role of ['owner', 'admin', 'sub', 'guest']) {
+        let occ = 0;
+        const walk = (path) => {
+            const scr = help.helpScreen(role, tc2.helpTgCats(), path);
+            assert.ok(scr.html.length <= help.HELP_RICH_BUDGET, role + ' help html boro: ' + path);
+            assert.ok(scr.text.length < 4096, role + ' help text boro: ' + path);
+            assert.ok(!/Next ➡|⬅️ Prev/.test(scr.html + scr.text), role + ' help-e Next/Prev: ' + path);
+            occ += (scr.html.match(/<summary>⌄ /g) || []).length;
+            for (const b of scr.buttons) {
+                assert.ok(!/Next|Prev/.test(b.label), role + ' help button-e Next/Prev');
+                walk(b.path);
+            }
+        };
+        walk([]);
+        assert.strictEqual(occ, help.helpCounts(role, tc2.helpTgCats()).items,
+            role + ' help-e sob item dropdown-e nai');
+    }
+    // Version sob jaygay ek (Msk 2026-12-16: 3.0.10 -> porerta)
+    const settings = require('../settings');
+    assert.strictEqual(settings.version, '3.0.11', 'version bump hoy nai');
+    for (const f of ['settings.js', 'commands/help.js', 'commands/owner.js',
+        'commands/rules.js', 'commands/settings.js', 'commands/anime.js',
+        'lib/buttonEngine.js', 'lib/aiOrchestrator.js'])
+        assert.ok(!fs.readFileSync(f, 'utf8').includes('3.0.10'), f + '-e purano version');
+    console.log('check-copy-button help-no-next + version ok');
+}

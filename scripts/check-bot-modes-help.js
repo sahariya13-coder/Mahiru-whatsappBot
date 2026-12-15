@@ -58,7 +58,7 @@ const help = require('../lib/telegramHelp');
         assert.ok(tg.includes(a), 'main button ' + a);
     assert.ok(tg.includes('subpower:${slot}:silent'), 'sub silent button');
     assert.ok(tg.includes("style: 'success'") && tg.includes("style: 'danger'"), 'green/red');
-    for (const a of ['mainpower', 'mainpower:on', 'mainpower:silent', 'mainpower:off', 'help', 'help:page:0', 'help:page:1'])
+    for (const a of ['mainpower', 'mainpower:on', 'mainpower:silent', 'mainpower:off', 'help', 'help:cat:0', 'help:cat:0.1'])
         assert.strictEqual(sg.isWhatsAppDependent(a), false, a + ' safe without session/silent');
     // Normal user cannot reach main power; own sub power allowed.
     assert.strictEqual(tc.isGuestActionAllowed('mainpower'), false);
@@ -66,7 +66,7 @@ const help = require('../lib/telegramHelp');
     assert.strictEqual(tc.isSubAdminActionAllowed('subpower:1:silent', [1]), true, 'own bot silent');
     assert.strictEqual(tc.isSubAdminActionAllowed('subpower:2:silent', [1]), false, 'other bot denied');
     assert.strictEqual(tc.isGuestActionAllowed('help'), true);
-    assert.strictEqual(tc.isSubAdminActionAllowed('help:page:0', [1]), true);
+    assert.strictEqual(tc.isSubAdminActionAllowed('help:cat:0', [1]), true);
 
     // --- Help coverage: derived from registries, none missing ---
     const tgCats = tc.helpTgCats();
@@ -113,10 +113,12 @@ const help = require('../lib/telegramHelp');
         assert.ok(!normalText.includes(banned), 'normal help leaks: ' + banned);
     assert.ok(normal.items >= 14, 'normal help still covers own commands: ' + normal.items);
     assert.strictEqual(guest.items, normal.items, 'guest = normal set');
-    // Text-first Help: details text-ei, command button grid nai.
+    // Help (Msk 2026-12-16): category button -> dropdown scroll,
+    // command button grid nai, Next/Prev pura bad.
     const tgSrc = read('lib/telegramControl.js');
-    assert.ok(!tgSrc.includes('help:item:') && !tgSrc.includes('help:cat:'), 'no help command/category buttons');
-    assert.ok(tgSrc.includes('help:page:'), 'help page nav only');
+    assert.ok(!tgSrc.includes('help:item:'), 'no help command buttons');
+    assert.ok(tgSrc.includes('help:cat:'), 'help category nav only');
+    assert.ok(!tgSrc.includes("callback_data: 'help:page:'"), 'help-e Next/Prev page button nai (Msk 2026-12-16)');
     for (const [role, set] of [['main', main], ['sub', normal]]) {
         const pages = help.helpPages(role, tgCats);
         const text = pages.join('\n');

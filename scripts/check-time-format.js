@@ -9,7 +9,7 @@ assert.strictEqual(formatDhakaTime(new Date('2026-12-14T23:59:00+06:00')), '11:5
 assert.ok(!/[০-৯]/.test(formatDhaka()), 'no Bangla digits');
 
 const { richFromText } = require('../lib/telegramControl');
-const html = richFromText('✅ Main Bot (Mahiru) WhatsApp connected!\n📱 Main Bot Number: +10000000000\n⚙️ Version: 3.0.10\n🕒 14/12/2026, 1:36 AM');
+const html = richFromText('✅ Main Bot (Mahiru) WhatsApp connected!\n📱 Main Bot Number: +10000000000\n⚙️ Version: 3.0.11\n🕒 14/12/2026, 1:36 AM');
 assert.ok(html.includes('14/12/2026, 1:36 AM'), 'full datetime in one cell: ' + html);
 assert.ok(!/<td>[^<]*, 1<\/td>/.test(html), 'hour not split into label cell');
 // Old Bangla-digit shape must not split either.

@@ -101,7 +101,7 @@ async function fetchJson(url, timeoutMs = 12000) {
     const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
     try {
         const res = await fetchImpl(url, {
-            headers: { 'User-Agent': 'MahiruBot/3.0.10 (WhatsApp bot)' },
+            headers: { 'User-Agent': 'MahiruBot/3.0.11 (WhatsApp bot)' },
             ...(ctrl ? { signal: ctrl.signal } : {})
         });
         if (!res || !res.ok) throw new Error(`HTTP ${res ? res.status : 'no-response'}`);

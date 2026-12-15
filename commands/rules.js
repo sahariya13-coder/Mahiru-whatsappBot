@@ -206,7 +206,7 @@ async function sendRulesCard(sock, chatId, options = {}) {
     const sent = await sendInteractiveCard(sock, chatId, {
         body,
         headerTitle: 'RULES 📜',
-        footer: `Powered By MSK • মাহিরু v${settings.version || '3.0.10'}`,
+        footer: `Powered By MSK • মাহিরু v${settings.version || '3.0.11'}`,
         buttons: [{ text: '📋 MENU', id: '.menu', type: 'quick_reply' }],
         quoted
     });
@@ -249,7 +249,7 @@ async function sendRulesList(sock, chatId, options = {}) {
             title: 'RULES 📜',
             body: `📜 *${groupName} — Group Rules*`,
             buttonText: 'RULES 📜',
-            footer: `Powered By MSK • মাহিরু v${settings.version || '3.0.10'}`,
+            footer: `Powered By MSK • মাহিরু v${settings.version || '3.0.11'}`,
             sections: [{ title: '📜 Group Rules', rows }]
         }
     });

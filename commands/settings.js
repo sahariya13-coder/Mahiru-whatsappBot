@@ -322,7 +322,7 @@ async function settingsCommand(sock, chatId, message) {
 
         await sendInteractiveCard(sock, chatId, {
             body: bodyText,
-            footer: settings.mahiru?.ui?.footerText || `Powered By ${botTitle} • Mahiru v${settings.version || '3.0.8'}`,
+            footer: settings.mahiru?.ui?.footerText || `Powered By ${botTitle} • Mahiru v${settings.version || '3.0.11'}`,
             headerTitle: `${botTitle} • SETTINGS`,
             headerSubtitle: `⚙️ ${toSmallCaps(isGroup ? 'GROUP & GLOBAL PANEL' : 'GLOBAL CONTROL PANEL')}`,
             headerType: 'location',
