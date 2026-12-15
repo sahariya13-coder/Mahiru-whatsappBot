@@ -395,5 +395,47 @@ const cw = require('../lib/channelToWhatsApp');
         { ...deps, file: repFile, notify: async (t) => { reports.push(t); } });
     assert(reports.length === 1 && reports[0].includes('কে post করছে: MSK') &&
         reports[0].includes('Notun post report test'), JSON.stringify(reports));
+
+    // Reply post -> WhatsApp-e ager post quote (Msk 2026-12-15)
+    const qFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cw-q-')), 'm.json');
+    cw.addMapping({ channelUsername: 'msknet0', groupJid: '111@g.us', groupName: 'Bot test' }, qFile);
+    const qSent = [];
+    const qSock = { user: { id: '8801:5@s.whatsapp.net', lid: '777:5@lid' },
+        sendMessage: async (jid, payload, opts) => { qSent.push([jid, payload, opts]);
+            const id = 'WA' + qSent.length;
+            return { key: { id, remoteJid: jid, fromMe: true },
+                message: { conversation: payload.text || payload.caption || '' } }; } };
+    const qDeps = { ...deps, file: qFile, getSock: () => qSock };
+    await cw.processChannelPost({ channel_post: { message_id: 201,
+        chat: { id: -1001, username: 'msknet0' }, text: 'Ager post ekhane' } }, qDeps);
+    assert(!qSent[0][2]?.quoted, 'normal post-e quote na');
+    await cw.processChannelPost({ channel_post: { message_id: 202,
+        chat: { id: -1001, username: 'msknet0' }, text: 'Reply post eta',
+        reply_to_message: { message_id: 201, chat: { id: -1001 } } } }, qDeps);
+    assert.strictEqual(qSent[1][2]?.quoted?.key?.id, 'WA1', JSON.stringify(qSent[1][2]));
+    assert.strictEqual(qSent[1][2].quoted.key.participant, '777@lid');
+    assert.strictEqual(qSent[1][2].quoted.message.conversation, 'Ager post ekhane');
+    const qData = cw.load(qFile);
+    const qRec = Object.values(qData.posts).find(e => e.messageId === 202);
+    assert.strictEqual(qRec.replyQuote.stanzaId, 'WA1', 'edit-er jonno replyQuote save');
+    // Ager record na thakle plain post, hariye jabe na
+    await cw.processChannelPost({ channel_post: { message_id: 203,
+        chat: { id: -1001, username: 'msknet0' }, text: 'Record chara reply',
+        reply_to_message: { message_id: 999, chat: { id: -1001 } } } }, qDeps);
+    assert(!qSent[2][2]?.quoted, 'record na thakle quote na, plain jabe');
+    // Button post-eo quote context interactive-e thakbe
+    const qRelayed = [];
+    const bSock = { user: { id: '8801@s.whatsapp.net' },
+        relayMessage: async (jid, msg, opts) => { qRelayed.push([jid, msg, opts]); },
+        sendMessage: async () => { throw new Error('button path expected'); } };
+    await cw.sendPostToGroup(bSock, '111@g.us', { media: null }, 'Set-up video',
+        { file: qFile, quoted: qSent[1][2].quoted });
+    const inter = qRelayed[0][1].viewOnceMessage.message.interactiveMessage;
+    assert.strictEqual(inter.contextInfo.stanzaId, 'WA1', JSON.stringify(inter.contextInfo));
+    // Reply post edit holeo quote thakbe
+    const editRelay = [];
+    await cw.editWhatsAppPost({ relayMessage: async (jid, msg) => { editRelay.push(msg); } },
+        { ...qRec, proto: { conversation: 'Reply post eta' } }, 'Reply post bodleche', { file: qFile });
+    assert.strictEqual(editRelay[0].protocolMessage.editedMessage.extendedTextMessage.contextInfo.stanzaId, 'WA1');
     console.log('check-channel-whatsapp PASS');
 })().catch(e => { console.error(e); process.exit(1); });
