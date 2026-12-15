@@ -45,4 +45,26 @@ assert.strictEqual(vf.formatSizeBytes({ size: '71 MB' }), 71 * MB);
 assert.strictEqual(vf.formatSizeBytes({ bitrate: 8000000, approxDurationMs: 60000 }), 60000000);
 assert.strictEqual(vf.formatSizeBytes({}), 0);
 
+// একই height-এর অন্য host fallback থাকে, HLS আর 2GB+ বাদ
+formats = [
+  { url: 'https://www.snapyt.app/dl/360', label: '360p MP4', kind: 'video+audio', size: '' },
+  { url: 'https://piped-proxy.ducks.party/dl/360', label: '360p', quality: '360p', mimeType: 'video/mp4', height: 360 },
+  { url: 'https://player.odycdn.com/hls.m3u8', label: 'LBRY HLS', mimeType: 'application/x-mpegurl', kind: 'video+audio' },
+  { url: 'https://player.odycdn.com/big.mp4', label: 'LBRY', mimeType: 'video/mp4', kind: 'video+audio', contentLength: String(11 * 1024 * MB) },
+];
+assert.strictEqual(vf.videoCandidates(formats).length, 2, 'same-height fallback, HLS+2GB bad');
+
+// Snapyt parse (Msk-এর দেওয়া file-এর format)
+const snapyt = require('../lib/snapyt');
+const html = '<title>Test Video</title>' +
+  '<option value="18" data-label="360p MP4" data-size="11.3 MB" data-kind="video+audio" data-force="https://www.snapyt.app/dl?a=1&amp;b=2">360p</option>' +
+  '<option value="22" data-label="720p MP4" data-size="40 MB" data-kind="video+audio" data-force="https://www.snapyt.app/dl720">720p</option>' +
+  '<option value="140" data-label="Audio" data-size="3 MB" data-kind="audio" data-force="https://www.snapyt.app/dla">Audio</option>';
+const parsed = snapyt.parseFormats(html);
+assert.strictEqual(parsed.length, 3);
+assert.strictEqual(parsed[0].label, '360p MP4');
+assert.ok(parsed[0].url.includes('/api/download?url='), 'snapyt link proxy diya');
+assert.strictEqual(snapyt.parseTitle(html), 'Test Video');
+assert.strictEqual(vf.pickVideoFormat(parsed).label, '720p MP4', 'snapyt 720 limit-e playable');
+
 console.log('check-video-playable: PASS');

@@ -3,6 +3,7 @@ const settings = require('../settings');
 const APIs = require('../lib/api');
 const youtubeApi = require('../lib/mahiruYoutube');
 const { fetchWhatsAppVideoFile } = require('../lib/waVideo');
+const { snapytVideoCandidates } = require('../lib/snapyt');
 const fileRule = require('../lib/fileRule');
 
 function isYouTubeUrl(text) {
@@ -86,11 +87,12 @@ async function resolveVideo(videoUrl) {
       return { title: result.title, candidates };
     }],
     ['Mahiru legacy', () => APIs.knightVideoDownload(videoUrl)],
+    // Snapyt (Msk-এর দেওয়া file): format list সহ, candidate trial
+    ['Snapyt', () => snapytVideoCandidates(videoUrl)],
     ['Prince', () => APIs.princeVideoDownload(videoUrl)],
-    ['Hector', () => APIs.hectorVideoDownload(videoUrl)],
-    ['EliteProTech', () => APIs.getEliteProTechVideoByUrl(videoUrl)],
-    ['Yupra', () => APIs.getYupraVideoByUrl(videoUrl)],
-    ['Okatsu', () => APIs.getOkatsuVideoByUrl(videoUrl)]
+    ['Hector', () => APIs.hectorVideoDownload(videoUrl)]
+    // EliteProTech (404 deployment gone), Yupra (ENOTFOUND),
+    // Okatsu (upstream SSL fail) 2026-12-15 check-এ dead — বাদ
   ];
 
   const failures = [];
@@ -119,6 +121,11 @@ async function resolveVideo(videoUrl) {
         const hasNext = i < candidates.length - 1;
         let size = candidate.size || 0;
         if (!size && candidates.length > 1) size = await probeSize(candidate.url);
+        if (size > fileRule.WA_MAX_BYTES) {
+          // 2GB-এর বড় WhatsApp-এ file হিসেবেও যাবে না, skip
+          console.log('[video] ' + name + ' candidate ' + fileRule.fmtSize(size) + ' 2GB-এর বড়, skip');
+          continue;
+        }
         if (size > fileRule.WA_VIDEO_MAX && hasNext) {
           if (!fallbackUrl && !fallbackFile) fallbackUrl = candidate.url;
           console.log('[video] ' + name + ' candidate ' + fileRule.fmtSize(size) +
@@ -162,7 +169,7 @@ async function resolveVideo(videoUrl) {
     }
   }
 
-  throw new Error('সব Video source ব্যর্থ হয়েছে। ' + failures.slice(-3).join(' | '));
+  throw new Error('সব Video source ব্যর্থ হয়েছে। ' + failures.join(' | '));
 }
 
 async function resolveSearch(query) {
