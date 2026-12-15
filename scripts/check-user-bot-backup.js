@@ -91,6 +91,28 @@ assert.ok(ownerHelp.includes('আমার Bot Backup / Restore (user নিজ�
     assert.ok(!JSON.stringify(sent).includes('Sub-Bot'), 'normal screen-e Sub label nai');
     r = await tc.handleTelegramUpdate(cb('mybackup:1:full', 444), deps);
     assert.strictEqual(r.action, 'mybackup-ok');
+    // Backup key (Msk 2026-12-15): disconnected bot -> key Telegram-e
+    // ALADA notun message (sendMessage), edit-in-place na; porer ✅
+    // confirm key message overwrite kore na.
+    const keyCall = sent.find(c => JSON.stringify(c.body).includes('DUMMYKEY'));
+    assert.ok(keyCall, 'key message geche');
+    assert.strictEqual(keyCall.method, 'sendMessage', 'key fresh notun message, edit na: ' + keyCall.method);
+    const afterKey = sent.slice(sent.indexOf(keyCall) + 1);
+    assert.ok(afterKey.some(c => JSON.stringify(c.body).includes('✅ Backup')), '✅ confirm asche');
+    assert.ok(!afterKey.some(c => c.method === 'editMessageText' && c.body.message_id === 7),
+        '✅ key message (id 7) overwrite kore nai');
+    // Stale/disconnected socket: WhatsApp-e key pathano hobe na,
+    // Telegram fresh message-ei asbe.
+    let waKeySent = false;
+    deps.subBots.getSubBotSocket = () => ({ user: { id: '999@s.whatsapp.net' },
+        sendMessage: async () => { waKeySent = true; } });
+    const before = sent.length;
+    r = await tc.handleTelegramUpdate(cb('mybackup:1:normal', 444), deps);
+    assert.strictEqual(r.action, 'mybackup-ok');
+    assert.strictEqual(waKeySent, false, 'disconnected socket-e WhatsApp key na');
+    const key2 = sent.slice(before).find(c => JSON.stringify(c.body).includes('DUMMYKEY'));
+    assert.ok(key2 && key2.method === 'sendMessage', 'key Telegram fresh message-e');
+    deps.subBots.getSubBotSocket = () => null;
     r = await tc.handleTelegramUpdate(cb('mybackup:2', 444), deps);
     assert.ok(['mybackup-denied', 'sub-admin-denied'].includes(r.action), 'onner bot denied: ' + r.action);
     r = await tc.handleTelegramUpdate(cb('mybackup:1', 666), deps);
