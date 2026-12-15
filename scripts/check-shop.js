@@ -57,8 +57,10 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
   const main = read('main.js');
   for (const a of ['shopAutoHandle', 'catalogCommand', 'orderCommand', 'invoiceCommand']) assert(main.includes(a), 'main-e ' + a + ' nai');
   const tg = read('lib/telegramControl.js');
-  for (const a of ["'shop'", 'shop:items', 'shop:triggers', 'shop:orders', 'shop:item:add', 'shop:trigger:add', 'shop:trigger:edit:', '27. 🛒 Catalog / Order', '23. 🛒 Catalog / Order', 'shop-item-add', 'shop-trigger-edit'])
+  for (const a of ["'shop'", 'shop:items', 'shop:triggers', 'shop:orders', 'shop:item:add', 'shop:trigger:add', 'shop:trigger:edit:', '27. 🛒 Catalog / Order', '23. 🛒 Catalog / Order', 'shop-item-add-name', 'shop-item-add-price', 'shop-item-add-desc', 'shop:item:skipdesc', 'shop-trigger-edit'])
     assert(tg.includes(a), 'telegram-e ' + a + ' nai');
+  assert(!tg.includes('নাম | দাম | details\\nযেমন'), 'telegram catalog ekhono ek-line');
+  assert(tg.includes('ধাপ 1/3') && tg.includes('ধাপ 2/3') && tg.includes('ধাপ 3/3'), 'telegram catalog step nai');
   assert(/catalog/.test(read('commands/help.js')) && /invoice/.test(read('commands/help.js')), 'WA Help nai');
   assert(/shop:/.test(read('lib/telegramHelp.js')) && /27\. 🛒/.test(read('lib/telegramHelp.js')), 'TG Help nai');
   try { fs.rmSync(path.join(root, 'data', 'sub-97'), { recursive: true, force: true }); } catch {}
