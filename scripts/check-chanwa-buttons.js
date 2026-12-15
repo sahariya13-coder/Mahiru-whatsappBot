@@ -152,10 +152,44 @@ const cw = require('../lib/channelToWhatsApp');
         'https://example.com/setup-a');
     assert.strictEqual(cw.buttonsForMapping(mapB.id, file).find(b => b.text === 'Set-up video').url, seedUrl);
     assert(cw.updateButton(over.entry.id, { enabled: false }, file).ok);
-    assert.strictEqual(cw.applyButtons('Set-up video', cw.buttonsForMapping(mapA.id, file)).buttons.length, 0);
-    assert.strictEqual(cw.applyButtons('Set-up video', cw.buttonsForMapping(mapB.id, file)).buttons.length, 1);
+    assert(!cw.applyButtons('Set-up video', cw.buttonsForMapping(mapA.id, file)).buttons
+        .some(b => b.text === 'Set-up video'), 'OFF override-e A-te Set-up video na');
+    assert(cw.applyButtons('Set-up video', cw.buttonsForMapping(mapB.id, file)).buttons
+        .some(b => b.text === 'Set-up video'));
     assert(cw.deleteButton(over.entry.id, file));
     assert.strictEqual(cw.buttonsForMapping(mapA.id, file).find(b => b.text === 'Set-up video').url, seedUrl);
+    // Always-button (Msk 2026-12-16): group-er nijer button ja-i post
+    // hok sob post-e, text match chara-i; global Set-up video ager
+    // motoi shudhu text match-e. Prottek group-er always alada.
+    let alwaysA = cw.applyButtons('Hi', cw.buttonsForMapping(mapA.id, file));
+    assert.strictEqual(alwaysA.text, 'Hi', 'always button-e lekha bodlabe na');
+    assert.deepStrictEqual(alwaysA.buttons.map(b => b.url).sort(),
+        ['https://example.com/group-a', 'https://example.com/join-a'], JSON.stringify(alwaysA));
+    let alwaysB = cw.applyButtons('Hi', cw.buttonsForMapping(mapB.id, file));
+    assert.deepStrictEqual(alwaysB.buttons.map(b => b.url), ['https://example.com/join-b'],
+        'B-te shudhu B-er always, global Set-up video/Download Now match chara na');
+    // Override copy always na: B-te Set-up video match-ei asbe.
+    const overB = cw.overrideButton(entries[0].id, mapB.id, file);
+    assert(overB.ok && overB.entry.always === false);
+    assert(!cw.applyButtons('Hi', cw.buttonsForMapping(mapB.id, file)).buttons
+        .some(b => b.text === 'Set-up video'));
+    assert(cw.applyButtons('Set-up video', cw.buttonsForMapping(mapB.id, file)).buttons
+        .some(b => b.text === 'Set-up video'));
+    assert(cw.deleteButton(overB.entry.id, file));
+    // OFF always button asbe na.
+    const joinA = cw.buttonsForMapping(mapA.id, file).find(b => b.text === 'Join');
+    assert(cw.updateButton(joinA.id, { enabled: false }, file).ok);
+    assert(!cw.applyButtons('Hi', cw.buttonsForMapping(mapA.id, file)).buttons
+        .some(b => b.text === 'Join'));
+    assert(cw.updateButton(joinA.id, { enabled: true }, file).ok);
+    // Duplicate button na: ek-i entry/url/text bar bar dileo ekbar-i.
+    const dupEntries = [...cw.buttonsForMapping(mapA.id, file),
+        ...cw.buttonsForMapping(mapA.id, file),
+        { id: 'dup-x', text: 'Onno', url: 'https://example.com/join-a', enabled: true, mappingId: mapA.id },
+        { id: 'dup-y', text: 'join', url: 'https://example.com/onno', enabled: true, mappingId: mapA.id }];
+    const dupR = cw.applyButtons('Hi', dupEntries);
+    assert.strictEqual(new Set(dupR.buttons.map(b => b.url)).size, dupR.buttons.length, JSON.stringify(dupR));
+    assert.strictEqual(dupR.buttons.filter(b => b.url === 'https://example.com/join-a').length, 1);
     // Ek-i channel post dui mapping-e: prottek group nijer button pabe.
     const relaysBeforePerGroup = relays.length;
     const perGroup = await cw.processChannelPost({ channel_post: { message_id: 77,
@@ -176,11 +210,11 @@ const cw = require('../lib/channelToWhatsApp');
         mappingId: mapA.id, kind: 'button', mediaType: '', proto: rec.proto, textLinks: [] };
     out = await cw.editWhatsAppPost(sock, editEntryA, 'Edit lekha\nJoin', { file }, { textLinks: [] });
     assert.strictEqual(out.mode, 'button-edit');
-    assert.strictEqual(out.buttons[0].url, 'https://example.com/join-a');
+    assert(out.buttons.some(b => b.url === 'https://example.com/join-a'), JSON.stringify(out.buttons));
     const editEntryB = { ...editEntryA, waKey: { id: 'KB', remoteJid: '333@g.us' },
         groupJid: '333@g.us', mappingId: mapB.id };
     out = await cw.editWhatsAppPost(sock, editEntryB, 'Edit lekha\nJoin', { file }, { textLinks: [] });
-    assert.strictEqual(out.buttons[0].url, 'https://example.com/join-b');
+    assert(out.buttons.some(b => b.url === 'https://example.com/join-b'), JSON.stringify(out.buttons));
     // Mapping delete hole tar nijer button-o jabe, global/A thakbe.
     assert(cw.deleteMapping(mapB.id, file));
     assert.strictEqual(cw.listButtons(file, mapB.id).length, 0);
