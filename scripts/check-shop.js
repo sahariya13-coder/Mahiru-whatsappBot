@@ -104,6 +104,9 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     assert(sentMsgs.length >= 1, 'order card jay nai');
     assert(sentMsgs[0].text.includes('Order — ' + o3.id), 'plain order card age nai');
     assert(!sentMsgs.some(c => /^\d+$/.test(String(c.text || '').trim())), 'plain number alada message geche');
+    // Proof identity flip: order PN-e, proof LID candidate-eo match
+    const o4 = shop.createOrder({ item: shop.listItems()[0], buyerJid: '222@s.whatsapp.net', buyerLabel: '@user', chatId: '222@s.whatsapp.net', slot: 97, buyerCands: ['333@lid', '222@s.whatsapp.net'] });
+    assert.strictEqual(shop.findPendingOrderByBuyer('333@lid', ['222@s.whatsapp.net'], '222@s.whatsapp.net')?.id, o4.id, 'proof identity flip match nai');
     // item off/delete
     shop.toggleItem(1); assert.strictEqual(shop.listItems(true).length, 1);
     assert(shop.deleteItem(1));
@@ -124,7 +127,10 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     'catalog select tictactoe/stepFlow-er age na');
   assert(read('commands/tictactoe.js').includes('if (!room) return false'), 'tictactoe no-game false nai');
   const shopCmd = read('commands/shop.js');
-  for (const a of ['shopProofHandle', 'deliverOrder', 'Copy ', 'payEntries', 'plain order card AGE nishchit', 'sendInteractiveCard', 'headerTitle', 'updateOrderCard', 'Pending —', 'catalog delivery'.split(' ')[0]]) assert(shopCmd.includes(a), 'shop cmd-e ' + a + ' nai');
+  for (const a of ['shopProofHandle', 'deliverOrder', 'Copy ', 'payEntries', 'plain order card AGE nishchit', 'sendButtons', 'noSeparateFallback', 'updateOrderCard', 'Pending —', 'catalog delivery'.split(' ')[0]]) assert(shopCmd.includes(a), 'shop cmd-e ' + a + ' nai');
+  assert(!shopCmd.includes('sendInteractiveCard'), 'order Copy button ekhono bhul header/footer path-e');
+  assert(main.includes('Payment proof FIRST') && main.includes('shopProofHandle(sock, chatId, message, senderId, rawText, senderIdentityCandidates)'), 'main-e proof-first hook nai');
+  assert(shopCmd.indexOf('WhatsApp report AGE') < shopCmd.indexOf('sendMediaToTelegram'), 'WhatsApp report Telegram-er age na');
   // Proof-er age report na, proof-e Telegram+WhatsApp report, WA reply answer
   assert(!shopCmd.includes('notify(sock, shop.orderTelegramText(order)'), 'order toiritei report jaitache, proof-er age na');
   assert(shopCmd.includes('orderWhatsappReportText') && shopCmd.includes('setReportReply') && shopCmd.includes('shopReportReplyHandle'), 'WA proof report/reply nai');

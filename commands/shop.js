@@ -24,16 +24,17 @@ async function sendOrderCard(sock, chatId, message, order) {
   console.log('[SHOP] order card plain sent:', order.id, sent?.key?.id || 'no-key');
   if (entries.length) {
     try {
-      const { sendInteractiveCard } = require('../lib/buttonEngine');
-      const r = await sendInteractiveCard(sock, chatId, {
-        body: '💳 *Payment — ' + order.id + '*\n📋 Copy button-e tap korlei number copy hoibo',
-        headerTitle: '🧾 Order — ' + order.id,
-        headerSubtitle: '💳 Payment number Copy button-e tap korlei copy',
-        footer: '📋 Copy button-e tap korlei number copy hoibo',
-        buttons: entries.slice(0, 3).map(e => ({
-          text: '📋 Copy ' + (e.label || 'Number'), type: 'cta_copy', copyCode: e.number })),
-        quoted: sent?.key ? { key: sent.key, message: { conversation: body } } : (message || null) });
-      console.log('[SHOP] order Copy button card:', order.id, r?.mode, r?.key?.id || 'no-key');
+      // Proven DM path (Msk 2026-12-16): Copy Key/Code DM-e
+      // waPairSystem.sendButtons-ei jay (empty header, footer nai,
+      // real message quote). buttonEngine header/footer card DM-e
+      // visible hoy na — plain card ashe, Copy button ashe na.
+      const { sendButtons } = require('../lib/waPairSystem');
+      const r = await sendButtons(sock, chatId,
+        '💳 *Payment — ' + order.id + '*\n📋 Copy button-e tap korlei number copy hoibo',
+        entries.slice(0, 3).map(e => ({
+          text: '📋 Copy ' + (e.label || 'Number'), copyCode: e.number })),
+        message || null, { noSeparateFallback: true });
+      console.log('[SHOP] order Copy button (proven DM path):', order.id, r?.mode, r?.key?.id || 'no-key');
     } catch (e) { console.error('[SHOP] order Copy button send fail (plain card geche):', e?.message || e); }
   }
   return sent;
@@ -69,14 +70,15 @@ async function downloadWa(message, sock) {
 }
 /** Buyer proof (screenshot/file) -> order-e link, buyer Pending,
  *  Telegram-e proof shoho card Paid/Cancel. */
-async function shopProofHandle(sock, chatId, message, senderId, text) {
+async function shopProofHandle(sock, chatId, message, senderId, text, senderCands) {
   if (message.key.fromMe) return false;
   const media = mediaOf(message);
   const t = String(text || media?.caption || '').trim();
   const idMatch = t.match(/MSK-\d+/i);
   let order = idMatch ? shop.getOrder(idMatch[0]) : null;
-  if (order && shop.cleanJid(order.buyerJid) !== shop.cleanJid(senderId)) order = null;
-  if (!order) order = shop.findPendingOrderByBuyer(senderId);
+  const mine = shop.findPendingOrderByBuyer(senderId, senderCands, chatId);
+  if (order && mine?.id !== order.id) order = null;
+  if (!order) order = mine;
   if (!order || order.status !== 'pending') return false;
   const textProof = !media && /(proof|payment|paid|trx|টাকা পাঠা|পেমেন্ট|bKash|Nagad)/i.test(t) && t.length >= 4;
   if (!media && !textProof) return false;
@@ -89,6 +91,35 @@ async function shopProofHandle(sock, chatId, message, senderId, text) {
   const card = '🧾 Payment Proof — ' + updated.id + '\n\n' + shop.orderTelegramText(updated);
   let buffer = null;
   if (media) { try { buffer = await downloadWa(message, sock); } catch {} }
+  // WhatsApp report AGE (Msk 2026-12-16: report ashe na): Telegram
+  // media/notice slow ba fail hoileo WhatsApp inbox report atke na.
+  // Silent-e WhatsApp report na, Telegram card-i jabe (double na).
+  let silent = false;
+  try { silent = require('../lib/botMode').isWhatsAppSilentSock(sock); } catch {}
+  if (!silent) {
+    try {
+      const waText = shop.orderWhatsappReportText(updated);
+      const content = buffer?.length && media
+        ? (media.type === 'image' ? { image: buffer, caption: waText }
+          : media.type === 'video' ? { video: buffer, caption: waText }
+          : { document: buffer, mimetype: media.mime, fileName: media.fileName || 'proof', caption: waText })
+        : { text: waText };
+      const ownerNotify = require('../lib/ownerNotify');
+      let r = await ownerNotify.sendToBotInboxAndOwner(sock, content);
+      if (!r?.sent?.length) {
+        // Media/target fail: text report direct bot inbox-e retry,
+        // report jeno hariye na jay.
+        console.error('[SHOP] WhatsApp proof report first try fail:', JSON.stringify(r?.failed || []));
+        const inbox = ownerNotify.getBotInbox(sock);
+        if (inbox) {
+          const sentMsg = await sock.sendMessage(inbox, { text: waText });
+          r = { sent: [inbox], sentDetails: [{ target: inbox, key: sentMsg?.key || null }] };
+        }
+      }
+      for (const d of (r?.sentDetails || [])) if (d.key?.id) shop.setReportReply(d.key.id, updated);
+      console.log('[SHOP] WhatsApp proof report:', updated.id, 'sent', (r?.sent || []).length);
+    } catch (e) { console.error('[SHOP] WhatsApp proof report failed:', e?.message || e); }
+  }
   let sent = false;
   if (buffer?.length) {
     try {
@@ -99,18 +130,6 @@ async function shopProofHandle(sock, chatId, message, senderId, text) {
     } catch {}
   }
   if (!sent) await notify(sock, card, shop.orderKeyboard(updated));
-  try {
-    // Silent-e WhatsApp report na, Telegram card-i jabe (double na).
-    if (require('../lib/botMode').isWhatsAppSilentSock(sock)) return true;
-    const waText = shop.orderWhatsappReportText(updated);
-    const content = buffer?.length && media
-      ? (media.type === 'image' ? { image: buffer, caption: waText }
-        : media.type === 'video' ? { video: buffer, caption: waText }
-        : { document: buffer, mimetype: media.mime, fileName: media.fileName || 'proof', caption: waText })
-      : { text: waText };
-    const r = await require('../lib/ownerNotify').sendToBotInboxAndOwner(sock, content);
-    for (const d of (r?.sentDetails || [])) if (d.key?.id) shop.setReportReply(d.key.id, updated);
-  } catch (e) { console.error('[SHOP] WhatsApp proof report failed:', e?.message || e); }
   return true;
 }
 /** Delivery: file/media/text/link buyer-er kache, na dile shudhu
@@ -148,7 +167,7 @@ async function sendCatalog(sock, chatId, message, senderId, senderCands) {
 async function shopAutoHandle(sock, chatId, message, senderId, text, senderCands) {
   const t = String(text || '').trim();
   if (message.key.fromMe || t.startsWith('.')) return false;
-  if (await shopProofHandle(sock, chatId, message, senderId, t)) return true;
+  if (await shopProofHandle(sock, chatId, message, senderId, t, senderCands)) return true;
   if (!t) return false;
   if (shop.matchTrigger(t)) { await sendCatalog(sock, chatId, message, senderId, senderCands); return true; }
   if (shop.getPendingSel(senderId, chatId, senderCands)) {
@@ -156,7 +175,7 @@ async function shopAutoHandle(sock, chatId, message, senderId, text, senderCands
     if (item) {
       shop.clearPendingSel(senderId, chatId, senderCands);
       const info = await formatUserLabel(sock, senderId, { chatId, message });
-      const order = shop.createOrder({ item, buyerJid: senderId, buyerLabel: info.label, chatId, slot: slotOf(sock) });
+      const order = shop.createOrder({ item, buyerJid: senderId, buyerLabel: info.label, chatId, slot: slotOf(sock), buyerCands: senderCands });
       await sendOrderCard(sock, chatId, message, order);
       // Proof-er age report na (Msk 2026-12-16) — proof ashle report.
       return true;

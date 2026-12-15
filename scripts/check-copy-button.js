@@ -32,8 +32,9 @@ for (const f of ['lib/waPairSystem.js', 'lib/buttonEngine.js', 'lib/channelToWha
 const shopCmdSrc = fs.readFileSync('commands/shop.js', 'utf8');
 // Plain order card AGE nishchit (interactive DM-e invisible live
 // fail 3:43 AM), tarpor Copy button, plain number alada na
-assert.ok(shopCmdSrc.includes('sendInteractiveCard') && shopCmdSrc.includes('plain order card AGE nishchit') && shopCmdSrc.includes('headerTitle'),
-    'shop order card plain-first + button nai');
+assert.ok(shopCmdSrc.includes('sendButtons') && shopCmdSrc.includes('plain order card AGE nishchit') && shopCmdSrc.includes('noSeparateFallback'),
+    'shop order card plain-first + proven DM button nai');
+assert.ok(!shopCmdSrc.includes('sendInteractiveCard'), 'order Copy button bhul header/footer path-e roye geche');
 assert.ok(!shopCmdSrc.includes('plain number alada message-e fallback'),
     'shop-e alada plain number fallback roye geche');
 console.log('check-copy-button ok');

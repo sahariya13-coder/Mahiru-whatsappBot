@@ -141,7 +141,7 @@ const groupFeatures5 = require('./commands/groupFeatures5');
 const { apkCommand } = require('./commands/apk');
 const { reportCommand, errDoctorCommand } = require('./commands/features2815');
 const { payVerifyCommand, noteCommand, shadowCommand, shadowIntercept, inboxChatbotCommand } = require('./commands/features1215');
-const { shopAutoHandle, shopReportReplyHandle, catalogCommand, buyCommand, orderCommand, invoiceCommand } = require('./commands/shop');
+const { shopAutoHandle, shopProofHandle, shopReportReplyHandle, catalogCommand, buyCommand, orderCommand, invoiceCommand } = require('./commands/shop');
 const { sajanoCommand, logDoctorCommand, serverStatusCommand, learnCommand, handleLearnReaction, handleTeachMessage } = require('./commands/features451117');
 const { handleAntitagCommand, handleTagDetection } = require('./commands/antitag');
 const { Antilink } = require('./lib/antilink');
@@ -1284,6 +1284,18 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                     if (await shopAutoHandle(sock, chatId, message, senderId, rawText, senderIdentityCandidates)) return;
                 }
             } catch (e) { console.error('[SHOP] select handle failed:', e?.message || e); }
+        }
+
+        // Payment proof FIRST (Msk 2026-12-16: WhatsApp report ashe
+        // na): pending order thakle proof media/text owner-agent,
+        // PM blocker, takeover, chatbot-er agei dhora porbe, report
+        // WhatsApp inbox + Telegram-e jabe.
+        if (!message.key.fromMe && !String(rawText || '').trim().startsWith('.')) {
+            try {
+                if (require('./lib/shop').findPendingOrderByBuyer(senderId, senderIdentityCandidates, chatId)) {
+                    if (await shopProofHandle(sock, chatId, message, senderId, rawText, senderIdentityCandidates)) return;
+                }
+            } catch (e) { console.error('[SHOP] proof handle failed:', e?.message || e); }
         }
 
         // Tic-Tac-Toe moves
