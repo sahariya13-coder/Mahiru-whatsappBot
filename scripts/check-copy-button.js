@@ -36,8 +36,9 @@ assert.ok(ryze.includes('"⌄ 📋 Full Details"') && ryze.includes('<details><s
 console.log('check-copy-button dropdown ok');
 // Help TelebotCreator style (Msk video 2026-12-16): heading +
 // category heading + ⌄ dropdown (ekta khulle baki bondho) +
-// Rich card, Copy Help BAD, Next/Prev PURA BAD (Msk 2026-12-16
-// "Next button thakbe nh"): category button -> ⌄ dropdown scroll.
+// Rich card, Copy Help BAD, Help-e KONO button nai (Msk
+// 2026-12-16): category button-o na, Next/Prev-o na, shudhu
+// ⌄ dropdown row scroll, sheshe Back/Main Menu.
 const help = require('../lib/telegramHelp');
 const rp = help.helpRichPages('owner', [{ title: '🏠 Main', items: [['📊 Status', 'status'], ['💾 Backup', 'backup']] }]);
 assert.ok(rp[0].html.includes('<h2>❓ Help'), 'Help heading nai');
@@ -47,43 +48,43 @@ assert.ok(rp[0].html.includes('<details name="mahiru-help"><summary>⌄ 📊 Sta
 assert.ok((rp[0].html.match(/name="mahiru-help"/g) || []).length >= 2,
     'accordion group nai (ekta khulle baki bondho)');
 assert.ok(rp[0].copyText.includes('Status'), 'Copy pill text nai');
-assert.ok(!tg.includes("copyButton('Help'") && tg.includes('helpScreen'), 'Help-e Copy Help button thakbe na');
+assert.ok(!tg.includes("copyButton('Help'") && tg.includes('helpChunks'), 'Help-e Copy Help button thakbe na');
 assert.ok(!tg.includes("const rows = [[copyButton"), 'Help-e boro Copy row thakbe na');
 assert.ok(!tg.includes("callback_data: 'help:page:'"), 'Help-e Next/Prev page button thakbe na');
 assert.ok(!tg.includes("text: 'Next ➡️', callback_data: 'help:"), 'Help-e Next button thakbe na');
-assert.ok(tg.includes("'help:cat:' + b.path.join('.')"), 'Help category button nai');
+assert.ok(!tg.includes("callback_data: 'help:cat:'"), 'Help-e category button thakbe na');
 assert.ok(rp[0].html.includes('<table bordered striped compact>'), 'Help table ghor nai');
 for (const lb of ['Work — কী কাজ করে', 'Path — কিভাবে যাবা', 'Who — কে পারবে'])
     assert.ok(rp[0].html.includes(`<td>${lb}</td>`), 'Help EN/BN label ghor nai: ' + lb);
 assert.ok(fs.readFileSync('STYLE.md', 'utf8').includes('একটা খুললে বাকি বন্ধ'), 'STYLE note nai');
 assert.ok(fs.readFileSync('STYLE.md', 'utf8').includes('ঘর/table'), 'STYLE table note nai');
-// Next pura bad regression (Msk 2026-12-16): Help noNavFooter,
-// footer shudhu Back/Main Menu; category/dropdown scroll-e sob.
-assert.ok(tg.includes('noNavFooter: true, richHtml: scr.html'), 'Help noNavFooter nai');
+// Help-e kono button nai regression (Msk 2026-12-16): chunk
+// scroll, shudhu shesh chunk-e Back/Main Menu footer.
+assert.ok(tg.includes('richHtml: chunks[i].html'), 'Help chunk send nai');
+assert.ok(tg.includes('last ? footer : null'), 'Help majhkhane button thakbe na');
 assert.ok(tg.includes('opts.noNavFooter ? keyboard : withNavFooter(keyboard)'), 'send noNavFooter mane na');
 console.log('check-copy-button help-style ok');
 
-// Help Next chara sob item dropdown-e paowa jay kina (sob role):
-// root category button dhore ghure prottek screen rich limit-e,
-// plain text Telegram limit-e, summary count = total item.
+// Help-e button chara sob item dropdown-e (sob role): chunk
+// scroll-e prottek chunk rich limit-e, plain text Telegram
+// limit-e, summary count = total item, buttons khali.
 {
     const tc2 = require('../lib/telegramControl');
     for (const role of ['owner', 'admin', 'sub', 'guest']) {
+        const chunks = help.helpChunks(role, tc2.helpTgCats());
+        assert.ok(chunks.length >= 1, role + ' help chunk nai');
         let occ = 0;
-        const walk = (path) => {
-            const scr = help.helpScreen(role, tc2.helpTgCats(), path);
-            assert.ok(scr.html.length <= help.HELP_RICH_BUDGET, role + ' help html boro: ' + path);
-            assert.ok(scr.text.length < 4096, role + ' help text boro: ' + path);
-            assert.ok(!/Next ➡|⬅️ Prev/.test(scr.html + scr.text), role + ' help-e Next/Prev: ' + path);
-            occ += (scr.html.match(/<summary>⌄ /g) || []).length;
-            for (const b of scr.buttons) {
-                assert.ok(!/Next|Prev/.test(b.label), role + ' help button-e Next/Prev');
-                walk(b.path);
-            }
-        };
-        walk([]);
+        for (const ch of chunks) {
+            assert.ok(ch.html.length <= help.HELP_RICH_BUDGET, role + ' help html boro: ' + ch.html.length);
+            assert.ok(ch.text.length < 4096, role + ' help text boro');
+            assert.ok(!/Next ➡|⬅️ Prev/.test(ch.html + ch.text), role + ' help-e Next/Prev');
+            assert.deepStrictEqual(ch.buttons, [], role + ' help-e button ache');
+            occ += (ch.html.match(/<summary>⌄ /g) || []).length;
+        }
         assert.strictEqual(occ, help.helpCounts(role, tc2.helpTgCats()).items,
             role + ' help-e sob item dropdown-e nai');
+        assert.ok(chunks[0].html.includes('<h2>❓ Help'), role + ' help heading nai');
+        assert.ok(chunks[0].html.includes('<h3>'), role + ' help category heading nai');
     }
     // Version sob jaygay ek (Msk 2026-12-16: 3.0.10 -> porerta)
     const settings = require('../settings');
@@ -92,5 +93,5 @@ console.log('check-copy-button help-style ok');
         'commands/rules.js', 'commands/settings.js', 'commands/anime.js',
         'lib/buttonEngine.js', 'lib/aiOrchestrator.js'])
         assert.ok(!fs.readFileSync(f, 'utf8').includes('3.0.10'), f + '-e purano version');
-    console.log('check-copy-button help-no-next + version ok');
+    console.log('check-copy-button help-no-button + version ok');
 }

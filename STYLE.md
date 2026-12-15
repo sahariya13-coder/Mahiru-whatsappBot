@@ -4,7 +4,7 @@ Next time সব command/screen এমন করেই বানানো হব
 
 1. **Heading** — বড় heading, তারপর category heading
 2. **⌄ Dropdown row** — প্রত্যেক item ⌄ row, click-এ expand, আবার click-এ বন্ধ; **একটা খুললে বাকি বন্ধ** (accordion, `<details name="...">` group)
-3. **📋 Copy pill button** — যেখানে copy করার কিছু আছে, pill button, tap-এই copy (Help-e Copy Help nai; Next/Prev button PURA BAD — Msk 2026-12-16: category button tap-e ⌄ dropdown scroll-e sob, page ultano nai, Back/Main Menu footer)
+3. **📋 Copy pill button** — যেখানে copy করার কিছু আছে, pill button, tap-এই copy (Help-e Copy Help nai; Help-e KONO button nai — category button-o na, Next/Prev-o na, shudhu ⌄ dropdown row scroll-e sob, sheshe Back/Main Menu footer)
 4. **Rich card** — heading, bold, bullets, links, file/media এক card-এ, footer
 5. Ephemeral edit-in-place inline flow (step, button grid, chips, Back, result, Revert) আগের মতোই
 6. বাড়তি লেখা না — শুধু main content; English command/button নাম, Bangla explanation
