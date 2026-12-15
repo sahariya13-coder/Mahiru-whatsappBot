@@ -62,29 +62,33 @@ assert.ok(fs.readFileSync('STYLE.md', 'utf8').includes('ঘর/table'), 'STYLE t
 // scroll, shudhu shesh chunk-e Back/Main Menu footer.
 assert.ok(tg.includes('richHtml: chunks[i].html'), 'Help chunk send nai');
 assert.ok(tg.includes('last ? footer : null'), 'Help majhkhane button thakbe na');
+assert.ok(tg.includes('helpChunks'), 'Help ek message chunk nai');
 assert.ok(tg.includes('opts.noNavFooter ? keyboard : withNavFooter(keyboard)'), 'send noNavFooter mane na');
 console.log('check-copy-button help-style ok');
 
-// Help-e button chara sob item dropdown-e (sob role): chunk
-// scroll-e prottek chunk rich limit-e, plain text Telegram
-// limit-e, summary count = total item, buttons khali.
+// Help EK message-e, button chara (Msk 2026-12-16: "alada
+// alada kore ase kn, ek message-e thakbo"): sob role-e chunk
+// matro 1ta, rich limit-e, sob item naam ache, buttons khali,
+// category dropdown (boro role) / item dropdown table (chhoto).
 {
     const tc2 = require('../lib/telegramControl');
     for (const role of ['owner', 'admin', 'sub', 'guest']) {
         const chunks = help.helpChunks(role, tc2.helpTgCats());
-        assert.ok(chunks.length >= 1, role + ' help chunk nai');
-        let occ = 0;
-        for (const ch of chunks) {
-            assert.ok(ch.html.length <= help.HELP_RICH_BUDGET, role + ' help html boro: ' + ch.html.length);
-            assert.ok(ch.text.length < 4096, role + ' help text boro');
-            assert.ok(!/Next ➡|⬅️ Prev/.test(ch.html + ch.text), role + ' help-e Next/Prev');
-            assert.deepStrictEqual(ch.buttons, [], role + ' help-e button ache');
-            occ += (ch.html.match(/<summary>⌄ /g) || []).length;
-        }
-        assert.strictEqual(occ, help.helpCounts(role, tc2.helpTgCats()).items,
-            role + ' help-e sob item dropdown-e nai');
-        assert.ok(chunks[0].html.includes('<h2>❓ Help'), role + ' help heading nai');
-        assert.ok(chunks[0].html.includes('<h3>'), role + ' help category heading nai');
+        assert.strictEqual(chunks.length, 1, role + ' help ek message-e na: ' + chunks.length);
+        const ch = chunks[0];
+        assert.ok(ch.html.length <= help.HELP_RICH_BUDGET, role + ' help html boro: ' + ch.html.length);
+        assert.ok(ch.text.length < 4096, role + ' help text boro');
+        assert.ok(!/Next ➡|⬅️ Prev/.test(ch.html + ch.text), role + ' help-e Next/Prev');
+        assert.deepStrictEqual(ch.buttons, [], role + ' help-e button ache');
+        assert.ok(ch.html.includes('<h2>❓ Help'), role + ' help heading nai');
+        assert.ok(ch.html.includes('<details name="mahiru-help"><summary>⌄ '), role + ' help dropdown nai');
+        const tree = help.helpTree(role, tc2.helpTgCats());
+        const names = [];
+        const walk = (ns) => ns.forEach(n => n.items.forEach(it => { names.push(it.name); walk(it.children || []); }));
+        walk(tree);
+        assert.strictEqual(names.length, help.helpCounts(role, tc2.helpTgCats()).items);
+        for (const n of names)
+            assert.ok(ch.html.includes(n.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')), role + ' help-e item nai: ' + n);
     }
     // Version sob jaygay ek (Msk 2026-12-16: 3.0.10 -> porerta)
     const settings = require('../settings');
