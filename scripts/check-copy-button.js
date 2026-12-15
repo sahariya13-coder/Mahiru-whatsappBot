@@ -30,3 +30,7 @@ assert.ok((ryze.match(/copy_btn\("Link", ref_link\)/g) || []).length >= 2, 'Ryze
 assert.ok(ryze.includes('"copy_text"'), 'Ryze markup-e copy_text nai');
 assert.ok(ryze.includes('rich_card(text)') && ryze.includes('_gridify') && ryze.includes('nav_back'), 'Ryze 2 style nai');
 console.log('check-copy-button ryze ok');
+// Dropdown step-click expand (Msk screenshot): heading + ⌄ row
+assert.ok(tg.includes("'⌄ 📋 Full Details'") && tg.includes('<details'));
+assert.ok(ryze.includes('"⌄ 📋 Full Details"') && ryze.includes('<details><summary>'));
+console.log('check-copy-button dropdown ok');
