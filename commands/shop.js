@@ -10,22 +10,30 @@ async function notify(sock, text, kb) {
 /** Order card + payment number-e 📋 Copy Number button (tap-e copy). */
 async function sendOrderCard(sock, chatId, message, order) {
   // Ek message-ei order card + Copy button (Msk 2026-12-16): plain
-  // number alada ashbe na, alada fallback message-o na. Button
-  // channel post-er proven interactive path-e (viewOnce + biz node,
-  // cta_copy display_text+copy_code). Relay fail hoile shudhu plain
-  // order card ek message-ei jabe (number body-te achei).
+  // card nishchit, Copy button ek-i message-e, plain number alada
+  // ashbe na, alada fallback message-o na. Live fail (3:36 AM):
+  // khali header/footer chara interactive DM-e visible hoy nai, '1'
+  // reply-i nai. Tai DM-e visible proven buttonEngine card path
+  // (header + footer + viewOnce + biz node, cta_copy) — alive/ping
+  // card jemon dekha jay. Relay fail hoile buttonEngine nijei plain
+  // order card ek message-ei pathabe (number body-te achei).
   const body = shop.orderCardText(order);
   const entries = order.status === 'pending'
     ? (shop.payEntries ? shop.payEntries() : shop.payNumbers().map(n => ({ label: '', number: n }))) : [];
   let sent = null;
   if (entries.length) {
     try {
-      const { sendButtons } = require('../lib/waPairSystem');
-      const r = await sendButtons(sock, chatId, body,
-        entries.slice(0, 3).map(e => ({ text: '📋 Copy ' + (e.label || 'Number'), copyCode: e.number })),
-        message, { noSeparateFallback: true });
+      const { sendInteractiveCard } = require('../lib/buttonEngine');
+      const r = await sendInteractiveCard(sock, chatId, {
+        body,
+        headerTitle: '🧾 Order — ' + order.id,
+        headerSubtitle: '💳 Payment number Copy button-e tap korlei copy',
+        footer: '📋 Copy button-e tap korlei number copy hoibo',
+        buttons: entries.slice(0, 3).map(e => ({
+          text: '📋 Copy ' + (e.label || 'Number'), type: 'cta_copy', copyCode: e.number })),
+        quoted: message || null });
       sent = { key: r?.key };
-      if (r?.mode !== 'button') console.error('[SHOP] order Copy button relay fail, plain card gelo:', r?.error || r?.mode);
+      if (r?.mode !== 'interactive') console.error('[SHOP] order Copy button relay fail, plain card gelo:', r?.mode);
     } catch (e) { console.error('[SHOP] order card button send fail:', e?.message || e); }
   }
   if (!sent?.key) sent = await sock.sendMessage(chatId, { text: body }, message ? { quoted: message } : {});

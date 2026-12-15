@@ -123,7 +123,7 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     'catalog select tictactoe/stepFlow-er age na');
   assert(read('commands/tictactoe.js').includes('if (!room) return false'), 'tictactoe no-game false nai');
   const shopCmd = read('commands/shop.js');
-  for (const a of ['shopProofHandle', 'deliverOrder', 'Copy ', 'payEntries', 'Ek message-ei order card + Copy button', 'noSeparateFallback', 'updateOrderCard', 'Pending —', 'catalog delivery'.split(' ')[0]]) assert(shopCmd.includes(a), 'shop cmd-e ' + a + ' nai');
+  for (const a of ['shopProofHandle', 'deliverOrder', 'Copy ', 'payEntries', 'Ek message-ei order card + Copy button', 'sendInteractiveCard', 'headerTitle', 'updateOrderCard', 'Pending —', 'catalog delivery'.split(' ')[0]]) assert(shopCmd.includes(a), 'shop cmd-e ' + a + ' nai');
   // Proof-er age report na, proof-e Telegram+WhatsApp report, WA reply answer
   assert(!shopCmd.includes('notify(sock, shop.orderTelegramText(order)'), 'order toiritei report jaitache, proof-er age na');
   assert(shopCmd.includes('orderWhatsappReportText') && shopCmd.includes('setReportReply') && shopCmd.includes('shopReportReplyHandle'), 'WA proof report/reply nai');
