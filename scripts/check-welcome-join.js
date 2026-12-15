@@ -146,6 +146,59 @@ function mockSock({ metadataFails = false } = {}) {
         const gbText = gb.formatGoodbyeMessage(null, '@Murad', 'Bot test', '15/12/2026', '10:11:00 PM');
         assert.ok(gbText.includes('GoodBye!! @Murad') && gbText.includes('15/12/2026 | 10:11:00 PM'), gbText);
         assert.ok(main.includes('handleLeaveEvent(sock, id, participants)'), 'leave handler wired');
+        // 9. Restart/.update baseline persistence + community stub
+        //    (Msk 2026-12-16 00:09: update agei disilo, tao join-e
+        //    welcome/History ase nai). In-memory baseline died on
+        //    restart, join snapshot seed-swallowed the joiner.
+        const os = require('os');
+        const trackerFile = path.join(os.tmpdir(), 'mahiru-join-tracker-test-' + process.pid + '.json');
+        process.env.MAHIRU_JOIN_TRACKER_FILE = trackerFile;
+        const trackerPath = require.resolve('../lib/joinTracker');
+        delete require.cache[trackerPath];
+        const t1 = require('../lib/joinTracker');
+        const G2 = '120363111111111111@g.us';
+        assert.deepStrictEqual(t1.diffSnapshot(tSock, G2, [{ id: '111111111111111@lid' }]), [],
+            'first snapshot seeds');
+        t1.flushBaseline();
+        delete require.cache[trackerPath]; // simulate restart
+        const t2 = require('../lib/joinTracker');
+        const afterRestart = t2.diffSnapshot(tSock, G2, [
+            { id: '111111111111111@lid' }, { lid: '333333333333333@lid' }]);
+        assert.strictEqual(afterRestart.length, 1,
+            'join after restart diffs against persisted baseline, not seed-swallowed');
+        // seedAllGroups fills missing groups only, no welcome spam.
+        const G3 = '120363222222222222@g.us';
+        const seedSock = { ...tSock, groupFetchAllParticipating: async () => ({
+            [G3]: { id: G3, participants: [{ id: '111111111111111@lid' }] },
+            [G2]: { id: G2, participants: [{ id: '111111111111111@lid' }, { lid: '444444444444444@lid' }] },
+        }) };
+        assert.strictEqual(await t2.seedAllGroups(seedSock), 1, 'only missing group seeded');
+        assert.strictEqual(t2.diffSnapshot(tSock, G3, [
+            { id: '111111111111111@lid' }, { lid: '555555555555555@lid' }]).length, 1,
+            'join after connect-seed diffs');
+        // Community stub join parses (JSON param + jid param), old/
+        // append stubs never re-welcome.
+        const nowSec = Math.floor(Date.now() / 1000);
+        const stub = t2.stubJoinUpdate({ key: { remoteJid: G2, participant: '666666666666666@lid' },
+            messageStubType: 27, messageTimestamp: nowSec,
+            messageStubParameters: [JSON.stringify({ lid: '666666666666666@lid', pn: '8801666666666@s.whatsapp.net' })] },
+            { type: 'notify' });
+        assert.ok(stub && stub.action === 'add' && stub.participants.length === 1, 'community stub join parsed');
+        assert.strictEqual(t2.stubJoinUpdate({ key: { remoteJid: G2 }, messageStubType: 27,
+            messageTimestamp: nowSec - 3600, messageStubParameters: ['666666666666666@lid'] },
+            { type: 'notify' }), null, 'old stub ignored');
+        assert.strictEqual(t2.stubJoinUpdate({ key: { remoteJid: G2 }, messageStubType: 27,
+            messageTimestamp: nowSec, messageStubParameters: ['666666666666666@lid'] },
+            { type: 'append' }), null, 'history-sync stub ignored');
+        const indexSrc = fs.readFileSync(path.join(ROOT, 'index.js'), 'utf8');
+        const subSrc = fs.readFileSync(path.join(ROOT, 'lib', 'subBots.js'), 'utf8');
+        assert.ok(indexSrc.includes('stubJoinUpdate') && indexSrc.includes('seedAllGroups'),
+            'main wires stub join + connect seed');
+        assert.ok(subSrc.includes('stubJoinUpdate') && subSrc.includes('seedAllGroups'),
+            'sub wires stub join + connect seed');
+        fs.rmSync(trackerFile, { force: true });
+        delete process.env.MAHIRU_JOIN_TRACKER_FILE;
+
         console.log('check-welcome-join: ALL PASS');
     } finally { restore(); }
 })().catch(e => { restore(); console.error(e); process.exit(1); });

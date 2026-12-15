@@ -657,6 +657,14 @@ async function createXeonBotInc() {
         try {
             const mode = require('./lib/mainBotPower').getMode();
             if (mode === 'off') return;
+            // Community/stub-only join: no participant event may
+            // fire, welcome+History must still go (dedupe inside).
+            for (const mek of chatUpdate.messages || []) {
+                const stubJoin = require('./lib/joinTracker').stubJoinUpdate(mek, { type: chatUpdate.type });
+                if (stubJoin && handleGroupParticipantUpdate) {
+                    try { await handleGroupParticipantUpdate(XeonBotInc, stubJoin); } catch {}
+                }
+            }
             if (mode === 'silent') {
                 // Record group history even while silent (no reply is
                 // sent): otherwise the store stays empty and the first
@@ -855,6 +863,9 @@ async function createXeonBotInc() {
                 console.error('Error sending connection message:', error.message)
             }
 
+            // Fill join baseline for groups missing one, so the
+            // first join after restart/.update is not seed-swallowed.
+            if (waRegistered) require('./lib/joinTracker').seedAllGroups(XeonBotInc).catch(() => {});
             bootLog('WhatsApp connected (open)');
             console.log(chalk.yellow(`\n\n                  ${chalk.bold.blue(`[ ${global.botname || 'MAHIRU'} ]`)}\n\n`))
             console.log(chalk.cyan(`< ================================================== >`))

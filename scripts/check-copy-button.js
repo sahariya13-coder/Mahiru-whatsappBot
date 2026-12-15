@@ -34,3 +34,18 @@ console.log('check-copy-button ryze ok');
 assert.ok(tg.includes("'⌄ 📋 Full Details'") && tg.includes('<details'));
 assert.ok(ryze.includes('"⌄ 📋 Full Details"') && ryze.includes('<details><summary>'));
 console.log('check-copy-button dropdown ok');
+// Help TelebotCreator style (Msk video 2026-12-16): heading +
+// category heading + ⌄ dropdown (ekta khulle baki bondho) +
+// Copy pill + rich card; STYLE.md note.
+const help = require('../lib/telegramHelp');
+const rp = help.helpRichPages('owner', [{ title: '🏠 Main', items: [['📊 Status', 'status'], ['💾 Backup', 'backup']] }]);
+assert.ok(rp[0].html.includes('<h2>❓ Help'), 'Help heading nai');
+assert.ok(rp[0].html.includes('<h3>🏠 Main</h3>'), 'category heading nai');
+assert.ok(rp[0].html.includes('<details name="mahiru-help"><summary>⌄ 📊 Status</summary>'),
+    'dropdown row nai');
+assert.ok((rp[0].html.match(/name="mahiru-help"/g) || []).length >= 2,
+    'accordion group nai (ekta khulle baki bondho)');
+assert.ok(rp[0].copyText.includes('Status'), 'Copy pill text nai');
+assert.ok(tg.includes("copyButton('Help'") && tg.includes('helpRichPages'), 'Help Copy pill wire nai');
+assert.ok(fs.readFileSync('STYLE.md', 'utf8').includes('একটা খুললে বাকি বন্ধ'), 'STYLE note nai');
+console.log('check-copy-button help-style ok');
