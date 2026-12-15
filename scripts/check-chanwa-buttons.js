@@ -87,7 +87,8 @@ const cw = require('../lib/channelToWhatsApp');
     assert.strictEqual(out.mode, 'button-edit');
     const protoMsg = relays[relays.length - 1][1].protocolMessage;
     assert.strictEqual(protoMsg.type, 14);
-    assert.strictEqual(protoMsg.editedMessage.viewOnceMessage.message.interactiveMessage.body.text, 'Notun lekha');
+    assert(!protoMsg.editedMessage.viewOnceMessage, 'edit-e viewOnce wrapper unsupported alada message dekhay');
+    assert.strictEqual(protoMsg.editedMessage.interactiveMessage.body.text, 'Notun lekha');
     assert.strictEqual(relays[relays.length - 1][2].additionalNodes[0].tag, 'biz');
     cw.updateButton(entries[0].id, { enabled: false }, file);
     out = await cw.editWhatsAppPost(sock, entry, 'Notun lekha\nSet-up video',
@@ -96,6 +97,21 @@ const cw = require('../lib/channelToWhatsApp');
     assert.strictEqual(relays[relays.length - 1][1].protocolMessage.editedMessage.conversation,
         'Notun lekha\nSet-up video');
     cw.updateButton(entries[0].id, { enabled: true }, file);
+    // Plain post edit-e button add: interactive/viewOnce editedMessage
+    // dile alada unsupported message ase (Msk screenshot 2026-12-16) —
+    // ek-i message-e plain edit, button link lekha-te thakbe.
+    const plainEntry = { waKey: { id: 'K2', remoteJid: '111@g.us' }, groupJid: '111@g.us',
+        kind: 'text', mediaType: '', proto: { conversation: 'Purano lekha' }, textLinks: [] };
+    const relaysBefore = relays.length;
+    out = await cw.editWhatsAppPost(sock, plainEntry, 'Notun lekha\nSet-up video',
+        { ...deps, buttonEntries: cw.listButtons(file) }, { textLinks: [] });
+    assert.strictEqual(out.mode, 'protocol-edit');
+    assert.strictEqual(relays.length, relaysBefore + 1, 'alada message jabe na, ek-i edit');
+    const plainEdit = relays[relays.length - 1][1].protocolMessage;
+    assert.strictEqual(plainEdit.key.id, 'K2');
+    assert(!plainEdit.editedMessage.viewOnceMessage && !plainEdit.editedMessage.interactiveMessage);
+    assert(plainEdit.editedMessage.conversation.includes('Notun lekha'));
+    assert(plainEdit.editedMessage.conversation.includes(seedUrl), 'button link hariye jabe na');
     // End-to-end channel post: seed text thakle button, record-e snapshot
     cw.addMapping({ channelUsername: 'msknet0', groupJid: '111@g.us', groupName: 'Bot test' }, file);
     const e2eDeps = { file, getSock: () => sock, token: 'T', noAlbumCollect: true,
