@@ -9,35 +9,33 @@ async function notify(sock, text, kb) {
 }
 /** Order card + payment number-e 📋 Copy Number button (tap-e copy). */
 async function sendOrderCard(sock, chatId, message, order) {
-  // Ek message-ei order card + Copy button (Msk 2026-12-16): plain
-  // card nishchit, Copy button ek-i message-e, plain number alada
-  // ashbe na, alada fallback message-o na. Live fail (3:36 AM):
-  // khali header/footer chara interactive DM-e visible hoy nai, '1'
-  // reply-i nai. Tai DM-e visible proven buttonEngine card path
-  // (header + footer + viewOnce + biz node, cta_copy) — alive/ping
-  // card jemon dekha jay. Relay fail hoile buttonEngine nijei plain
-  // order card ek message-ei pathabe (number body-te achei).
+  // Live fail duibar (Msk 2026-12-16 3:36 + 3:43 AM, update-er poreo):
+  // interactive order card DM-e relay success hoileo WhatsApp client-e
+  // visible hoy na, tai '1' dile reply-i nai mone hoy, order kintu
+  // toiri hoye jay. Tai plain order card AGE nishchit jabe (visible
+  // proven), tarpor Copy button interactive card-e — plain number
+  // alada message-e ashbe na, number card-er bhitorei ache. Copy
+  // button card visible na hoileo order reply harabe na.
   const body = shop.orderCardText(order);
   const entries = order.status === 'pending'
     ? (shop.payEntries ? shop.payEntries() : shop.payNumbers().map(n => ({ label: '', number: n }))) : [];
-  let sent = null;
+  const sent = await sock.sendMessage(chatId, { text: body }, message ? { quoted: message } : {});
+  try { if (sent?.key) shop.setOrderCardKey(order.id, sent.key); } catch {}
+  console.log('[SHOP] order card plain sent:', order.id, sent?.key?.id || 'no-key');
   if (entries.length) {
     try {
       const { sendInteractiveCard } = require('../lib/buttonEngine');
       const r = await sendInteractiveCard(sock, chatId, {
-        body,
+        body: '💳 *Payment — ' + order.id + '*\n📋 Copy button-e tap korlei number copy hoibo',
         headerTitle: '🧾 Order — ' + order.id,
         headerSubtitle: '💳 Payment number Copy button-e tap korlei copy',
         footer: '📋 Copy button-e tap korlei number copy hoibo',
         buttons: entries.slice(0, 3).map(e => ({
           text: '📋 Copy ' + (e.label || 'Number'), type: 'cta_copy', copyCode: e.number })),
-        quoted: message || null });
-      sent = { key: r?.key };
-      if (r?.mode !== 'interactive') console.error('[SHOP] order Copy button relay fail, plain card gelo:', r?.mode);
-    } catch (e) { console.error('[SHOP] order card button send fail:', e?.message || e); }
+        quoted: sent?.key ? { key: sent.key, message: { conversation: body } } : (message || null) });
+      console.log('[SHOP] order Copy button card:', order.id, r?.mode, r?.key?.id || 'no-key');
+    } catch (e) { console.error('[SHOP] order Copy button send fail (plain card geche):', e?.message || e); }
   }
-  if (!sent?.key) sent = await sock.sendMessage(chatId, { text: body }, message ? { quoted: message } : {});
-  try { if (sent?.key) shop.setOrderCardKey(order.id, sent.key); } catch {}
   return sent;
 }
 /** Cancel (Msk 2026-12-16): ager order message-tai edit, edit na

@@ -30,10 +30,10 @@ for (const f of ['lib/waPairSystem.js', 'lib/buttonEngine.js', 'lib/channelToWha
     assert.ok(src.includes('copy_code:'), f + ' cta_copy copy_code nai');
 }
 const shopCmdSrc = fs.readFileSync('commands/shop.js', 'utf8');
-// Ek message-ei order card + Copy button, plain number alada na
-// (Msk 2026-12-16: plain number alada jeno na ashe)
-assert.ok(shopCmdSrc.includes('sendInteractiveCard') && shopCmdSrc.includes('Ek message-ei order card + Copy button') && shopCmdSrc.includes('headerTitle'),
-    'shop order card ek message-e button nai');
+// Plain order card AGE nishchit (interactive DM-e invisible live
+// fail 3:43 AM), tarpor Copy button, plain number alada na
+assert.ok(shopCmdSrc.includes('sendInteractiveCard') && shopCmdSrc.includes('plain order card AGE nishchit') && shopCmdSrc.includes('headerTitle'),
+    'shop order card plain-first + button nai');
 assert.ok(!shopCmdSrc.includes('plain number alada message-e fallback'),
     'shop-e alada plain number fallback roye geche');
 console.log('check-copy-button ok');

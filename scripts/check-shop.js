@@ -93,16 +93,17 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     assert.strictEqual(await updateOrderCard(sockFail, cancelled), 'sent', 'edit fail-e notun message nai');
     assert(calls2.length === 2 && !calls2[1].edit && calls2[1].text.includes('Cancelled'), 'fallback notun card thik na');
     assert.strictEqual(shop.getOrder(o2.id).cardKey.id, 'NEW2', 'fallback card key save nai');
-    // Order card ek message-ei Copy button, plain number alada na
+    // Order card plain AGE nishchit (interactive DM-e invisible live
+    // fail 3:43 AM), tarpor Copy button card, plain number alada na
     shop.setPayInfo('bKash Personal: 01700000000');
     const o3 = shop.createOrder({ item: shop.listItems()[0], buyerJid: '111@s.whatsapp.net', buyerLabel: '@user', chatId: '111@s.whatsapp.net', slot: 97 });
     const sentMsgs = [];
     const sockCard = { user: { id: '999@s.whatsapp.net' },
       sendMessage: async (jid, c) => { sentMsgs.push(c); return { key: { id: 'CARD3', remoteJid: jid } }; } };
     await require('../commands/shop').sendOrderCard(sockCard, '111@s.whatsapp.net', null, o3);
-    assert.strictEqual(sentMsgs.length, 1, 'order card alada message geche: ' + sentMsgs.length);
-    assert(sentMsgs[0].text.includes('Order — ' + o3.id), 'ek message-e order card nai');
-    assert(!/^\d+$/.test(sentMsgs[0].text.trim()), 'plain number alada message geche');
+    assert(sentMsgs.length >= 1, 'order card jay nai');
+    assert(sentMsgs[0].text.includes('Order — ' + o3.id), 'plain order card age nai');
+    assert(!sentMsgs.some(c => /^\d+$/.test(String(c.text || '').trim())), 'plain number alada message geche');
     // item off/delete
     shop.toggleItem(1); assert.strictEqual(shop.listItems(true).length, 1);
     assert(shop.deleteItem(1));
@@ -123,7 +124,7 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     'catalog select tictactoe/stepFlow-er age na');
   assert(read('commands/tictactoe.js').includes('if (!room) return false'), 'tictactoe no-game false nai');
   const shopCmd = read('commands/shop.js');
-  for (const a of ['shopProofHandle', 'deliverOrder', 'Copy ', 'payEntries', 'Ek message-ei order card + Copy button', 'sendInteractiveCard', 'headerTitle', 'updateOrderCard', 'Pending —', 'catalog delivery'.split(' ')[0]]) assert(shopCmd.includes(a), 'shop cmd-e ' + a + ' nai');
+  for (const a of ['shopProofHandle', 'deliverOrder', 'Copy ', 'payEntries', 'plain order card AGE nishchit', 'sendInteractiveCard', 'headerTitle', 'updateOrderCard', 'Pending —', 'catalog delivery'.split(' ')[0]]) assert(shopCmd.includes(a), 'shop cmd-e ' + a + ' nai');
   // Proof-er age report na, proof-e Telegram+WhatsApp report, WA reply answer
   assert(!shopCmd.includes('notify(sock, shop.orderTelegramText(order)'), 'order toiritei report jaitache, proof-er age na');
   assert(shopCmd.includes('orderWhatsappReportText') && shopCmd.includes('setReportReply') && shopCmd.includes('shopReportReplyHandle'), 'WA proof report/reply nai');
