@@ -39,6 +39,22 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     assert(/^MSK-\d+$/.test(order.id) && order.status === 'pending');
     assert(shop.orderCardText(order).includes('Pending') && shop.orderCardText(order).includes('⏰ Time: 1 মাস'), 'order time nai');
     assert(JSON.stringify(shop.orderKeyboard(order)).includes('shop:paid:' + order.id));
+    // payment number + proof -> Pending check
+    shop.setPayInfo('bKash Personal: 01712345678\nNagad: 01812345678');
+    assert.deepStrictEqual(shop.payNumbers(), ['01712345678', '01812345678'], 'pay number extract nai');
+    assert(shop.findPendingOrderByBuyer('111@s.whatsapp.net')?.id === order.id, 'pending order buyer diye nai');
+    const proof = shop.attachProof(order.id, { kind: 'photo', caption: 'payment done' });
+    assert(proof.proofAt && proof.status === 'pending', 'proof pending na');
+    assert(shop.orderCardText(proof).includes('proof পাইছি, check হইতাছে'), 'buyer pending card nai');
+    assert(shop.orderTelegramText(proof).includes('Proof: পাইছি'), 'telegram proof card nai');
+    // delivery preset text + file
+    shop.setItemDelivery(0, { kind: 'text', text: 'https://example.com/file' });
+    assert(shop.itemDelivery(shop.listItems()[0]).text.includes('example.com'), 'delivery preset nai');
+    const df = shop.saveDeliveryFile(Buffer.from('hello'), 'paid.txt', 'text/plain');
+    shop.setItemDelivery(0, df);
+    assert(require('fs').existsSync(shop.deliveryFilePath(shop.itemDelivery(shop.listItems()[0]))), 'delivery file nai');
+    shop.setItemDelivery(0, null);
+    assert(!shop.itemDelivery(shop.listItems()[0]), 'delivery clear nai');
     // paid -> invoice, delivered
     const paid = shop.setOrderStatus(order.id, 'paid', 'bKash');
     assert(paid.paidAt && shop.invoiceText(paid).includes('Invoice — ' + order.id) && shop.invoiceText(paid).includes('120 টাকা') && shop.invoiceText(paid).includes('bKash') && shop.invoiceText(paid).includes('⏰ Time: 1 মাস'), 'invoice time nai');
@@ -64,6 +80,9 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
   assert(tg.includes('ধাপ 1/4') && tg.includes('ধাপ 2/4') && tg.includes('ধাপ 3/4') && tg.includes('ধাপ 4/4') && tg.includes('shop:item:skiptime'), 'telegram catalog time step nai');
   assert(read('main.js').includes('if (await handleTicTacToeMove'), 'tictactoe digit fall-through nai');
   assert(read('commands/tictactoe.js').includes('if (!room) return false'), 'tictactoe no-game false nai');
+  const shopCmd = read('commands/shop.js');
+  for (const a of ['shopProofHandle', 'deliverOrder', 'Copy Number', 'Pending —', 'catalog delivery'.split(' ')[0]]) assert(shopCmd.includes(a), 'shop cmd-e ' + a + ' nai');
+  assert(tg.includes('shop:deliveryskip:') && tg.includes('shop-delivery') && tg.includes('shop:item:delivery:'), 'telegram delivery nai');
   assert(/catalog/.test(read('commands/help.js')) && /invoice/.test(read('commands/help.js')), 'WA Help nai');
   assert(/shop:/.test(read('lib/telegramHelp.js')) && /27\. 🛒/.test(read('lib/telegramHelp.js')), 'TG Help nai');
   try { fs.rmSync(path.join(root, 'data', 'sub-97'), { recursive: true, force: true }); } catch {}

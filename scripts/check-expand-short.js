@@ -28,7 +28,7 @@ console.log('check-expand-short OK');
   const html=String(last().rich_message?.html||'').replace(/<tg-emoji[^>]*>([^<]*)<\/tg-emoji>/g,'$1');
   // Partial-first: heading + Connection + Mode visible BEFORE details row;
   // System/Bot Info/Backup only inside details, no duplicate.
-  const di=html.indexOf('<details><summary>📊 Full Status</summary>');
+  const di=html.indexOf('<details><summary>⌄ 📊 Full Status</summary>');
   assert.ok(di>0,'details row present');
   const before=html.slice(0,di), inside=html.slice(di);
   for(const sec of ['<h2>🤖 Mahiru Shiina — Status</h2>','Connection','Mode','👥 Group Mode','📥 Inbox Mode','🤖 Chatbot (Group)','📥 Inbox Chatbot'])

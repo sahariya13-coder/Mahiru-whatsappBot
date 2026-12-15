@@ -36,7 +36,7 @@ const cw = require('../lib/channelToWhatsApp');
     assert(res.results[0].sent, JSON.stringify(res));
     assert.strictEqual(sent.length, 1);
     assert(Buffer.isBuffer(sent[0][1].image));
-    assert(sent[0][1].caption.includes('*Offer*'));
+    assert(sent[0][1].caption.includes('Offer ajke sesh') && sent[0][1].caption.includes('500'), 'AI chhata lekha bad, original jabe: ' + sent[0][1].caption);
     // dedupe: same post again -> skipped
     const res2 = await cw.processChannelPost(upd, deps);
     assert.strictEqual(res2.results[0].skipped, 'duplicate');
@@ -64,8 +64,9 @@ const cw = require('../lib/channelToWhatsApp');
     // AI placeholder preserved; AI drops it -> original split fallback
     const alb = await cw.arrangeAlbumCaptions('File by MSK\nConfig : 1023-1024\nValidity 2 days high speed server',
         2, { generateReply: async (o) => ({ ok: true, text: '*File by MSK*\nConfig : __CW_CONFIG_NUMBER__\nValidity 2 days' }) });
-    assert.deepStrictEqual(alb, ['*File by MSK*\nConfig : 1023\nValidity 2 days',
-        '*File by MSK*\nConfig : 1024\nValidity 2 days']);
+    // AI 'high speed server' chhete dile strict gate original-i dibe
+    assert.deepStrictEqual(alb, ['File by MSK\nConfig : 1023\nValidity 2 days high speed server',
+        'File by MSK\nConfig : 1024\nValidity 2 days high speed server']);
     const albFb = await cw.arrangeAlbumCaptions('Config : 1023-1024 validity two days high speed',
         2, { generateReply: async () => ({ ok: true, text: 'AI number fele dise ekhane' }) });
     assert(albFb[0].includes('1023') && albFb[1].includes('1024'), JSON.stringify(albFb));

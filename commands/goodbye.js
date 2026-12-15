@@ -4,7 +4,7 @@ const { handleGoodbye } = require('../lib/welcome');
 const { isGoodByeOn, getGoodbye } = require('../lib/index');
 const { lidToMention } = require('../lib/jidHelper');
 const { formatUserLabel } = require('../lib/displayName');
-const fetch = require('node-fetch');
+// global fetch (Node 24) — node-fetch top-level require deps chara bhangto
 
 // Default goodbye message — matches the Bekar VPN screenshot format.
 // {user} = leaving member mention, {group} = group name,
@@ -129,7 +129,7 @@ async function handleLeaveEvent(sock, id, participants) {
 
                 const response = await fetch(apiUrl);
                 if (response.ok) {
-                    const imageBuffer = await response.buffer();
+                    const imageBuffer = Buffer.from(await response.arrayBuffer());
                     await sock.sendMessage(id, {
                         image: imageBuffer,
                         caption: finalMessage,

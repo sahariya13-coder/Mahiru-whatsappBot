@@ -126,7 +126,7 @@ function mockSock({ metadataFails = false } = {}) {
         //    (same root cause silently emptied receivers before).
         const gh = require('../lib/groupHistory');
         gh.recordMessage({ key: { remoteJid: G, id: 'HIST1', participant: '222222222222222@lid' },
-            message: { conversation: 'ager message' }, messageTimestamp: 1765500000 });
+            message: { conversation: 'ager message' }, messageTimestamp: Math.floor(Date.now()/1000) });
         const histCalls = [];
         const histSock = { user: { id: '8801000000000:1@s.whatsapp.net', lid: '111111111111111:1@lid' },
             sendGroupHistory: async (g, receivers, msgs) => { histCalls.push({ g, receivers, msgs }); } };
@@ -141,6 +141,11 @@ function mockSock({ metadataFails = false } = {}) {
         assert.strictEqual(selfOk, false, 'no history bundle to bot itself');
         assert.strictEqual(histCalls.length, 1);
 
+        // Leave/goodbye format
+        const gb = require('../commands/goodbye');
+        const gbText = gb.formatGoodbyeMessage(null, '@Murad', 'Bot test', '15/12/2026', '10:11:00 PM');
+        assert.ok(gbText.includes('GoodBye!! @Murad') && gbText.includes('15/12/2026 | 10:11:00 PM'), gbText);
+        assert.ok(main.includes('handleLeaveEvent(sock, id, participants)'), 'leave handler wired');
         console.log('check-welcome-join: ALL PASS');
     } finally { restore(); }
 })().catch(e => { restore(); console.error(e); process.exit(1); });

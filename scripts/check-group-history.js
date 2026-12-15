@@ -211,7 +211,7 @@ const bundle = (receivers) => ({
         sockNoStore, '120363000000000099@g.us', [{ lid: NEW }],
         { sleep: noSleep, now: 1765702000000, notifyImpl: async (t) => notices.push(t) }), false);
     assert.strictEqual(notices.length, 1);
-    assert.ok(notices[0].includes('Empty Group') && notices[0].includes('জমা নাই'),
+    assert.ok(notices[0].includes('Empty Group') && notices[0].includes('share করার মতো'),
         'no-store notice names group + reason');
 
     notices = [];
@@ -321,5 +321,13 @@ const bundle = (receivers) => ({
     assert.strictEqual(notices.length, 1);
     assert.ok(notices[0].includes('phone'), 'notice says phone fetch was tried');
 
+    // Shareable bachai: system/interactive/purano bad, text thake
+    const shareable = gh.shareableMessages([
+        msg('S1', 'hello shareable'),
+        { key: { remoteJid: G, id: 'S2' }, message: { reactionMessage: {} }, messageTimestamp: Math.floor(Date.now()/1000) },
+        { key: { remoteJid: G, id: 'S3' }, message: { viewOnceMessage: { message: { interactiveMessage: {} } } }, messageTimestamp: Math.floor(Date.now()/1000) },
+        { key: { remoteJid: G, id: 'S4' }, message: { conversation: 'purano' }, messageTimestamp: Math.floor(Date.now()/1000) - 20*24*3600 },
+    ]);
+    assert.deepStrictEqual(shareable.map(m => m.key.id), ['S1'], 'shareable bachai nai');
     console.log('check-group-history: OK');
 })().catch((e) => { console.error(e); process.exit(1); });

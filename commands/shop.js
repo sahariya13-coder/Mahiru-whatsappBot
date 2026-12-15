@@ -7,6 +7,90 @@ const slotOf = sock => sock?.__mahiruBotKind === 'sub' ? Number(sock.__mahiruSlo
 async function notify(sock, text, kb) {
   try { return await require('../lib/telegramControl').sendTelegramNotice(text, kb, { sock, force: true }); } catch { return false; }
 }
+/** Order card + payment number-e 📋 Copy Number button (tap-e copy). */
+async function sendOrderCard(sock, chatId, message, order) {
+  const nums = shop.payNumbers();
+  if (order.status === 'pending' && nums.length) {
+    try {
+      const { sendButtons } = require('../lib/waPairSystem');
+      return await sendButtons(sock, chatId, shop.orderCardText(order),
+        nums.slice(0, 3).map(n => ({ text: '📋 Copy Number', copyCode: n })), message);
+    } catch {}
+  }
+  return sock.sendMessage(chatId, { text: shop.orderCardText(order) }, message ? { quoted: message } : {});
+}
+const unwrap = m => m?.message?.ephemeralMessage?.message || m?.message?.viewOnceMessage?.message ||
+  m?.message?.viewOnceMessageV2?.message || m?.message || {};
+function mediaOf(message) {
+  const u = unwrap(message);
+  if (u.imageMessage) return { kind: 'photo', type: 'image', mime: u.imageMessage.mimetype || 'image/jpeg', caption: u.imageMessage.caption || '' };
+  if (u.documentMessage) return { kind: 'document', type: 'document', mime: u.documentMessage.mimetype || 'application/octet-stream', fileName: u.documentMessage.fileName || 'proof', caption: u.documentMessage.caption || '' };
+  if (u.videoMessage) return { kind: 'video', type: 'video', mime: u.videoMessage.mimetype || 'video/mp4', caption: u.videoMessage.caption || '' };
+  return null;
+}
+async function downloadWa(message, sock) {
+  let dl = null;
+  try { ({ downloadMediaMessage: dl } = require('@whiskeysockets/baileys')); }
+  catch { try { ({ downloadMediaMessage: dl } = require('baileys')); } catch {} }
+  if (!dl) return null;
+  return Promise.race([dl(message, 'buffer', {}, { reuploadRequest: sock?.updateMediaMessage }),
+    new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 60000))]);
+}
+/** Buyer proof (screenshot/file) -> order-e link, buyer Pending,
+ *  Telegram-e proof shoho card Paid/Cancel. */
+async function shopProofHandle(sock, chatId, message, senderId, text) {
+  if (message.key.fromMe) return false;
+  const media = mediaOf(message);
+  const t = String(text || media?.caption || '').trim();
+  const idMatch = t.match(/MSK-\d+/i);
+  let order = idMatch ? shop.getOrder(idMatch[0]) : null;
+  if (order && shop.cleanJid(order.buyerJid) !== shop.cleanJid(senderId)) order = null;
+  if (!order) order = shop.findPendingOrderByBuyer(senderId);
+  if (!order || order.status !== 'pending') return false;
+  const textProof = !media && /(proof|payment|paid|trx|টাকা পাঠা|পেমেন্ট|bKash|Nagad)/i.test(t) && t.length >= 4;
+  if (!media && !textProof) return false;
+  const updated = shop.attachProof(order.id, { kind: media ? media.kind : 'text', caption: t });
+  if (!updated) return false;
+  await sock.sendMessage(chatId, { text: `⏳ *Pending — ${updated.id}*\n\nProof পাইছি, check হইতাছে।\n• Item: ${updated.itemName}\n• দাম: ${updated.price} টাকা\nStatus: .order ${updated.id}` }, { quoted: message });
+  const card = '🧾 Payment Proof — ' + updated.id + '\n\n' + shop.orderTelegramText(updated);
+  let sent = false;
+  if (media) {
+    try {
+      const buffer = await downloadWa(message, sock);
+      if (buffer?.length) sent = await require('../lib/telegramControl').sendMediaToTelegram({
+        sock, buffer, type: media.type, caption: card, chatId, msgId: message.key.id,
+        senderName: updated.buyerLabel, text: t, participant: senderId, fromMe: false,
+        fileName: media.fileName, mimetype: media.mime, keyboard: shop.orderKeyboard(updated) });
+    } catch {}
+  }
+  if (!sent) await notify(sock, card, shop.orderKeyboard(updated));
+  return true;
+}
+/** Delivery: file/media/text/link buyer-er kache, na dile shudhu
+ *  Delivered. Item-e preset thakle auto. */
+async function deliverOrder(sock, order, delivery) {
+  const item = shop.listItems().find(i => i.id === order.itemId);
+  const d = delivery || shop.itemDelivery(item);
+  const target = String(order.buyerJid || '').endsWith('@s.whatsapp.net') ? order.buyerJid : order.chatId;
+  let sentWhat = 'none';
+  if (d?.kind === 'file' && d.fileStore) {
+    const fs = require('fs'); const filePath = shop.deliveryFilePath(d);
+    if (fs.existsSync(filePath)) {
+      const buffer = fs.readFileSync(filePath);
+      const mime = d.mime || 'application/octet-stream';
+      const payload = mime.startsWith('image/') ? { image: buffer, caption: d.caption || `📦 Delivery — ${order.id}` }
+        : mime.startsWith('video/') ? { video: buffer, caption: d.caption || `📦 Delivery — ${order.id}` }
+        : mime.startsWith('audio/') ? { audio: buffer, mimetype: mime }
+        : { document: buffer, mimetype: mime, fileName: d.fileName || 'delivery', caption: d.caption || `📦 Delivery — ${order.id}` };
+      await sock.sendMessage(target, payload); sentWhat = 'file';
+    }
+  } else if (d?.text) {
+    await sock.sendMessage(target, { text: `📦 *Delivery — ${order.id}*\n\n${d.text}` }); sentWhat = 'text';
+  }
+  const done = shop.setOrderStatus(order.id, 'delivered');
+  await sock.sendMessage(order.chatId, { text: `📦 *Order Delivered — ${order.id}*\n• Item: ${order.itemName}\nInvoice: .invoice ${order.id}` });
+  return { order: done, sentWhat };
+}
 async function sendCatalog(sock, chatId, message, senderId) {
   shop.setPendingSel(senderId, chatId);
   await sock.sendMessage(chatId, { text: shop.catalogText() }, { quoted: message });
@@ -16,7 +100,9 @@ async function sendCatalog(sock, chatId, message, senderId) {
  * true return korle main AI reply skip korbe. */
 async function shopAutoHandle(sock, chatId, message, senderId, text) {
   const t = String(text || '').trim();
-  if (!t || t.startsWith('.') || message.key.fromMe) return false;
+  if (message.key.fromMe || t.startsWith('.')) return false;
+  if (await shopProofHandle(sock, chatId, message, senderId, t)) return true;
+  if (!t) return false;
   if (shop.matchTrigger(t)) { await sendCatalog(sock, chatId, message, senderId); return true; }
   if (shop.getPendingSel(senderId, chatId)) {
     const item = shop.pickItem(t);
@@ -24,7 +110,7 @@ async function shopAutoHandle(sock, chatId, message, senderId, text) {
       shop.clearPendingSel(senderId);
       const info = await formatUserLabel(sock, senderId, { chatId, message });
       const order = shop.createOrder({ item, buyerJid: senderId, buyerLabel: info.label, chatId, slot: slotOf(sock) });
-      await sock.sendMessage(chatId, { text: shop.orderCardText(order) }, { quoted: message });
+      await sendOrderCard(sock, chatId, message, order);
       await notify(sock, shop.orderTelegramText(order), shop.orderKeyboard(order));
       return true;
     }
@@ -46,12 +132,29 @@ async function catalogCommand(sock, chatId, message, senderId, argText, isOwner)
     if (act === 'del' || act === 'delete') return send(shop.deleteTrigger(Number(r2[0]) - 1) ? '🔤 Trigger delete হইছে।' : '🔤 ওই নম্বর নাই — .catalog trigger list দেখো।');
     return send('🔤 .catalog trigger list / add / edit / del');
   }
-  if (sub === 'add' || sub === 'edit' || sub === 'del' || sub === 'delete' || sub === 'on' || sub === 'off' || sub === 'payinfo') {
+  if (sub === 'add' || sub === 'edit' || sub === 'del' || sub === 'delete' || sub === 'on' || sub === 'off' || sub === 'payinfo' || sub === 'delivery') {
     if (!isOwner) return send('🛒 Catalog item/dam শুধু Bot Owner/Sudo fix করতে পারবে — Telegram control-এও আছে।');
     if (sub === 'add') { const it = shop.addItem(restText); return send(it ? `🛒 Item add হইছে\n• ${it.name} — ${it.price} টাকা${it.duration ? ' • ⏰ ' + it.duration : ''}` : '🛒 এমনভাবে দাও: .catalog add Paid File | 100 | 1 মাস | details'); }
     if (sub === 'edit') { const [n, ...r2] = rest; const it = shop.editItem(Number(n) - 1, r2.join(' ')); return send(it ? `🛒 Item বদলাইছে\n• ${it.name} — ${it.price} টাকা${it.duration ? ' • ⏰ ' + it.duration : ''}` : '🛒 হয় নাই — .catalog দিয়া নম্বর দেখো।'); }
     if (sub === 'del' || sub === 'delete') return send(shop.deleteItem(Number(rest[0]) - 1) ? '🛒 Item delete হইছে।' : '🛒 ওই নম্বর নাই।');
-    if (sub === 'payinfo') { shop.setPayInfo(restText); return send('💳 Payment নিয়ম save হইছে — order card-এ দেখবে।'); }
+    if (sub === 'payinfo') { shop.setPayInfo(restText); return send('💳 Payment নিয়ম save হইছে — order card-এ payment number 📋 Copy Number button সহ দেখবে।'); }
+    if (sub === 'delivery') {
+      const n = Number(rest[0]) - 1; const item = shop.listItems()[n];
+      if (!item) return send('📦 .catalog delivery <item নম্বর> <text/link> — অথবা file-এ reply দিয়া .catalog delivery <নম্বর>');
+      const quoted = message.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+      if (quoted) {
+        const qm = { key: message.key, message: quoted };
+        const media = mediaOf(qm);
+        if (media) { const buf = await downloadWa(qm, sock).catch(() => null);
+          if (buf?.length) { const d = shop.saveDeliveryFile(buf, media.fileName || item.name, media.mime);
+            shop.setItemDelivery(n, d); return send(`📦 Delivery file set হইছে — *${item.name}*\nPaid হইলেই auto buyer-এর কাছে যাবে।`); } }
+      }
+      const txt = rest.slice(1).join(' ').trim();
+      if (/^(clear|del|delete|off)$/i.test(txt)) { shop.setItemDelivery(n, null); return send('📦 Delivery preset বাদ হইছে — Paid-এর পর নিজে দিতে পারবা, Skip-ও চলবে।'); }
+      if (!txt) return send('📦 .catalog delivery ' + (n + 1) + ' <text/link> — অথবা file-এ reply দিয়া এই command');
+      shop.setItemDelivery(n, { kind: 'text', text: txt });
+      return send(`📦 Delivery set হইছে — *${item.name}*\nPaid হইলেই auto buyer-এর কাছে যাবে।`);
+    }
     shop.setAutoCatalog(sub === 'on');
     return send(`🛒 Auto Catalog: ${sub === 'on' ? 'ON ✅ (trigger লিখলেই catalog)' : 'OFF ❌'}`);
   }
@@ -60,7 +163,7 @@ async function catalogCommand(sock, chatId, message, senderId, argText, isOwner)
   if (item) {
     const info = await formatUserLabel(sock, senderId, { chatId, message });
     const order = shop.createOrder({ item, buyerJid: senderId, buyerLabel: info.label, chatId, slot: slotOf(sock) });
-    await send(shop.orderCardText(order));
+    await sendOrderCard(sock, chatId, message, order);
     await notify(sock, shop.orderTelegramText(order), shop.orderKeyboard(order));
     return true;
   }
@@ -82,6 +185,13 @@ async function orderCommand(sock, chatId, message, senderId, argText, isOwner) {
     const o = shop.setOrderStatus(rest[0], sub === 'cancel' ? 'cancelled' : sub, rest.slice(1).join(' '));
     if (!o) return send('🛒 ওই Order ID নাই — .order list দেখো।');
     try { await sock.sendMessage(o.chatId, { text: sub === 'paid' ? shop.invoiceText(o) : shop.orderCardText(o) }); } catch {}
+    if (sub === 'paid') {
+      const item = shop.listItems().find(i => i.id === o.itemId);
+      if (shop.itemDelivery(item)) { const r = await deliverOrder(sock, o);
+        return send(`🛒 ${o.id} Paid ✅ — Delivery auto গেছে, এখন ${shop.statusLabel(r.order.status)}।`); }
+      return send(`🛒 ${o.id} Paid ✅ — invoice গেছে। Delivery দিতে Telegram card-এ 📦 Delivery, না দিলেও .order delivered ${o.id} চলবে।`);
+    }
+    if (sub === 'delivered') return send(`🛒 ${o.id} এখন ${shop.statusLabel(o.status)} — buyer-কে জানানো হইছে।`);
     return send(`🛒 ${o.id} এখন ${shop.statusLabel(o.status)} — buyer-কে জানানো হইছে।`);
   }
   const o = shop.getOrder(arg);
@@ -96,4 +206,4 @@ async function invoiceCommand(sock, chatId, message, senderId, argText, isOwner)
   if (!isOwner && shop.cleanJid(o.buyerJid) !== shop.cleanJid(senderId)) return send('🧾 এই invoice-টা তোমার না। নিজের Order ID দাও।');
   return send(shop.invoiceText(o));
 }
-module.exports = { shopAutoHandle, catalogCommand, buyCommand, orderCommand, invoiceCommand, sendCatalog };
+module.exports = { shopAutoHandle, shopProofHandle, deliverOrder, sendOrderCard, catalogCommand, buyCommand, orderCommand, invoiceCommand, sendCatalog };
