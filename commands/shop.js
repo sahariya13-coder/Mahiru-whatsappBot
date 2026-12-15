@@ -9,15 +9,21 @@ async function notify(sock, text, kb) {
 }
 /** Order card + payment number-e 📋 Copy Number button (tap-e copy). */
 async function sendOrderCard(sock, chatId, message, order) {
-  const nums = shop.payNumbers();
-  if (order.status === 'pending' && nums.length) {
-    try {
-      const { sendButtons } = require('../lib/waPairSystem');
-      return await sendButtons(sock, chatId, shop.orderCardText(order),
-        nums.slice(0, 3).map(n => ({ text: '📋 Copy Number', copyCode: n })), message);
-    } catch {}
+  // Plain card age (Msk 2026-12-16): interactive Copy button WhatsApp-e
+  // unsupported hoile order reply-i hariye jaito. Plain nishchit, tarpor
+  // alada bKash/Nagad Copy button — fail hoileo card thakbe.
+  const sent = await sock.sendMessage(chatId, { text: shop.orderCardText(order) }, message ? { quoted: message } : {});
+  if (order.status === 'pending') {
+    const entries = shop.payEntries ? shop.payEntries() : shop.payNumbers().map(n => ({ label: '', number: n }));
+    if (entries.length) {
+      try {
+        const { sendButtons } = require('../lib/waPairSystem');
+        await sendButtons(sock, chatId, '📋 Payment number copy koro:',
+          entries.slice(0, 3).map(e => ({ text: '📋 Copy ' + (e.label || 'Number'), copyCode: e.number })), message);
+      } catch {}
+    }
   }
-  return sock.sendMessage(chatId, { text: shop.orderCardText(order) }, message ? { quoted: message } : {});
+  return sent;
 }
 const unwrap = m => m?.message?.ephemeralMessage?.message || m?.message?.viewOnceMessage?.message ||
   m?.message?.viewOnceMessageV2?.message || m?.message || {};
