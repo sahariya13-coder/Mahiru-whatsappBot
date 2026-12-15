@@ -304,10 +304,8 @@ function startDailyBackup(sock) {
         const delay = Math.max(1000, nextMidnight.valueOf() - Date.now());
         const timer = setTimeout(async () => {
             try {
-                if (require('../lib/autoBackupGate').autoBackupAlreadySentToday('main')) {
-                    console.log('[BACKUP] Daily backup skip — aaj automatic backup file already geche.');
-                    scheduleNext(); return;
-                }
+                // Daily exempt (Msk 2026-12-15): raat 12:00 AM-er daily
+                // backup oidn age automatic backup hoileo ashbei — gate nai.
                 const result = await sendBackup(activeSock, null, 'দৈনিক');
                 require('../lib/autoBackupGate').markAutoBackupSent('main', 'daily');
                 console.log('[BACKUP] Daily backup sent:', result.fileName);
