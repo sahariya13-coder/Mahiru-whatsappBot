@@ -10,5 +10,5 @@ Next time সব command/screen এমন করেই বানানো হব
 6. বাড়তি লেখা না — শুধু main content; English command/button নাম, Bangla explanation
 7. লম্বা screen partial-first: **আগে full screen জুড়ে partial/category dropdown, তারপর Show more row** — heading-এর পরেই Show more না, inline button-ও না (⌄ details row / Telegram Show more); ছোট text-এ expand না
 8. Toggle screen-এ ON/OFF list + edit-in-place, green=ON red=OFF; time `15/12/2026, 2:10 AM` (Asia/Dhaka)
-9. **ঘর/table সাজানো** — details ঘরে ঘরে table-এ, EN/BN মিলাইয়া label (Work — কী কাজ করে / Path — কিভাবে যাবা / Who — কে পারবে); English নাম, Bangla explanation
+9. **ঘর/table সাজানো** — details ঘরে ঘরে table-এ, EN/BN মিলাইয়া label (Work — কী কাজ করে / Path — কিভাবে যাবা / Who — কে পারবে); English নাম, Bangla explanation; **পুরা text, অর্ধেক/truncate (…) না** — লম্বা details complete রাইখাই ছোট কইরা লিখবা যাতে এক message-এ ধরে
 10. **Show more সবসময় full screen-এর পর** (Msk 2026-12-16) — লম্বা screen-এ প্রথমে full screen partial, তারপর Show more row; Help-এ category dropdown row full screen জুড়ে, তারপর Show more

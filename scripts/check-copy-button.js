@@ -66,7 +66,8 @@ assert.ok(tg.includes('helpChunks'), 'Help ek message chunk nai');
 assert.ok(tg.includes('opts.noNavFooter ? keyboard : withNavFooter(keyboard)'), 'send noNavFooter mane na');
 console.log('check-copy-button help-style ok');
 
-// Help EK message-e, button chara (Msk 2026-12-16: "alada
+// Help EK message-e, button chara, ghor/table-e puro text
+// (Msk 2026-12-16: "alada
 // alada kore ase kn, ek message-e thakbo"): sob role-e chunk
 // matro 1ta, rich limit-e, sob item naam ache, buttons khali,
 // category dropdown (boro role) / item dropdown table (chhoto).
@@ -94,6 +95,15 @@ console.log('check-copy-button help-style ok');
         assert.strictEqual(names.length, help.helpCounts(role, tc2.helpTgCats()).items);
         for (const n of names)
             assert.ok(ch.html.includes(n.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')), role + ' help-e item nai: ' + n);
+        // Ghor/table-e puro text (Msk 2026-12-16: "text ordhek
+        // ase baki gulo koi"): table ache, truncate … nai,
+        // prottek item-er complete work html-e ache.
+        assert.ok(ch.html.includes('<table'), role + ' help-e ghor/table nai');
+        assert.ok(!ch.html.includes('…'), role + ' help-e truncate … ache');
+        const escH = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        for (const sec of help.helpCategories(role, tc2.helpTgCats()))
+            for (const it of sec.items)
+                assert.ok(ch.html.includes(escH(it.work)), role + ' help-e puro work nai: ' + it.name);
     }
     // Version sob jaygay ek (Msk 2026-12-16: 3.0.10 -> porerta)
     const settings = require('../settings');
