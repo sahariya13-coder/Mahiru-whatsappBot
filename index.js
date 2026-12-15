@@ -657,6 +657,12 @@ async function createXeonBotInc() {
             const mode = require('./lib/mainBotPower').getMode();
             if (mode === 'off') return;
             if (mode === 'silent') {
+                // Record group history even while silent (no reply is
+                // sent): otherwise the store stays empty and the first
+                // join after switching back ON gets no history bundle.
+                for (const mek of chatUpdate.messages || []) {
+                    try { require('./lib/groupHistory').recordMessage(mek, XeonBotInc); } catch {}
+                }
                 const so = require('./lib/silentOwner');
                 chatUpdate = { ...chatUpdate, messages: (chatUpdate.messages || []).filter(m => so.looksLikeCommand(m)) };
                 if (!chatUpdate.messages.length) return;

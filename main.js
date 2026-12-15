@@ -3488,7 +3488,23 @@ async function handleGroupParticipantUpdate(sock, update) {
     return require('./lib/botScope').runWithSock(sock, () => handleGroupParticipantUpdateScoped(sock, update));
 }
 async function handleGroupParticipantUpdateScoped(sock, update) {
-    try { if (require('./lib/botMode').isWhatsAppSilentSock(sock)) return; } catch {}
+    // Silent ON: welcome/leave/notices stay off, but the official
+    // history bundle still goes automatically on a real join (Msk
+    // 2026-12-15). Full OFF: socket is closed, nothing goes.
+    try {
+        const powerMode = require('./lib/botMode').modeForSock(sock);
+        if (powerMode === 'off') return;
+        if (powerMode === 'silent') {
+            const { id, participants, action, source } = update || {};
+            const a = String(action || '').trim().toLowerCase();
+            if ((a === 'add' || a === 'invite') && source !== 'groups.upsert' &&
+                typeof id === 'string' && id.endsWith('@g.us')) {
+                try { await require('./lib/groupHistory').sendHistoryToNewMembers(sock, id, participants); }
+                catch (e) { console.error('[GROUP HISTORY] silent join send failed:', e?.message || e); }
+            }
+            return;
+        }
+    } catch {}
     try {
         const { id, participants, action, author, source, subject: eventGroupName } = update || {};
         const actionName = String(action || '').trim().toLowerCase();
@@ -3752,14 +3768,23 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
             return;
         }
 
-        if (isPublic && (actionName === 'add' || actionName === 'invite') && source !== 'groups.upsert') {
+        if ((actionName === 'add' || actionName === 'invite') && source !== 'groups.upsert') {
             // groups.upsert contains the full existing member snapshot, not a list of new joiners.
             // Welcome messages must only run for real participant-join events.
             // Each step guarded separately: a transient Connection Closed in
             // one must not block the others.
-            try { await handleJoinEvent(sock, id, participants); }
-            catch (e) { console.error('[WELCOME] join handler failed:', e?.message || e); }
-            try { await require('./lib/groupHistory').sendHistoryToNewMembers(sock, id, participants); } catch {}
+            // Welcome stays public-mode only, but the official history
+            // bundle must go automatically on every real join (Msk
+            // 2026-12-15 screenshot: private mode left WhatsApp showing
+            // the manual "Send message history" prompt, nothing sent).
+            // Silent is handled at the top (history only); Full OFF
+            // returned there too, so this path is normal ON only.
+            if (isPublic) {
+                try { await handleJoinEvent(sock, id, participants); }
+                catch (e) { console.error('[WELCOME] join handler failed:', e?.message || e); }
+            }
+            try { await require('./lib/groupHistory').sendHistoryToNewMembers(sock, id, participants); }
+            catch (e) { console.error('[GROUP HISTORY] join send failed:', e?.message || e); }
         }
 
         if (actionName === 'remove' || actionName === 'leave') {
@@ -3775,11 +3800,13 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
         try {
             const { id, participants, action, source } = update || {};
             const a = String(action || '').trim().toLowerCase();
-            if (privateMode.modeFromData(botAccessData(sock), true) === 'public' &&
-                (a === 'add' || a === 'invite') && source !== 'groups.upsert' &&
+            if ((a === 'add' || a === 'invite') && source !== 'groups.upsert' &&
                 typeof id === 'string' && id.endsWith('@g.us')) {
-                await handleJoinEvent(sock, id, participants);
-                try { await require('./lib/groupHistory').sendHistoryToNewMembers(sock, id, participants); } catch {}
+                if (privateMode.modeFromData(botAccessData(sock), true) === 'public') {
+                    await handleJoinEvent(sock, id, participants);
+                }
+                try { await require('./lib/groupHistory').sendHistoryToNewMembers(sock, id, participants); }
+                catch (e) { console.error('[GROUP HISTORY] fallback join send failed:', e?.message || e); }
             }
         } catch (e) { console.error('[WELCOME] fallback join handler failed:', e?.message || e); }
     }

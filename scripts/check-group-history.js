@@ -192,5 +192,65 @@ const bundle = (receivers) => ({
         { sleep: noSleep, backoffDelays: [0, 0] }), true);
     assert.strictEqual(flaky, 2);
 
+    // 8. No stored messages / no receivers / no sendGroupHistory:
+    //    never silent — one throttled Telegram reason notice each.
+    notices = [];
+    const sockNoStore = {
+        user: { id: BOT },
+        groupMetadata: async () => ({ subject: 'Empty Group', participants: [{ id: BOT }, { lid: NEW }] }),
+        sendGroupHistory: async () => { throw new Error('must not send without messages'); },
+    };
+    assert.strictEqual(await gh.sendHistoryToNewMembers(
+        sockNoStore, '120363000000000099@g.us', [{ lid: NEW }],
+        { sleep: noSleep, now: 1765702000000, notifyImpl: async (t) => notices.push(t) }), false);
+    assert.strictEqual(notices.length, 1);
+    assert.ok(notices[0].includes('Empty Group') && notices[0].includes('জমা নাই'),
+        'no-store notice names group + reason');
+
+    notices = [];
+    assert.strictEqual(await gh.sendHistoryToNewMembers(
+        sockOk, G, [{ unknownField: 'x' }],
+        { sleep: noSleep, now: 1765702000000, notifyImpl: async (t) => notices.push(t) }), false);
+    assert.strictEqual(notices.length, 1);
+    assert.ok(notices[0].includes('পরিচয়'), 'no-receiver notice explains');
+
+    notices = [];
+    assert.strictEqual(await gh.sendHistoryToNewMembers(
+        { user: { id: BOT } }, G, [{ lid: NEW }],
+        { sleep: noSleep, now: 1765702000000, notifyImpl: async (t) => notices.push(t) }), false);
+    assert.strictEqual(notices.length, 1);
+    assert.ok(notices[0].includes('sendGroupHistory'), 'unavailable notice explains');
+
+    // 9. participantAlt-only identity resolves as a receiver.
+    let altSent = null;
+    const sockAlt = {
+        user: { id: BOT },
+        groupMetadata: async () => ({
+            subject: 'Test Group', memberShareGroupHistoryMode: 'all_member_share',
+            participants: [{ id: BOT }, { participantAlt: NEW }],
+        }),
+        sendGroupHistory: async (jid, receivers) => { altSent = receivers; return bundle(receivers); },
+    };
+    assert.strictEqual(await gh.sendHistoryToNewMembers(
+        sockAlt, G, [{ participantAlt: NEW }], { sleep: noSleep }), true);
+    assert.deepStrictEqual(altSent, [NEW]);
+
+    // 10. Join handler: history bundle is NOT gated on public mode
+    //     (private mode left the manual prompt, Msk 2026-12-15);
+    //     welcome still is.
+    const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+    assert.ok(!/if \(isPublic && \(actionName === 'add'/.test(mainSrc),
+        'history send must not be inside the isPublic gate');
+    assert.ok(/if \(isPublic\) \{\s*\n\s*try \{ await handleJoinEvent/.test(mainSrc),
+        'welcome stays public-only');
+    // Silent ON: history only, welcome off. Full OFF: nothing.
+    assert.ok(/powerMode === 'silent'[\s\S]{0,600}sendHistoryToNewMembers/.test(mainSrc),
+        'silent mode still sends history bundle');
+    assert.ok(/powerMode === 'off'\) return;/.test(mainSrc),
+        'full OFF sends nothing');
+    const subSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'subBots.js'), 'utf8');
+    assert.ok(/group-participants\.update[\s\S]{0,200}getSubBotMode\(slot\) === 'off'/.test(subSrc),
+        'sub silent reaches participant handler, sub OFF does not');
+
     console.log('check-group-history: OK');
 })().catch((e) => { console.error(e); process.exit(1); });
