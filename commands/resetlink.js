@@ -28,9 +28,10 @@ async function resetlinkCommand(sock, chatId, senderId) {
         const newCode = await sock.groupRevokeInvite(chatId);
         
         // Send the new link
-        await sock.sendMessage(chatId, { 
-            text: `✅ গ্রুপের লিংক সফলভাবে রিসেট হয়েছে\n\n📌 নতুন লিংক:\nhttps://chat.whatsapp.com/${newCode}`
-        });
+        const link = `https://chat.whatsapp.com/${newCode}`;
+        await require('../lib/waPairSystem').sendButtons(sock, chatId,
+            `✅ গ্রুপের লিংক সফলভাবে রিসেট হয়েছে\n\n📌 নতুন লিংক:\n${link}`,
+            [{ text: '📋 Copy Link', copyCode: link }]);
 
     } catch (error) {
         console.error('Error in resetlink command:', error);

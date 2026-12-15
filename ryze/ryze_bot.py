@@ -1714,6 +1714,13 @@ def pbtn(text, **kwargs):
                 s = s.rstrip()[:t_matched.start()].rstrip() or t_matched.group(1)
     return InlineKeyboardButton(s, icon_custom_emoji_id=icon_id, **kwargs)
 
+def copy_btn(label, text):
+    """Copy button (Msk screenshot 2026-12-15): 📋 Copy <jinish>,
+    click-ei copy (Telegram copy_text). Sob copy jaygay ei design."""
+    b = InlineKeyboardButton("📋 Copy " + label)
+    b.copy_text = {"text": str(text or "")}
+    return b
+
 def _gridify(markup):
     """Video style: pair short single buttons into 2-col grid; primary/url/long stay full width."""
     try:
@@ -1728,7 +1735,7 @@ def _gridify(markup):
             if len(row)==1:
                 b=row[0]; label=str(getattr(b,"text","") or "")
                 cb=str(getattr(b,"callback_data","") or "")
-                if getattr(b,"url",None) or len(label)>26 or cb in ("main_menu","close_message","nav_back") or cb.startswith(("exec_buy_","claim_")):
+                if getattr(b,"url",None) or getattr(b,"copy_text",None) or len(label)>26 or cb in ("main_menu","close_message","nav_back") or cb.startswith(("exec_buy_","claim_")):
                     flush(); rows.append(row)
                 elif pending is None: pending=b
                 else: rows.append([pending,b]); pending=None
@@ -1947,7 +1954,7 @@ def _markup_dict(markup):
         out = []
         for b in row:
             d = {"text": getattr(b, "text", "")}
-            for k in ("callback_data", "url", "style", "icon_custom_emoji_id"):
+            for k in ("callback_data", "url", "style", "icon_custom_emoji_id", "copy_text"):
                 v = getattr(b, k, None)
                 if v: d[k] = v
             out.append(d)
@@ -4399,6 +4406,7 @@ def expire_overdue_subscriptions(now_ts=None):
             f"💡 <i>{L(lang, f'Invite {get_required_referrals()} friends (who join the channels) to unlock another {SUBSCRIPTION_DAYS} days of Login & Auto-Claim!', f'আবার {days_bn} দিনের লগইন ও অটো-ক্লেইম চালু করতে {to_bn_digits(get_required_referrals())} জন বন্ধুকে আপনার লিংক থেকে চ্যানেলে জয়েন করান!')}</i>"
         )
         mk = InlineKeyboardMarkup()
+        mk.row(copy_btn("Link", ref_link))
         mk.row(pbtn(L(lang, "🚀 Share Invite Link", "🚀 ইনভাইট লিংক শেয়ার করুন"), url=share_url, style="success"))
         mk.row(pbtn(L(lang, "🔄 Check Progress", "🔄 প্রোগ্রেস দেখুন"), callback_data="refer_menu", style="primary"))
         safe_telegram_call(bot.send_message, uid, msg_txt, reply_markup=mk, user_id=uid, raise_on_other=False)
@@ -4812,6 +4820,7 @@ def show_referral_view(chat_id, user, message_id=None, gate_notice=False, expire
     )
 
     markup = InlineKeyboardMarkup()
+    markup.row(copy_btn("Link", ref_link))
     markup.row(pbtn(L(lang, "🚀 Share Referral Link", "🚀 রেফারেল লিংক শেয়ার করুন"), url=share_url, style="success"))
     markup.row(pbtn(L(lang, "🔄 Refresh Progress", "🔄 প্রোগ্রেস রিফ্রেশ"), callback_data="refer_menu", style="primary"))
     if sub_active and not is_logged_in:
