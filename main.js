@@ -452,26 +452,26 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
         // Messages that arrive while the socket was reconnecting come as
         // 'append' (history sync), not 'notify'. They must still be stored
         // (view-once media is lost if missed) — but never command-processed.
-        if (type === 'append') {
+        if (type === 'append') { console.log('[INCOMING] stage=append-store-only');
             for (const m of messages || []) {
                 if (m?.message) await storeMessage(sock, m);
             }
             return;
         }
-        if (type !== 'notify') return;
+        if (type !== 'notify') { console.log('[INCOMING] stage=drop-non-notify type=' + type); return; }
         // Session gate (Msk 2026-12-13 15:30): paired session na thakle
         // WhatsApp command cholbe na. Unauthenticated socket theke asha
         // message command-process hobe na (pairing Telegram thekei hobe).
         if (sock?.authState?.creds && sock.authState.creds.registered === false) {
-            if (sock?.__mahiruBotKind === 'sub') console.log(`[SUBBOT ${sock.__mahiruSlot}] Message ignored: session registered na (pairing baki)`);
+            console.log('[INCOMING] stage=drop-unregistered');
             return;
         }
-        if (!sock?.user?.id && sock?.authState?.creds) return;
+        if (!sock?.user?.id && sock?.authState?.creds) { console.log('[INCOMING] stage=drop-no-sock-user'); return; }
 
         const message = messages[0];
-        if (!message?.message) return;
+        if (!message?.message) { console.log('[INCOMING] stage=drop-no-message'); return; }
         // Ignore duplicate delivery before any side effects or AI processing.
-        if (isDuplicateIncomingMessage(message, sock)) return;
+        if (isDuplicateIncomingMessage(message, sock)) { console.log('[INCOMING] stage=drop-duplicate'); return; }
         // Detect known bot-library message IDs before ordinary command processing.
         if (await antibotCommand.handleAntibotDetection(sock, message)) return;
 
@@ -586,6 +586,7 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
 
         let userMessage = String(rawText || '').toLowerCase().replace(/\.\s+/g, '.').trim();
 
+        console.log('[INCOMING] stage=reached-handler group=' + isGroup + ' privateBlocked=' + privateBlocked + ' hasText=' + !!rawText);
         // Copy visible fallback tap (via none LID): token millei
         // code alada plain message-e, long-press copy. Private
         // mode-eo cholbe — button-ta bot-i oi chat-e pathaise.

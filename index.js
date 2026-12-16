@@ -544,6 +544,10 @@ async function createXeonBotInc() {
             markOnlineOnConnect: true,
             generateHighQualityLinkPreview: true,
             syncFullHistory: false,
+            // BaileysX default shouldSyncHistoryMessage syncFullHistory
+            // mane na (RECENT-eo true) — event buffer history wait-e
+            // atke thakte pare. Explicit bondho, ager intent-i.
+            shouldSyncHistoryMessage: () => false,
             getMessage: async (key) => {
                 let jid = jidNormalizedUser(key.remoteJid)
                 let msg = await store.loadMessage(jid, key.id)
@@ -653,6 +657,10 @@ async function createXeonBotInc() {
 
     // Message handling
     XeonBotInc.ev.on('messages.upsert', async chatUpdate => {
+        // Diagnostic (Msk live 2026-12-16 6:44 PM buyer single tick,
+        // log-e kichui nai): incoming event ashle stage log, content/
+        // number na. Log na ashle message socket porjonto pouchay nai.
+        try { const m0=(chatUpdate.messages||[])[0]; console.log('[INCOMING] main upsert type='+(chatUpdate.type||'?')+' count='+((chatUpdate.messages||[]).length)+' fromMe='+!!m0?.key?.fromMe+' group='+String(m0?.key?.remoteJid||'').endsWith('@g.us')+' hasMsg='+!!m0?.message); } catch {}
         // Silent ON: normal/sudo complete silence, owner command cholbe
         // (main.js owner verify kore). Full OFF-e kichui na.
         try {
