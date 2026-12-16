@@ -648,6 +648,7 @@ async function createXeonBotInc() {
         })
 
     store.bind(XeonBotInc.ev)
+    try { require('./lib/mahiruCore').bindLidMapping(XeonBotInc.ev); } catch {}
     try { require('./lib/groupHistory').bindHistorySync(XeonBotInc); } catch {}
 
     // Message handling
@@ -768,7 +769,7 @@ async function createXeonBotInc() {
     XeonBotInc.ev.on('contacts.update', update => {
         for (let contact of update) {
             let id = XeonBotInc.decodeJid(contact.id)
-            if (store && store.contacts) store.contacts[id] = { id, name: contact.notify }
+            if (store && store.contacts) store.contacts[id] = { ...(store.contacts[id] || {}), id, name: contact.notify || store.contacts[id]?.name || '', ...(contact.phoneNumber ? { phoneNumber: contact.phoneNumber } : {}), ...(contact.lid ? { lid: contact.lid } : {}) }
         }
     })
 

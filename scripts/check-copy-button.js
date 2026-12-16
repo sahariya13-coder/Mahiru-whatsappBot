@@ -98,6 +98,53 @@ console.log('check-copy-button ok');
     assert.ok(fs.readFileSync('main.js', 'utf8')
         .includes('registerLidMapping(message)'),
         'main incoming LID alt save kore na');
+    // via none regression (Msk live log 2026-12-16 2:27 PM:
+    // chat lid target same via none — alt/signal/lid_map/session
+    // kono source-ei PN chilo na). PN capture gap fix:
+    // senderPn candidates, contact pair preserve, lid-mapping
+    // event bind, negative cache TTL, group participant scan.
+    r = await resolveCopyTarget(sockNull, lid,
+        { key: { remoteJid: lid, senderPn: '8801000000000@s.whatsapp.net', fromMe: false } });
+    assert.strictEqual(r.via, 'alt', 'senderPn diye resolve hoilo na');
+    const sockContact = { signalRepository: { lidMapping: {
+        getPNForLID: async () => null, storeLIDPNMappings: async () => {} } },
+        store: { contacts: { x: { id: lid, lid, phoneNumber: '8801000000000@s.whatsapp.net' } } } };
+    r = await resolveCopyTarget(sockContact, '123456789012346@lid', null);
+    assert.strictEqual(r.via, 'none', 'onno LID contact-e bhul PN gelo');
+    sockContact.store.contacts.x = { id: '123456789012346@lid', lid: '123456789012346@lid',
+        phoneNumber: '8801000000000@s.whatsapp.net' };
+    r = await resolveCopyTarget(sockContact, '123456789012346@lid', null);
+    assert.strictEqual(r.via, 'contact', 'contact pair diye resolve hoilo na');
+    const sockGroup = { signalRepository: { lidMapping: {
+        getPNForLID: async () => null, storeLIDPNMappings: async () => {} } },
+        groupFetchAllParticipating: async () => ({ g: { participants: [
+            { id: '123456789012347@lid', lid: '123456789012347@lid',
+              phoneNumber: '8801000000000@s.whatsapp.net' }] } }) };
+    r = await resolveCopyTarget(sockGroup, '123456789012347@lid', null);
+    assert.strictEqual(r.via, 'group', 'group participant phoneNumber diye resolve hoilo na');
+    const core = require('../lib/mahiruCore');
+    let lidHandler = null;
+    core.bindLidMapping({ on: (ev, fn) => { if (ev === 'lid-mapping.update') lidHandler = fn; } });
+    assert.ok(lidHandler, 'lid-mapping.update bind nai');
+    lidHandler({ lid: '123456789012348@lid', pn: '8801000000000@s.whatsapp.net' });
+    assert.strictEqual(core.resolvePhone('123456789012348@lid'), '8801000000000',
+        'lid-mapping event pair lid_map-e save hoilo na');
+    core.registerLidMapping({ key: { remoteJid: '123456789012349@lid',
+        senderPn: '8801000000000@s.whatsapp.net', fromMe: false } });
+    assert.strictEqual(core.resolvePhone('123456789012349@lid'), '8801000000000',
+        'senderPn pair save hoilo na');
+    const mainSrc = fs.readFileSync('main.js', 'utf8');
+    assert.ok(mainSrc.includes('message.key?.senderPn') &&
+        mainSrc.includes('message.key?.participantPn'),
+        'main sender candidates-e senderPn/participantPn nai');
+    const storeSrc = fs.readFileSync('lib/lightweight_store.js', 'utf8');
+    assert.ok(storeSrc.includes('phoneNumber') && storeSrc.includes('registerContactPair'),
+        'slimContact phoneNumber/lid preserve kore na');
+    assert.ok(fs.readFileSync('lib/jidHelper.js', 'utf8').includes('NEGATIVE_CACHE_TTL_MS'),
+        'jidHelper negative cache TTL nai');
+    assert.ok(fs.readFileSync('index.js', 'utf8').includes('bindLidMapping') &&
+        fs.readFileSync('lib/subBots.js', 'utf8').includes('bindLidMapping'),
+        'main/sub lid-mapping bind nai');
     console.log('check-copy-button lid-pn ok');
 })().catch(e => { console.error(e); process.exit(1); });
 

@@ -508,6 +508,12 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
         const senderIdentityCandidates = [
             message.key?.participantAlt,
             message.key?.remoteJidAlt,
+            // senderPn/participantPn (Msk live log 2026-12-16 via none):
+            // alt khali thakleo PN ekhane thakte pare — na nile
+            // buyerKeys-e PN jaito na, Copy card LID-tei relay hoito.
+            message.key?.participantPn,
+            message.key?.senderPn,
+            message?.senderPn,
             message.key?.participant,
             message.key?.remoteJid
         ].filter(value => typeof value === 'string' && value.trim() &&
