@@ -138,17 +138,21 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     assert.strictEqual(await updateOrderCard(sockFail, cancelled), 'sent', 'edit fail-e notun message nai');
     assert(calls2.length === 2 && !calls2[1].edit && calls2[1].text.includes('Cancelled'), 'fallback notun card thik na');
     assert.strictEqual(shop.getOrder(o2.id).cardKey.id, 'NEW2', 'fallback card key save nai');
-    // Order card plain AGE nishchit (interactive DM-e invisible live
-    // fail 3:43 AM), tarpor Copy button card, plain number alada na
+    // Order card + native cta_copy EK-I message-e (Msk live
+    // 2026-12-16 5:51 PM: alada fallback message, tap-e reply bad)
     shop.setPayInfo('bKash Personal: 01700000000');
     const o3 = shop.createOrder({ item: shop.listItems()[0], buyerJid: '111@s.whatsapp.net', buyerLabel: '@user', chatId: '111@s.whatsapp.net', slot: 97 });
-    const sentMsgs = [];
+    const sentMsgs = [], relays = [];
     const sockCard = { user: { id: '999@s.whatsapp.net' },
-      sendMessage: async (jid, c) => { sentMsgs.push(c); return { key: { id: 'CARD3', remoteJid: jid } }; } };
+      sendMessage: async (jid, c) => { sentMsgs.push(c); return { key: { id: 'CARD3', remoteJid: jid } }; },
+      relayMessage: async (jid, m, o) => { relays.push([jid, m, o]); } };
     await require('../commands/shop').sendOrderCard(sockCard, '111@s.whatsapp.net', null, o3);
-    assert(sentMsgs.length >= 1, 'order card jay nai');
-    assert(sentMsgs[0].text.includes('*Order*') && !sentMsgs[0].text.includes(o3.id), 'plain order card age nai / proof-er age ID geche');
-    assert(!sentMsgs.some(c => /^\d+$/.test(String(c.text || '').trim())), 'plain number alada message geche');
+    assert.strictEqual(relays.length, 1, 'order Copy ek message-e na');
+    assert.strictEqual(sentMsgs.length, 0, 'alada plain/fallback message gelo');
+    const im3 = relays[0][1].interactiveMessage;
+    assert(im3.body.text.includes('*Order*') && !im3.body.text.includes(o3.id), 'order text same message-e nai / proof-er age ID geche');
+    assert(im3.nativeFlowMessage.buttons.length >= 1 &&
+      im3.nativeFlowMessage.buttons.every(b => b.name === 'cta_copy'), 'native cta_copy nai');
     // Proof identity flip: order PN-e, proof LID candidate-eo match
     const o4 = shop.createOrder({ item: shop.listItems()[0], buyerJid: '222@s.whatsapp.net', buyerLabel: '@user', chatId: '222@s.whatsapp.net', slot: 97, buyerCands: ['333@lid', '222@s.whatsapp.net'] });
     assert.strictEqual(shop.findPendingOrderByBuyer('333@lid', ['222@s.whatsapp.net'], '222@s.whatsapp.net')?.id, o4.id, 'proof identity flip match nai');
@@ -172,7 +176,7 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     'catalog select tictactoe/stepFlow-er age na');
   assert(read('commands/tictactoe.js').includes('if (!room) return false'), 'tictactoe no-game false nai');
   const shopCmd = read('commands/shop.js');
-  for (const a of ['shopProofHandle', 'deliverOrder', 'Copy ', 'orderCopyButtons', 'plain order card AGE nishchit', 'sendButtons', 'noSeparateFallback', 'updateOrderCard', 'Pending —', 'catalog delivery'.split(' ')[0]]) assert(shopCmd.includes(a), 'shop cmd-e ' + a + ' nai');
+  for (const a of ['shopProofHandle', 'deliverOrder', 'Copy ', 'orderCopyButtons', 'same-message native cta_copy', 'sendButtons', 'noSeparateFallback', 'updateOrderCard', 'Pending —', 'catalog delivery'.split(' ')[0]]) assert(shopCmd.includes(a), 'shop cmd-e ' + a + ' nai');
   assert(!shopCmd.includes('sendInteractiveCard'), 'order Copy button ekhono bhul header/footer path-e');
   assert(main.includes('Payment proof FIRST') && main.includes('shopProofHandle(sock, chatId, message, senderId, rawText, senderIdentityCandidates)'), 'main-e proof-first hook nai');
   assert(shopCmd.indexOf('WhatsApp report AGE') < shopCmd.indexOf('sendMediaToTelegram'), 'WhatsApp report Telegram-er age na');

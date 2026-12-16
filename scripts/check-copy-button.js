@@ -30,10 +30,11 @@ for (const f of ['lib/waPairSystem.js', 'lib/buttonEngine.js', 'lib/channelToWha
     assert.ok(src.includes('copy_code:'), f + ' cta_copy copy_code nai');
 }
 const shopCmdSrc = fs.readFileSync('commands/shop.js', 'utf8');
-// Plain order card AGE nishchit (interactive DM-e invisible live
-// fail 3:43 AM), tarpor Copy button, plain number alada na
-assert.ok(shopCmdSrc.includes('sendButtons') && shopCmdSrc.includes('plain order card AGE nishchit') && shopCmdSrc.includes('noSeparateFallback'),
-    'shop order card plain-first + proven DM button nai');
+// Order card + native cta_copy EK-I message-e (Msk live
+// 2026-12-16 5:51 PM: alada message-e fallback button, tap-e
+// reply — oita bad, ekhon same-message native copy)
+assert.ok(shopCmdSrc.includes('sendButtons') && shopCmdSrc.includes('same-message native cta_copy') && shopCmdSrc.includes('noSeparateFallback'),
+    'shop order card same-message native Copy nai');
 assert.ok(!shopCmdSrc.includes('sendInteractiveCard'), 'order Copy button bhul header/footer path-e roye geche');
 assert.ok(!shopCmdSrc.includes('plain number alada message-e fallback'),
     'shop-e alada plain number fallback roye geche');
@@ -48,7 +49,8 @@ const waPairSrc = fs.readFileSync('lib/waPairSystem.js', 'utf8');
 // actual_actors/host_storage/privacy_mode_ts + v9/mixed +
 // quality_control, bot/viewOnce/messageParamsJson na.
 // 1 copy/message split + PN target ager motoi, group unchanged.
-assert.ok(waPairSrc.includes('private copy split 1-per-message') &&
+assert.ok(!waPairSrc.includes('private copy split 1-per-message') &&
+    !waPairSrc.includes('private via-none visible fallback') &&
     waPairSrc.includes('buttons.every(b => b.copyCode)') &&
     waPairSrc.includes('Itsukichann/Baileys fork diff') &&
     waPairSrc.includes("actual_actors: '2', host_storage: '2'") &&
@@ -57,7 +59,7 @@ assert.ok(waPairSrc.includes('private copy split 1-per-message') &&
     waPairSrc.includes('nativeFlowMessage: { buttons: flowButtons }') &&
     waPairSrc.includes('target = preResolved.target') &&
     !waPairSrc.includes("tag: 'bot'"),
-    'Catalog DM Copy itsuki-node 1-per-message nai');
+    'Catalog DM Copy itsuki-node same-message nai');
 const storeSrc = fs.readFileSync('lib/lightweight_store.js', 'utf8');
 assert.ok(storeSrc.includes('pnJid') && storeSrc.includes('lidJid') &&
     storeSrc.includes('registerChatPair') &&
@@ -71,7 +73,7 @@ assert.ok(storeSrc.includes('pnJid') && storeSrc.includes('lidJid') &&
 assert.ok(waPairSrc.includes('private mixed split') &&
     waPairSrc.includes('buttons.filter(b => b.copyCode)') &&
     waPairSrc.includes('getPNForLID') &&
-    waPairSrc.includes('[COPY] private itsuki-node relay'),
+    waPairSrc.includes('[COPY] private native cta_copy itsuki-node relay'),
     'pair mixed Copy split + PN target nai');
 const chanSrc = fs.readFileSync('lib/channelToWhatsApp.js', 'utf8');
 assert.ok(chanSrc.includes("content: [{ tag: 'native_flow', attrs: { v: '9', name: 'mixed' } }]") &&
@@ -257,7 +259,7 @@ console.log('check-copy-button help-style ok');
 
 // Catalog manual Copy Button system + DM variant (Msk 2026-12-16
 // 12:35 PM live fail): quote chara, LID hoile PN target, log-e chat type
-assert.ok(shopCmdSrc.includes('orderCopyButtons()') && shopCmdSrc.includes('getPNForLID') &&
+assert.ok(shopCmdSrc.includes('orderCopyButtons()') && shopCmdSrc.includes('altJids') &&
     shopCmdSrc.includes("entries.slice(0, 6), null"), 'order Copy DM variant fix nai');
 assert.ok(tg.includes('shop:copybtn') && tg.includes('shop-copybtn-add-text') &&
     tg.includes('Seed (auto'), 'Telegram Catalog Copy Button edit system nai');
@@ -275,13 +277,12 @@ assert.ok(!tg.includes('Copy Button Add — ধাপ 1/2') &&
     'Catalog Copy purano dhap-retype flow roye geche');
 console.log('check-copy-button catalog manual ok');
 
-// LID diagnostic + visible fallback (Msk approval 2026-12-16):
-// sob shape LID DM-e live fail, relay 2/2 via none. via none
-// hoile proven quick_reply fallback button, tap-e code plain
-// alada message-e; PN paile native cta_copy PN target-ei.
+// Native cta_copy, fallback reply bad (Msk live 2026-12-16
+// 5:51 PM): via none hoileo quick_reply fallback na, native
+// cta_copy ek-i message-e; purano fallback tap handler roilo.
 // Owner diag eki card PN+LID duita target-e forceNative.
-assert.ok(waPairSrc.includes('private via-none visible fallback') &&
-    waPairSrc.includes("preResolved?.via === 'none'") &&
+assert.ok(!waPairSrc.includes('private via-none visible fallback') &&
+    !waPairSrc.includes("'.copyfallback:' + token") &&
     waPairSrc.includes('handleCopyFallback') &&
     waPairSrc.includes('[COPYDIAG]') &&
     waPairSrc.includes('forceNative'),
@@ -310,23 +311,29 @@ console.log('check-copy-button itsuki-node ok');
     assert.strictEqual(await wa.handleCopyFallback(
         { sock, chatId: '123@lid', rawText: '.copyfallback:' + 'b'.repeat(24) }), true);
     assert.ok(sent[0][1].includes('সময় শেষ'), 'bhul token-e code gelo');
-    // Functional: private quick_reply fallback + PN cta_copy
-    // itsuki-node relay-e jabe — biz attrs + quality_control,
-    // bot/viewOnce na, target PN.
+    // Functional: LID via none hoileo 2ta native cta_copy EK-I
+    // message-e (fallback quick_reply/reply na) + PN cta_copy
+    // itsuki-node relay-e — biz attrs + quality_control,
+    // bot/viewOnce na.
     const calls = [];
     const sock2 = { user: { id: '8801000000000@s.whatsapp.net' },
         sendMessage: async () => { throw new Error('private sendMessage hoilo'); },
         relayMessage: async (c, m, o) => { calls.push([c, m, o]); } };
-    let r2 = await wa.sendButtons(sock2, '123456789012360@lid', 'body',
-        [{ text: '📋 Copy bKash', id: '.copyfallback:' + 'c'.repeat(24) }], null,
-        { _split: true, noSeparateFallback: true });
-    assert.strictEqual(r2.mode, 'button', 'itsuki quick_reply fail');
+    let r2 = await wa.sendButtons(sock2, '123456789012360@lid', 'order body',
+        [{ text: '📋 Copy bKash', copyCode: '01000000000' },
+         { text: '📋 Copy Nagad', copyCode: '02000000000' }], null,
+        { noSeparateFallback: true });
+    assert.strictEqual(r2.mode, 'button', 'itsuki native cta_copy fail');
+    assert.strictEqual(calls.length, 1, 'copy button alada message-e gelo');
     assert.strictEqual(calls[0][0], '123456789012360@lid');
     assert.ok(!calls[0][1].viewOnceMessage, 'private viewOnce roye geche');
     const im0 = calls[0][1].interactiveMessage;
-    assert.strictEqual(im0.nativeFlowMessage.buttons[0].name, 'quick_reply');
-    assert.strictEqual(JSON.parse(im0.nativeFlowMessage.buttons[0].buttonParamsJson).id,
-        '.copyfallback:' + 'c'.repeat(24), 'itsuki quick_reply params bhul');
+    assert.strictEqual(im0.body.text, 'order body', 'order text same message-e nai');
+    assert.deepStrictEqual(im0.nativeFlowMessage.buttons.map(b => b.name),
+        ['cta_copy', 'cta_copy'], 'native cta_copy 2ta ek message-e nai');
+    assert.deepStrictEqual(im0.nativeFlowMessage.buttons.map(b =>
+        JSON.parse(b.buttonParamsJson).copy_code),
+        ['01000000000', '02000000000'], 'cta_copy copy_code bhul');
     const biz0 = calls[0][2].additionalNodes[0];
     assert.strictEqual(biz0.tag, 'biz');
     assert.strictEqual(biz0.attrs.actual_actors, '2', 'biz actual_actors nai');
@@ -346,5 +353,5 @@ console.log('check-copy-button itsuki-node ok');
     assert.deepStrictEqual(JSON.parse(im1.nativeFlowMessage.buttons[0].buttonParamsJson),
         { display_text: '📋 Copy bKash', copy_code: '01000000000' },
         'itsuki cta_copy params bhul');
-    console.log('check-copy-button fallback-diag + itsuki-node functional ok');
+    console.log('check-copy-button native-same-message + itsuki-node functional ok');
 })().catch(e => { console.error(e); process.exit(1); });

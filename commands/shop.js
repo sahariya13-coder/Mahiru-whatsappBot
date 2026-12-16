@@ -11,59 +11,45 @@ const isGroupChat = chatId => String(chatId || '').endsWith('@g.us');
 async function notify(sock, text, kb) {
   try { return await require('../lib/telegramControl').sendTelegramNotice(text, kb, { sock, force: true }); } catch { return false; }
 }
-/** Order card + payment number-e 📋 Copy Number button (tap-e copy). */
+/** Order card + Copy button EK-I message-e (Msk live
+ * 2026-12-16 5:51 PM: plain order card alada, tarpor alada
+ * Payment message-e quick_reply fallback button ashto, tap-e
+ * copy na hoiya reply + number alada message-e ashto).
+ * Ekhon order/payment text + native cta_copy button
+ * (Copy bKash/Nagad) ek-i interactive message-e, tap-ei copy,
+ * reply/alada message na. Relay technical fail hoilei shudhu
+ * emergency plain order card (buyer jate order reply pay). */
 async function sendOrderCard(sock, chatId, message, order) {
-  // Live fail duibar (Msk 2026-12-16 3:36 + 3:43 AM, update-er poreo):
-  // interactive order card DM-e relay success hoileo WhatsApp client-e
-  // visible hoy na, tai '1' dile reply-i nai mone hoy, order kintu
-  // toiri hoye jay. Tai plain order card AGE nishchit jabe (visible
-  // proven), tarpor Copy button interactive card-e — plain number
-  // alada message-e ashbe na, number card-er bhitorei ache. Copy
-  // button card visible na hoileo order reply harabe na.
   const body = shop.orderCardText(order);
   const entries = order.status === 'pending' ? shop.orderCopyButtons() : [];
+  if (!entries.length) {
+    const sent = await sock.sendMessage(chatId, { text: body }, message ? { quoted: message } : {});
+    try { if (sent?.key) shop.setOrderCardKey(order.id, sent.key); } catch {}
+    console.log('[SHOP] order card plain sent:', order.id, sent?.key?.id || 'no-key',
+      'Copy button none', order.status === 'pending' ? 'entries empty' : 'status ' + order.status);
+    return sent;
+  }
+  const k = message?.key || {};
+  const altJids = k.fromMe ? [] : [k.remoteJidAlt, k.participantAlt,
+    k.senderPn, k.participantPn, order.buyerJid,
+    ...(order.buyerKeys || [])].filter(Boolean);
+  const chatType = String(chatId).endsWith('@g.us') ? 'group'
+    : String(chatId).endsWith('@lid') ? 'lid' : 'pn';
+  const { sendButtons } = require('../lib/waPairSystem');
+  const r = await sendButtons(sock, chatId,
+    body + '\n\n📋 Copy button-e tap korlei number copy hoibo',
+    entries.slice(0, 6), null, { noSeparateFallback: true, altJids });
+  console.log('[SHOP] order Copy button same-message native cta_copy:', order.id,
+    r?.mode, r?.key?.id || 'no-key', 'chat', chatType,
+    'target', r?.via && r.via !== 'none' && chatType === 'lid' ? 'pn' : 'same',
+    'via', r?.via || 'none', 'buttons', entries.length, r?.error || '');
+  if (r?.mode === 'button' && r?.key) {
+    try { shop.setOrderCardKey(order.id, r.key); } catch {}
+    return { key: r.key };
+  }
   const sent = await sock.sendMessage(chatId, { text: body }, message ? { quoted: message } : {});
   try { if (sent?.key) shop.setOrderCardKey(order.id, sent.key); } catch {}
-  console.log('[SHOP] order card plain sent:', order.id, sent?.key?.id || 'no-key');
-  if (!entries.length) console.log('[SHOP] order Copy button: none', order.id,
-    order.status === 'pending' ? 'entries empty (manual all OFF / payInfo number nai)' : 'status ' + order.status);
-  if (entries.length) {
-    try {
-      // Proven DM path (Msk 2026-12-16): Copy Key/Code DM-e
-      // waPairSystem.sendButtons-ei jay (empty header, footer nai,
-      // real message quote). buttonEngine header/footer card DM-e
-      // visible hoy na — plain card ashe, Copy button ashe na.
-      const { sendButtons } = require('../lib/waPairSystem');
-      // Variant fix (Msk live 2026-12-16 12:35 PM, bot-node fix
-      // deployed thakar poreo button nai): ager card buyer-er '1'
-      // message quote koira jaito, ar chatId @lid hoile interactive
-      // relay LID-tei jaito — plain card duitai render kore, kintu
-      // cta_copy interactive DM-e duitar ekta te drop hoite pare.
-      // Ekhon quote chara, LID hoile PN JID resolve koira pathano
-      // hoy (group-e proven channel button-o quote charai jay).
-      // PN resolve evidence fix (Msk live log 2026-12-16 2:20 PM:
-      // relay 2/2, chat lid target same, client render kore nai):
-      // ager code shudhu getPNForLID khujto — mapping store-e na
-      // thakle target LID-i thakto, buyer-er message alt ar
-      // order-e save kora buyerKeys (senderCands, PN shoho) kokhonoi
-      // dekhto na. Ekhon altJids sendButtons resolver-e jay:
-      // alt -> signal -> lid_map -> session. fromMe hoile altJids
-      // khali (alt sender-er, recipient-er na).
-      const k = message?.key || {};
-      const altJids = k.fromMe ? [] : [k.remoteJidAlt, k.participantAlt,
-        k.senderPn, k.participantPn, order.buyerJid,
-        ...(order.buyerKeys || [])].filter(Boolean);
-      const chatType = String(chatId).endsWith('@g.us') ? 'group'
-        : String(chatId).endsWith('@lid') ? 'lid' : 'pn';
-      const r = await sendButtons(sock, chatId,
-        '💳 *Payment' + (shop.buyerOrderIdVisible(order) ? ' — ' + order.id : '') + '*\n📋 Copy button-e tap korlei number copy hoibo',
-        entries.slice(0, 6), null, { noSeparateFallback: true, altJids });
-      console.log('[SHOP] order Copy button:', order.id, r?.mode, r?.key?.id || 'no-key',
-        'chat', chatType, 'target', r?.via && r.via !== 'none' && chatType === 'lid' ? 'pn' : 'same',
-        'via', r?.via || 'none',
-        'buttons', entries.length, r?.error || '');
-    } catch (e) { console.error('[SHOP] order Copy button send fail (plain card geche):', e?.message || e); }
-  }
+  console.log('[SHOP] order card emergency plain sent:', order.id, sent?.key?.id || 'no-key');
   return sent;
 }
 /** Cancel (Msk 2026-12-16): ager order message-tai edit, edit na
