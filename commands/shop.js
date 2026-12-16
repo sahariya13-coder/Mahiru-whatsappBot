@@ -209,6 +209,47 @@ async function deliverOrder(sock, order, delivery) {
   await sock.sendMessage(order.chatId, { text: `📦 *Order Delivered — ${order.id}*\n• Item: ${order.itemName}\nInvoice: .invoice ${order.id}` });
   return { order: done, sentWhat };
 }
+
+/** Official WhatsApp Business Catalog sync (Msk 2026-12-16):
+ *  Mahiru Catalog item official catalog-e add/update. Chhobi na
+ *  thakle Mahiru default chhobi, nijer chhobi set korle oitai.
+ *  Telegram control-o ei helper-i use kore (duplicate path na). */
+async function syncBusinessCatalog(sock, indexOrAll, imageBuffer) {
+  const biz = require('../lib/businessCatalog');
+  const fs = require('fs');
+  const items = shop.listItems();
+  const targets = indexOrAll === 'all' || indexOrAll === undefined
+    ? items.map((item, n) => ({ item, n }))
+    : (items[indexOrAll] ? [{ item: items[indexOrAll], n: indexOrAll }] : []);
+  const results = [];
+  for (const { item, n } of targets) {
+    try {
+      let img = imageBuffer?.length ? imageBuffer : null;
+      if (!img && item.bizImage?.fileStore) {
+        const fp = shop.bizImagePath(item);
+        if (fp && fs.existsSync(fp)) img = fs.readFileSync(fp);
+      }
+      const r = await biz.syncItem(sock, item, img);
+      const saved = shop.setItemBizProduct(n, r.product);
+      results.push({ ok: true, n, item: saved || item, created: r.created, product: r.product });
+      console.log('[SHOP] business catalog sync:', item.name, r.created ? 'created' : 'updated', r.product?.id || 'no-id');
+    } catch (e) {
+      results.push({ ok: false, n, item, error: biz.friendlyError(e) });
+      console.error('[SHOP] business catalog sync fail:', item.name, e?.message || e);
+    }
+  }
+  return results;
+}
+function bizResultsText(results) {
+  if (!results.length) return '🛍️ কোনো Catalog item নাই — আগে item add করো।';
+  const ok = results.filter(r => r.ok).length;
+  return ['🛍️ *Business Catalog Sync*', '',
+    ...results.map(r => r.ok
+      ? `${r.n + 1}. ✅ ${r.item.name} — official catalog-এ ${r.created ? 'add' : 'update'} হইছে${r.product?.reviewStatus?.whatsapp ? ' • Review: ' + r.product.reviewStatus.whatsapp : ''}`
+      : `${r.n + 1}. ❌ ${r.item.name} — ${r.error}`),
+    '', `সফল: ${ok}/${results.length}টা`].join('\n');
+}
+
 async function sendCatalog(sock, chatId, message, senderId, senderCands) {
   shop.setPendingSel(senderId, chatId, senderCands);
   await sock.sendMessage(chatId, { text: shop.catalogText() }, { quoted: message });
@@ -288,6 +329,61 @@ async function catalogCommand(sock, chatId, message, senderId, argText, isOwner)
     }
     if (act === 'reset') { shop.resetCopyButtons(); return send('📋 Manual button বাদ — আবার auto button যাবে।\n\n' + listText()); }
     return send(listText());
+  }
+
+  if (sub === 'biz' || sub === 'business' || sub === 'official') {
+    if (!isOwner) return send('🛍️ Business Catalog শুধু Bot Owner/Sudo sync করতে পারবে — Telegram control-এও আছে।');
+    const biz = require('../lib/businessCatalog');
+    const [act, ...r2] = rest;
+    const items = shop.listItems();
+    const statusText = () => ['🛍️ *Official Business Catalog*', '',
+      items.length ? items.map((i, n) => `${n + 1}. ${i.on === false ? '🔴 OFF' : '🟢 ON'} ${i.name} — ${i.price} টাকা\n   ${shop.bizLabel(i)}${i.bizImage ? ' • 🖼️ নিজের ছবি set' : ' • 🖼️ default ছবি'}`).join('\n')
+        : 'কোনো Mahiru Catalog item নাই।',
+      '', '.catalog biz sync — সব item official catalog-এ add/update',
+      '.catalog biz sync <নম্বর> — একটা item (ছবিতে reply দিলে ওই ছবিই set+sync)',
+      '.catalog biz image <নম্বর> — ছবিতে reply দিয়া item-এর ছবি set+sync',
+      '.catalog biz list — official catalog-এ এখন যা আছে',
+      '.catalog biz del <নম্বর> — official catalog থাইকা বাদ'].join('\n');
+    if (!act || act === 'status') return send(statusText());
+    if (act === 'list') {
+      try {
+        const products = await biz.listOfficial(sock, 50);
+        return send(products.length
+          ? '🛍️ *Official Business Catalog* (' + products.length + 'টা)\n\n' + products.map((x, n) => biz.officialLine(x, n)).join('\n')
+          : '🛍️ Official catalog খালি — Business account না হইলে, বা কোনো product add না থাকলে এমন দেখায়।\n\n' + statusText());
+      } catch (e) { return send('🛍️ Official catalog আনা যায় নাই: ' + biz.friendlyError(e) + '\n\n' + statusText()); }
+    }
+    if (act === 'sync' || act === 'image') {
+      const all = act === 'sync' && (!r2[0] || /^all$/i.test(r2[0]));
+      const n = all ? 'all' : Number(r2[0]) - 1;
+      if (!all && !items[n]) return send('🛍️ এমনভাবে দাও:\n.catalog biz sync — সব item\n.catalog biz sync 1 — একটা item\nছবিতে reply দিয়া .catalog biz image 1 — ছবি set+sync');
+      let img = null;
+      const quoted = message.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+      const ownMedia = mediaOf(message);
+      const qm = quoted ? { key: message.key, message: quoted } : (ownMedia?.type === 'image' ? message : null);
+      if (qm && mediaOf(qm)?.type === 'image') {
+        const buf = await downloadWa(qm, sock).catch(() => null);
+        if (buf?.length && !all) {
+          const savedImg = shop.saveBizImage(buf, items[n].name + '.jpg', 'image/jpeg');
+          if (savedImg) shop.setItemBizImage(n, savedImg);
+          img = buf;
+        }
+      }
+      if (act === 'image' && !img) return send('🖼️ ছবিতে reply দিয়া লিখো: .catalog biz image ' + (n + 1));
+      await send('🛍️ Business Catalog sync হইতাছে...');
+      return send(bizResultsText(await syncBusinessCatalog(sock, n, img)));
+    }
+    if (act === 'del' || act === 'delete') {
+      const n = Number(r2[0]) - 1; const item = items[n];
+      if (!item) return send('🛍️ .catalog biz del <নম্বর>');
+      if (!item.biz?.productId) return send('🛍️ এই item official catalog-এ sync-ই হয় নাই।');
+      try {
+        await biz.deleteOfficial(sock, item.biz.productId);
+        shop.setItemBizProduct(n, null);
+        return send('🛍️ Official catalog থাইকা বাদ হইছে ✅\n• ' + item.name + '\nMahiru Catalog item আগের মতোই আছে।');
+      } catch (e) { return send('🛍️ বাদ হয় নাই: ' + biz.friendlyError(e)); }
+    }
+    return send(statusText());
   }
   if (sub === 'add' || sub === 'edit' || sub === 'del' || sub === 'delete' || sub === 'on' || sub === 'off' || sub === 'payinfo' || sub === 'delivery') {
     if (!isOwner) return send('🛒 Catalog item/dam শুধু Bot Owner/Sudo fix করতে পারবে — Telegram control-এও আছে।');
@@ -383,4 +479,4 @@ async function shopReportReplyHandle(sock, chatId, message, text) {
   await sock.sendMessage(chatId, { text: `✅ Buyer-কে answer গেছে — ${ref.orderId}` }, { quoted: message });
   return true;
 }
-module.exports = { isTextProof, shopAutoHandle, shopReportReplyHandle, shopProofHandle, deliverOrder, sendOrderCard, updateOrderCard, catalogCommand, buyCommand, orderCommand, invoiceCommand, sendCatalog };
+module.exports = { isTextProof, shopAutoHandle, shopReportReplyHandle, shopProofHandle, deliverOrder, sendOrderCard, updateOrderCard, catalogCommand, buyCommand, orderCommand, invoiceCommand, sendCatalog, syncBusinessCatalog, bizResultsText };
