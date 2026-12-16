@@ -11,24 +11,25 @@ const isGroupChat = chatId => String(chatId || '').endsWith('@g.us');
 async function notify(sock, text, kb) {
   try { return await require('../lib/telegramControl').sendTelegramNotice(text, kb, { sock, force: true }); } catch { return false; }
 }
-/** Order card + Copy button EK-I message-e (Msk live
- * 2026-12-16 5:51 PM: plain order card alada, tarpor alada
- * Payment message-e quick_reply fallback button ashto, tap-e
- * copy na hoiya reply + number alada message-e ashto).
- * Ekhon order/payment text + native cta_copy button
- * (Copy bKash/Nagad) ek-i interactive message-e, tap-ei copy,
- * reply/alada message na. Relay technical fail hoilei shudhu
- * emergency plain order card (buyer jate order reply pay). */
+/** Plain order card age, Copy button alada native card-e
+ * (Msk live 2026-12-16 5:56 PM: order/payment text + native
+ * cta_copy ek-i interactive message relay hoileo phone-e puro
+ * message render hoy nai, buyer kono reply-i pay nai; age
+ * plain card + alada quick_reply fallback-e ontoto order card
+ * ar button dekha jaito, kintu tap-e copy na hoiya reply ashto).
+ * Ekhon plain order card prothome nischit jabe, tarpor alada
+ * native cta_copy card (Copy bKash/Nagad), tap-ei copy,
+ * quick_reply fallback/reply na. Copy relay fail hoileo plain
+ * order card thakbe, alada plain number message ashbe na. */
 async function sendOrderCard(sock, chatId, message, order) {
   const body = shop.orderCardText(order);
   const entries = order.status === 'pending' ? shop.orderCopyButtons() : [];
-  if (!entries.length) {
-    const sent = await sock.sendMessage(chatId, { text: body }, message ? { quoted: message } : {});
-    try { if (sent?.key) shop.setOrderCardKey(order.id, sent.key); } catch {}
-    console.log('[SHOP] order card plain sent:', order.id, sent?.key?.id || 'no-key',
-      'Copy button none', order.status === 'pending' ? 'entries empty' : 'status ' + order.status);
-    return sent;
-  }
+  const sent = await sock.sendMessage(chatId, { text: body }, message ? { quoted: message } : {});
+  try { if (sent?.key) shop.setOrderCardKey(order.id, sent.key); } catch {}
+  console.log('[SHOP] order card plain sent:', order.id, sent?.key?.id || 'no-key',
+    entries.length ? 'Copy alada native card-e jabe' :
+      'Copy button none ' + (order.status === 'pending' ? 'entries empty' : 'status ' + order.status));
+  if (!entries.length) return sent;
   const k = message?.key || {};
   const altJids = k.fromMe ? [] : [k.remoteJidAlt, k.participantAlt,
     k.senderPn, k.participantPn, order.buyerJid,
@@ -37,19 +38,12 @@ async function sendOrderCard(sock, chatId, message, order) {
     : String(chatId).endsWith('@lid') ? 'lid' : 'pn';
   const { sendButtons } = require('../lib/waPairSystem');
   const r = await sendButtons(sock, chatId,
-    body + '\n\n📋 Copy button-e tap korlei number copy hoibo',
+    '💳 *Payment*\n📋 Copy button-e tap korlei number copy hoibo',
     entries.slice(0, 6), null, { noSeparateFallback: true, altJids });
-  console.log('[SHOP] order Copy button same-message native cta_copy:', order.id,
+  console.log('[SHOP] order Copy button separate native cta_copy:', order.id,
     r?.mode, r?.key?.id || 'no-key', 'chat', chatType,
     'target', r?.via && r.via !== 'none' && chatType === 'lid' ? 'pn' : 'same',
     'via', r?.via || 'none', 'buttons', entries.length, r?.error || '');
-  if (r?.mode === 'button' && r?.key) {
-    try { shop.setOrderCardKey(order.id, r.key); } catch {}
-    return { key: r.key };
-  }
-  const sent = await sock.sendMessage(chatId, { text: body }, message ? { quoted: message } : {});
-  try { if (sent?.key) shop.setOrderCardKey(order.id, sent.key); } catch {}
-  console.log('[SHOP] order card emergency plain sent:', order.id, sent?.key?.id || 'no-key');
   return sent;
 }
 /** Cancel (Msk 2026-12-16): ager order message-tai edit, edit na

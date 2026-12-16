@@ -30,11 +30,12 @@ for (const f of ['lib/waPairSystem.js', 'lib/buttonEngine.js', 'lib/channelToWha
     assert.ok(src.includes('copy_code:'), f + ' cta_copy copy_code nai');
 }
 const shopCmdSrc = fs.readFileSync('commands/shop.js', 'utf8');
-// Order card + native cta_copy EK-I message-e (Msk live
-// 2026-12-16 5:51 PM: alada message-e fallback button, tap-e
-// reply — oita bad, ekhon same-message native copy)
-assert.ok(shopCmdSrc.includes('sendButtons') && shopCmdSrc.includes('same-message native cta_copy') && shopCmdSrc.includes('noSeparateFallback'),
-    'shop order card same-message native Copy nai');
+// Plain order card age + Copy alada native card-e (Msk live
+// 2026-12-16 5:56 PM: same-message interactive relay hoileo
+// puro order message render hoy nai; plain card nischit age,
+// tarpor separate native cta_copy, quick_reply reply na)
+assert.ok(shopCmdSrc.includes('sendButtons') && shopCmdSrc.includes('separate native cta_copy') && shopCmdSrc.includes('noSeparateFallback'),
+    'shop plain card + separate native Copy nai');
 assert.ok(!shopCmdSrc.includes('sendInteractiveCard'), 'order Copy button bhul header/footer path-e roye geche');
 assert.ok(!shopCmdSrc.includes('plain number alada message-e fallback'),
     'shop-e alada plain number fallback roye geche');
