@@ -42,12 +42,12 @@ assert.ok(!shopCmdSrc.includes('plain number alada message-e fallback'),
 // v9/mixed + bot biz_bot=1 + messageVersion 1 + CTA cap 3.
 // Group path (channelToWhatsApp) unchanged, bot node nai.
 const waPairSrc = fs.readFileSync('lib/waPairSystem.js', 'utf8');
-assert.ok(waPairSrc.includes('if (isPrivate)') &&
-    waPairSrc.includes('messageVersion: 1') &&
-    waPairSrc.includes('nativeButtons.slice(0, 3)') &&
-    waPairSrc.includes("? { name: 'cta_copy' } : { v: '9', name: 'mixed' }") &&
-    waPairSrc.includes('privCopy ? {'),
-    'Catalog DM Copy Baileys wiki native-flow shape nai');
+assert.ok(waPairSrc.includes('private copy split 1-per-message') &&
+    waPairSrc.includes('buttons.every(b => b.copyCode)') &&
+    waPairSrc.includes("footer: IM.Footer.create({ text: '' })") &&
+    waPairSrc.includes("{ title: '', hasMediaAttachment: false }") &&
+    !waPairSrc.includes("{ name: 'cta_copy' }"),
+    'Catalog DM Copy 1-per-message + phone-bot shape nai');
 // Pair Copy live fail (Msk 2026-12-16 1:55 PM): pairing card
 // mixed (cta_copy + quick_reply) chilo boila Catalog all-copy
 // private combo path-e jaito na, card invisible. Private mixed
