@@ -586,6 +586,15 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
 
         let userMessage = String(rawText || '').toLowerCase().replace(/\.\s+/g, '.').trim();
 
+        // Copy visible fallback tap (via none LID): token millei
+        // code alada plain message-e, long-press copy. Private
+        // mode-eo cholbe — button-ta bot-i oi chat-e pathaise.
+        if (require('./lib/waPairSystem').isCopyFallback(rawText)) {
+            await require('./lib/waPairSystem').handleCopyFallback(
+                { sock, chatId, message, rawText });
+            return;
+        }
+
         // System command gate (Msk 2026-12-14 21:00): sub-bot-e
         // .update-er moto system command (pura bot/host/global)
         // thakbe na, sub-owner shoho keu use korte parbe na.

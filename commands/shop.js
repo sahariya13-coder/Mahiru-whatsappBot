@@ -263,7 +263,8 @@ async function catalogCommand(sock, chatId, message, senderId, argText, isOwner)
         .forEach((b, n) => lines.push(`${n + 1}. ${b.on === false ? '🔴 OFF' : '🟢 ON'} ${b.text} → ${b.copy}`));
       lines.push('', '.catalog copybtn add <button লেখা> | <copy হবে যেটা>',
         '.catalog copybtn edit <নম্বর> <button লেখা> | <copy হবে যেটা>',
-        '.catalog copybtn on/off/del <নম্বর> • seed (auto থাইকা নাও) • reset (auto-তে ফিরো)');
+        '.catalog copybtn on/off/del <নম্বর> • seed (auto থাইকা নাও) • reset (auto-তে ফিরো)',
+        '.catalog copybtn diag <PN number> <LID> — eki Copy card PN+LID duijaygay test');
       return lines.join('\n');
     };
     if (!act || act === 'list') return send(listText());
@@ -279,6 +280,12 @@ async function catalogCommand(sock, chatId, message, senderId, argText, isOwner)
       return send(listText()); }
     if (act === 'seed') { const s = shop.seedCopyButtonsFromPayInfo();
       return send(s.length ? '📋 Auto button manual list-এ আসছে — এখন edit করতে পারবা।\n\n' + listText() : '📋 Payment নিয়মে number নাই, seed হয় নাই।'); }
+    if (act === 'diag') {
+      const r = await require('../lib/waPairSystem').sendCopyDiagnostic(sock, r2[0], r2[1]);
+      return send('📋 *Copy Diagnostic pathano হইছে*\n' +
+        r.map(x => `• ${x.kind.toUpperCase()}: ${x.mode}${x.via ? ' (via ' + x.via + ')' : ''}`).join('\n') +
+        '\nDuita chat-ei button dekhle tap koira dekho konta copy hoy। Log-e [COPYDIAG] ache।');
+    }
     if (act === 'reset') { shop.resetCopyButtons(); return send('📋 Manual button বাদ — আবার auto button যাবে।\n\n' + listText()); }
     return send(listText());
   }

@@ -51,7 +51,7 @@ assert.ok(waPairSrc.includes('private copy split 1-per-message') &&
     waPairSrc.includes('Group exact shape + 1 copy/message') &&
     waPairSrc.includes('if (isPrivate && !allCopy)') &&
     !waPairSrc.includes("footer: IM.Footer.create({ text: '' })") &&
-    !waPairSrc.includes('target = preResolved.target') &&
+    waPairSrc.includes('target = preResolved.target') &&
     !waPairSrc.includes("{ name: 'cta_copy' }"),
     'Catalog DM Copy group-shape 1-per-message nai');
 const storeSrc = fs.readFileSync('lib/lightweight_store.js', 'utf8');
@@ -270,3 +270,31 @@ assert.ok(!tg.includes('Copy Button Add — ধাপ 1/2') &&
     !tg.includes('Copy Button Edit — ধাপ 1/2'),
     'Catalog Copy purano dhap-retype flow roye geche');
 console.log('check-copy-button catalog manual ok');
+
+// LID diagnostic + visible fallback (Msk approval 2026-12-16):
+// sob shape LID DM-e live fail, relay 2/2 via none. via none
+// hoile proven quick_reply fallback button, tap-e code plain
+// alada message-e; PN paile native cta_copy PN target-ei.
+// Owner diag eki card PN+LID duita target-e forceNative.
+assert.ok(waPairSrc.includes('private via-none visible fallback') &&
+    waPairSrc.includes("preResolved?.via === 'none'") &&
+    waPairSrc.includes('handleCopyFallback') &&
+    waPairSrc.includes('[COPYDIAG]') &&
+    waPairSrc.includes('forceNative'),
+    'Copy via-none fallback/diag nai');
+assert.ok(fs.readFileSync('main.js', 'utf8').includes('isCopyFallback(rawText)'),
+    'main fallback tap handle kore na');
+assert.ok(shopCmdSrc.includes("act === 'diag'") &&
+    shopCmdSrc.includes('sendCopyDiagnostic'),
+    'catalog copybtn diag nai');
+(async () => {
+    const wa = require('../lib/waPairSystem');
+    assert.ok(wa.isCopyFallback('.copyfallback:' + 'a'.repeat(24)));
+    assert.ok(!wa.isCopyFallback('.copyfallback:xyz'));
+    const sent = [];
+    const sock = { sendMessage: async (c, m) => { sent.push([c, m.text]); return { key: { id: 'x' } }; } };
+    assert.strictEqual(await wa.handleCopyFallback(
+        { sock, chatId: '123@lid', rawText: '.copyfallback:' + 'b'.repeat(24) }), true);
+    assert.ok(sent[0][1].includes('সময় শেষ'), 'bhul token-e code gelo');
+    console.log('check-copy-button fallback-diag ok');
+})().catch(e => { console.error(e); process.exit(1); });
