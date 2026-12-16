@@ -159,6 +159,27 @@ async function shopProofHandle(sock, chatId, message, senderId, text, senderCand
       console.log('[SHOP] WhatsApp proof report:', updated.id, 'sent', (r?.sent || []).length);
     } catch (e) { console.error('[SHOP] WhatsApp proof report failed:', e?.message || e); }
   }
+  // Owner notice WhatsApp owner inbox-eo button shoho, shudhu
+  // Boss-er jonno (Msk 2026-12-16 7:43 PM). Telegram notice-o
+  // thakbe. Tap-e reply command jabe, owner command hishebe cholbe.
+  if (!silent && sock?.__mahiruBotKind !== 'sub') {
+    try {
+      const ownerInbox = require('../lib/ownerNotify').getOwnerInbox();
+      if (ownerInbox && sock?.relayMessage) {
+        const cw = require('../lib/channelToWhatsApp');
+        const btns = [
+          { type: 'reply', text: '✅ Payment Approved', id: '.order paid ' + updated.id },
+          { type: 'reply', text: '🧾 Receipt', id: '.invoice ' + updated.id },
+          { type: 'reply', text: '📦 Delivery', id: '.order delivered ' + updated.id },
+          { type: 'reply', text: '❌ Cancel Order', id: '.order cancel ' + updated.id },
+        ];
+        const interactive = cw.buildInteractiveMessage(
+          '👑 *Owner Notice — ' + updated.id + '*\nButton tap korlei kaj hobe, shudhu tomar jonno।', btns, [], null, {});
+        await cw.sendInteractiveButtons(sock, ownerInbox, interactive);
+        console.log('[SHOP] owner inbox button notice:', updated.id);
+      }
+    } catch (e) { console.error('[SHOP] owner inbox button notice failed:', e?.message || e); }
+  }
   let sent = false;
   if (buffer?.length) {
     try {

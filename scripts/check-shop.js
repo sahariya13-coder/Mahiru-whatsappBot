@@ -106,7 +106,8 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     assert(shop.orderCardText(order).includes('proof দিলেই Order ID পাইবা'), 'proof-e ID line nai');
     assert(!shop.invoiceText(order).includes(order.id), 'proof-er age invoice-e ID geche');
     assert(shop.orderCardText(order, { showId: true }).includes(order.id), 'owner view-e ID nai');
-    assert(JSON.stringify(shop.orderKeyboard(order)).includes('shop:paid:' + order.id));
+    const kbJson = JSON.stringify(shop.orderKeyboard(order));
+    assert(kbJson.includes('shop:paid:' + order.id) && kbJson.includes('✅ Payment Approved') && kbJson.includes('🧾 Receipt') && kbJson.includes('📦 Delivery') && kbJson.includes('❌ Cancel Order'), 'owner notice button nai');
     // payment number + proof -> Pending check
     shop.setPayInfo('bKash Personal: 01712345678\nNagad: 01812345678');
     assert.deepStrictEqual(shop.payNumbers(), ['01712345678', '01812345678'], 'pay number extract nai');
@@ -170,6 +171,12 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     assert.strictEqual(await updateOrderCard(sockFail, cancelled), 'sent', 'edit fail-e notun message nai');
     assert(calls2.length === 2 && !calls2[1].edit && calls2[1].text.includes('Cancelled'), 'fallback notun card thik na');
     assert.strictEqual(shop.getOrder(o2.id).cardKey.id, 'NEW2', 'fallback card key save nai');
+    // Default Order Buttons seed (Msk 2026-12-16 7:40 PM)
+    const seedBtns = shop.listOrderButtons();
+    assert(seedBtns.length === 4 && seedBtns.every(b => b.on !== false), 'default order button seed nai');
+    assert(seedBtns.some(b => b.text === '✅ Payment Done') && seedBtns.some(b => b.text === '🧾 Payment Approved Receipt') && seedBtns.some(b => b.text === '❌ Cancel Order') && seedBtns.some(b => b.type === 'link' && b.value === 'https://t.me/MSKnet0'), 'seed button milse na');
+    while (shop.listOrderButtons().length) shop.deleteOrderButton(0);
+    assert.strictEqual(shop.listOrderButtons().length, 0, 'seed delete-er por abar seed hoise');
     // Tin nombor: sob ek card-e, Payment Information bhitore,
     // number alada line-e, alada Copy card nai.
     shop.setPayInfo('bKash Personal: 01700000000\nNagad Personal: 01800000000');
