@@ -11,59 +11,18 @@ const isGroupChat = chatId => String(chatId || '').endsWith('@g.us');
 async function notify(sock, text, kb) {
   try { return await require('../lib/telegramControl').sendTelegramNotice(text, kb, { sock, force: true }); } catch { return false; }
 }
-/** Plain order card age, Copy button alada native card-e
- * (Msk live 2026-12-16 5:56 PM: order/payment text + native
- * cta_copy ek-i interactive message relay hoileo phone-e puro
- * message render hoy nai, buyer kono reply-i pay nai; age
- * plain card + alada quick_reply fallback-e ontoto order card
- * ar button dekha jaito, kintu tap-e copy na hoiya reply ashto).
- * Ekhon plain order card prothome nischit jabe, tarpor alada
- * native cta_copy card (Copy bKash/Nagad), tap-ei copy,
- * quick_reply fallback/reply na. Copy relay fail hoileo plain
- * order card thakbe, alada plain number message ashbe na. */
+/** Tin nombor (Msk 2026-12-16 7:31 PM): sob ek card-er
+ * bhitore — plain order card-ei Payment Information,
+ * bKash/Nagad number protita alada line-e long press copy,
+ * alada Copy card/button nai. Proof age Order ID nai,
+ * inbox-only, group button unchanged. */
 async function sendOrderCard(sock, chatId, message, order) {
   const body = shop.orderCardText(order);
-  const entries = order.status === 'pending' ? shop.orderCopyButtons() : [];
   const sent = await sock.sendMessage(chatId, { text: body }, message ? { quoted: message } : {});
   try { require('../lib/mahiruCore').trackBotMessage(sent); } catch {}
   try { if (sent?.key) shop.setOrderCardKey(order.id, sent.key); } catch {}
-  console.log('[SHOP] order card plain sent:', order.id, sent?.key?.id || 'no-key',
-    entries.length ? 'Copy alada native card-e jabe' :
-      'Copy button none ' + (order.status === 'pending' ? 'entries empty' : 'status ' + order.status));
-  if (!entries.length) return sent;
-  const k = message?.key || {};
-  const altJids = k.fromMe ? [] : [k.remoteJidAlt, k.participantAlt,
-    k.senderPn, k.participantPn, order.buyerJid,
-    ...(order.buyerKeys || [])].filter(Boolean);
-  const chatType = String(chatId).endsWith('@g.us') ? 'group'
-    : String(chatId).endsWith('@lid') ? 'lid' : 'pn';
-  // Official shape (Msk 2026-12-16 7:30 PM ek nombor bachlo):
-  // owner-card shape-o live fail (19:27 MSK-1055 PN target
-  // buttons 2 render na). Ekhon official Baileys 7.2.3 nijer
-  // sendMessage interactive + nativeFlow path, messageVersion
-  // 1, library biz node (native_flow v1, name prothom button),
-  // viewOnce/hosted attrs nai — wiki onujayi hubhu. CTA button
-  // shudhu (max 3), quick_reply mix na — mix hoile WhatsApp
-  // render kore na. Plain order age, Copy alada, proof age ID
-  // nai, inbox-only, group button unchanged.
-  const settings = require('../settings');
-  const copyButtons = entries.slice(0, 3).map(e => ({
-    type: 'cta_copy', text: e.text, code: String(e.copyCode) }));
-  const r = await sock.sendMessage(chatId, {
-    interactive: {
-      header: { title: 'MSK • PAYMENT', subtitle: '📋 Copy Number' },
-      body: '💳 *Payment*\n📋 Copy button-e tap korlei number copy hoibo',
-      footer: settings.mahiru?.ui?.footerText || 'Powered By MSK • মাহিরু',
-      nativeFlow: { buttons: copyButtons, messageVersion: 1 }
-    }
-  }, (sent || message) ? { quoted: sent || message } : {})
-    .then(x => ({ mode: 'interactive', key: x?.key, via: 'official' }))
-    .catch(e => ({ mode: 'button-failed', key: null, via: 'official', error: e.message }));
-  try { if (r?.key) require('../lib/mahiruCore').trackBotMessage({ key: r.key }); } catch {}
-  console.log('[SHOP] order Copy button separate native cta_copy official:', order.id,
-    r?.mode, r?.key?.id || 'no-key', 'chat', chatType,
-    'target same', 'via', r?.via || 'none',
-    'buttons', copyButtons.length, r?.error || '');
+  console.log('[SHOP] order card one-card sent:', order.id, sent?.key?.id || 'no-key',
+    'Payment Information ek card-e, alada Copy card nai');
   return sent;
 }
 /** Cancel (Msk 2026-12-16): ager order message-tai edit, edit na
