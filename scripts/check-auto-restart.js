@@ -65,4 +65,17 @@ assert.ok(indexSrc.indexOf('waitForSelfRestartDelay') < indexSrc.indexOf('startR
 const tgSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
 assert.ok(!/deps\.exitProcess \|\| \(\(c/.test(tgSrc), 'no bare-exit defaults in telegramControl');
 
+// .update ekta message-ei edit (Msk 2026-12-16 screenshot: backup check /
+// backup result / complete alada alada message asto): sob stage stage()
+// diye, prothomta quoted send, bakigula { text, edit: statusKey }.
+const updBody = updateSrc.slice(updateSrc.indexOf('async function updateCommand'));
+assert.ok(updBody.includes('edit: statusKey'), 'update stages edit the same message');
+assert.strictEqual((updBody.match(/sock\.sendMessage/g) || []).length, 3,
+    'only owner-guard + stage send/edit in updateCommand, no separate stage messages');
+for (const marker of ['backup check হচ্ছে', 'বট আপডেট হচ্ছে', 'আপডেট সম্পন্ন', 'আপডেট ব্যর্থ'])
+    assert.ok(new RegExp('stage\\([^)]*' + marker).test(updBody) || updBody.includes(marker),
+        'stage covers: ' + marker);
+assert.ok(tgSrc.includes("id: String(sent?.message_id || editMessageId || 'update')"),
+    'telegram fakeSock returns a key so stages stay edit-in-place');
+
 console.log('check-auto-restart OK');

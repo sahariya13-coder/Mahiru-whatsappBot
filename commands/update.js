@@ -478,49 +478,63 @@ async function updateCommand(sock, chatId, message, zipOverride) {
         await sock.sendMessage(chatId, { text: 'শুধু বটের মালিক অথবা Sudo .update ব্যবহার করতে পারবেন।' }, { quoted: message });
         return;
     }
+    // Ekta message-ei sob stage edit (Msk 2026-12-16 screenshot):
+    // backup check -> backup result/updating -> local backup notice ->
+    // complete/error, prottekta alada message na. Prothom stage quoted
+    // send, tar key dhore baki sob { text, edit: key }. Edit fail hole
+    // shudhu tokhoni fresh message (final/error kokhono harabe na),
+    // ar setai notun status message hoye jay.
+    let statusKey = null;
+    let statusStarted = false;
+    const stage = async (text) => {
+        if (statusStarted) {
+            try {
+                const edited = await sock.sendMessage(chatId,
+                    { text, edit: statusKey || { remoteJid: chatId, fromMe: true } });
+                if (edited?.key) statusKey = edited.key;
+                return edited;
+            } catch { /* edit fail: niche fresh, status hariye jabe na */ }
+        }
+        const sent = await sock.sendMessage(chatId, { text }, { quoted: message });
+        statusStarted = true;
+        statusKey = sent?.key || statusKey;
+        return sent;
+    };
     try {
-        // Minimal UX
-        await sock.sendMessage(chatId, { text: '💾 Update-এর আগে backup check হচ্ছে (automatic backup file দিনে একবারই আসে)…' }, { quoted: message });
+        await stage('💾 Update-এর আগে backup check হচ্ছে (automatic backup file দিনে একবারই আসে)…');
         const preBackup = await backupBeforeUpdate();
-        await sock.sendMessage(chatId, { text: preBackup.skipped
+        await stage(preBackup.skipped
             ? '✅ আজকের automatic backup file আগেই পাঠানো হইছে — আবার পাঠানো হলো না। 🔄 বট আপডেট হচ্ছে, অপেক্ষা করুন…'
-            : `✅ Pre-update backup Telegram-এ পাঠানো হইছে (${preBackup.fileName})। 🔄 বট আপডেট হচ্ছে, অপেক্ষা করুন…` }, { quoted: message });
+            : `✅ Pre-update backup Telegram-এ পাঠানো হইছে (${preBackup.fileName})। 🔄 বট আপডেট হচ্ছে, অপেক্ষা করুন…`);
         if (await hasGitRepo()) {
-            // silent
             const { oldRev, newRev, alreadyUpToDate, commits, files, localBackup } = await updateViaGit();
             if (localBackup) {
-                await sock.sendMessage(chatId, { text:
+                await stage(
                     '🛡️ Local পরিবর্তিত file auto-backup করা হয়েছে, তারপর update চলছে।\n' +
                     '📁 Backup: ' + localBackup.dir + '\n' +
                     localBackup.files.map(f => '• ' + f).join('\n') +
-                    '\nSession/data/.env-এ হাত দেওয়া হয়নি।' }, { quoted: message }).catch(() => {});
+                    '\nSession/data/.env-এ হাত দেওয়া হয়নি।').catch(() => {});
             }
-            // Short message only: version info
             const summary = alreadyUpToDate ? `✅ Already up to date: ${newRev}` : `✅ Updated to ${newRev}`;
             console.log('[update] summary generated');
-            // silent
             await run('npm install --no-audit --no-fund');
         } else {
             const { copiedFiles } = await updateViaZip(sock, chatId, message, zipOverride);
-            // silent
         }
         try {
             const v = require('../settings').version || '';
             try { require('../lib/restartNotice').saveRestartNotice({ kind: 'update' }); } catch {}
-            await sock.sendMessage(chatId, { text: `✅ আপডেট সম্পন্ন। বট রিস্টার্ট হচ্ছে…` }, { quoted: message });
+            await stage(`✅ আপডেট সম্পন্ন। বট রিস্টার্ট হচ্ছে…`);
         } catch {
-            await sock.sendMessage(chatId, { text: '✅ সফলভাবে রিস্টার্ট হয়েছে।\nনতুন সংস্করণ দেখতে .ping লিখুন।' }, { quoted: message });
+            await stage('✅ সফলভাবে রিস্টার্ট হয়েছে।\nনতুন সংস্করণ দেখতে .ping লিখুন।');
         }
         await restartProcess(sock, chatId, message);
     } catch (err) {
-        // Expected guards are explained in chat only — console.error would
-        // turn them into a scary MAHIRU ERROR REPORT.
         if (err && err.expected) console.warn('[update]', err.message);
         else console.error('Update failed:', err);
-        await sock.sendMessage(chatId, { text: `❌ আপডেট ব্যর্থ হয়েছে:\n${String(err.message || err)}` }, { quoted: message });
+        await stage(`❌ আপডেট ব্যর্থ হয়েছে:\n${String(err.message || err)}`);
     }
 }
-
 module.exports = updateCommand;
 module.exports.backupBeforeUpdate = backupBeforeUpdate;
 module.exports.restartProcess = restartProcess;
