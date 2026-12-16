@@ -30,14 +30,16 @@ for (const f of ['lib/waPairSystem.js', 'lib/buttonEngine.js', 'lib/channelToWha
     assert.ok(src.includes('copy_code:'), f + ' cta_copy copy_code nai');
 }
 const shopCmdSrc = fs.readFileSync('commands/shop.js', 'utf8');
-// Plain order card age + Copy alada native card-e (Msk live
-// 2026-12-16 5:56 PM: same-message interactive relay hoileo
-// puro order message render hoy nai; plain card nischit age,
-// tarpor separate native cta_copy, quick_reply reply na)
-assert.ok(shopCmdSrc.includes('separate native cta_copy official') &&
-    shopCmdSrc.includes('nativeFlow: { buttons: copyButtons, messageVersion: 1 }') &&
-    shopCmdSrc.includes("type: 'cta_copy'"),
-    'shop plain card + separate official Copy nai');
+// Tin nombor (Msk 2026-12-16 7:31-7:36 PM): native cta_copy
+// DM-e official/owner/itsuki sob shape live fail, tai sob ek
+// card-e — Payment Information number alada line-e long press
+// copy, niche customize Order Button (link/reply), alada
+// Copy card/button nai, Catalog DM-e cta_copy nai.
+assert.ok(shopCmdSrc.includes('shop.activeOrderButtons()') &&
+    shopCmdSrc.includes('Payment Information ek card-e, alada Copy card nai') &&
+    shopCmdSrc.includes('alada line-e long press copy') &&
+    !shopCmdSrc.includes("type: 'cta_copy'"),
+    'shop ek card + Order Button nai / cta_copy roye geche');
 assert.ok(!shopCmdSrc.includes('plain number alada message-e fallback'),
     'shop-e alada plain number fallback roye geche');
 // Sob path compare (Msk 2026-12-16 1:53 PM): group shape DM-e
@@ -110,8 +112,11 @@ console.log('check-copy-button ok');
         getPNForLID: async () => '8801000000000' } } };
     r = await resolveCopyTarget(sockSignal, lid, null);
     assert.strictEqual(r.via, 'signal', 'signal mapping fallback nai');
-    assert.ok(shopCmdSrc.includes("'via', r?.via"),
-        'shop via log nai');
+    // Catalog DM cta_copy bad (tin nombor), via log ekhon
+    // waPairSystem relay/diag-ei thake.
+    assert.ok(waPairSrc.includes("'via', via") &&
+        waPairSrc.includes("'via', r?.via"),
+        'copy via log nai');
     assert.ok(fs.readFileSync('main.js', 'utf8')
         .includes('registerLidMapping(message)'),
         'main incoming LID alt save kore na');
@@ -257,25 +262,25 @@ console.log('check-copy-button help-style ok');
     console.log('check-copy-button help-no-button + version ok');
 }
 
-// Catalog manual Copy Button system + DM variant (Msk 2026-12-16
-// 12:35 PM live fail): quote chara, LID hoile PN target, log-e chat type
-assert.ok(shopCmdSrc.includes('orderCopyButtons()') &&
-    shopCmdSrc.includes('entries.slice(0, 3)'), 'order Copy official path nai');
-assert.ok(tg.includes('shop:copybtn') && tg.includes('shop-copybtn-add-text') &&
-    tg.includes('Seed (auto'), 'Telegram Catalog Copy Button edit system nai');
-// Catalog add flow group Button System-er motoi shohoj (Msk
-// 2026-12-16): ek-i Add label/prompt, Text/Copy Text alada
-// ek-input edit, Delete confirm — dhap 1/2 retype na.
-assert.ok(tg.includes("'📋 Copy Button add করো'") &&
-    tg.includes('📋 Copy Button-এর text লিখো (button-এ যেই লেখা দেখবে):') &&
-    tg.includes('button-এ tap করলে কোন text copy হবে, ওইটা লিখো:') &&
-    tg.includes('shop:copybtn:edittext:') && tg.includes('shop:copybtn:editcopy:') &&
-    tg.includes('shop:copybtn:delyes:'),
-    'Catalog Copy add flow group-er moto na');
+// Order Button customize (Msk 2026-12-16 7:36 PM): manual
+// Copy system upgrade — Telegram Catalog Order Button add
+// type link/reply step text value, list edit ON/OFF delete,
+// purano shop:copybtn callback alias-e ekhanei ashe.
+assert.ok(shopCmdSrc.includes('shop.activeOrderButtons()') &&
+    shopCmdSrc.includes(".catalog orderbtn add link"), 'order card Order Button path nai');
+assert.ok(tg.includes('shop:orderbtn') && tg.includes('shop-orderbtn-add-text') &&
+    tg.includes("if (parts[1] === 'copybtn') parts[1] = 'orderbtn'"),
+    'Telegram Catalog Order Button edit system nai');
+assert.ok(tg.includes("'🔘 Order Button add করো'") &&
+    tg.includes('🔘 Button-এর text লিখো (button-এ যেই লেখা দেখবে):') &&
+    tg.includes('shop:orderbtn:addlink') && tg.includes('shop:orderbtn:addreply') &&
+    tg.includes('shop:orderbtn:edittext:') && tg.includes('shop:orderbtn:editvalue:') &&
+    tg.includes('shop:orderbtn:delyes:'),
+    'Catalog Order Button add flow nai');
 assert.ok(!tg.includes('Copy Button Add — ধাপ 1/2') &&
     !tg.includes('Copy Button Edit — ধাপ 1/2'),
     'Catalog Copy purano dhap-retype flow roye geche');
-console.log('check-copy-button catalog manual ok');
+console.log('check-copy-button catalog orderbtn ok');
 
 // Native cta_copy, fallback reply bad (Msk live 2026-12-16
 // 5:51 PM): via none hoileo quick_reply fallback na, native
@@ -302,6 +307,25 @@ assert.ok(waPairSrc.includes('quality_control') &&
     !waPairSrc.includes('contextInfo: quoteCtx'),
     'Copy fallback itsuki-node shape nai');
 console.log('check-copy-button itsuki-node ok');
+// CI syntax job npm install charai npm test chalaye, tai
+// baileys require stub — shape check-er jonno proto/generate
+// stub-i jothesto, asol library lagbe na.
+{
+    const Module = require('module');
+    const origLoad = Module._load;
+    const create = (o) => o;
+    const baileysStub = {
+        proto: { Message: { InteractiveMessage: {
+            create, Header: { create }, Body: { create },
+            NativeFlowMessage: { create } } } },
+        generateWAMessageFromContent: (target, content) =>
+            ({ key: { id: 'TESTKEY', remoteJid: target }, message: content })
+    };
+    Module._load = function (request, ...args) {
+        if (request === '@whiskeysockets/baileys') return baileysStub;
+        return origLoad.call(this, request, ...args);
+    };
+}
 (async () => {
     const wa = require('../lib/waPairSystem');
     assert.ok(wa.isCopyFallback('.copyfallback:' + 'a'.repeat(24)));
