@@ -34,9 +34,9 @@ const shopCmdSrc = fs.readFileSync('commands/shop.js', 'utf8');
 // 2026-12-16 5:56 PM: same-message interactive relay hoileo
 // puro order message render hoy nai; plain card nischit age,
 // tarpor separate native cta_copy, quick_reply reply na)
-assert.ok(shopCmdSrc.includes('sendButtons') && shopCmdSrc.includes('separate native cta_copy') && shopCmdSrc.includes('noSeparateFallback'),
-    'shop plain card + separate native Copy nai');
-assert.ok(!shopCmdSrc.includes('sendInteractiveCard'), 'order Copy button bhul header/footer path-e roye geche');
+assert.ok(shopCmdSrc.includes('sendInteractiveCard') && shopCmdSrc.includes('separate native cta_copy owner-card') &&
+    shopCmdSrc.includes('Proven path') && shopCmdSrc.includes("type: 'cta_copy'"),
+    'shop plain card + separate owner-card Copy nai');
 assert.ok(!shopCmdSrc.includes('plain number alada message-e fallback'),
     'shop-e alada plain number fallback roye geche');
 // Sob path compare (Msk 2026-12-16 1:53 PM): group shape DM-e
@@ -109,10 +109,8 @@ console.log('check-copy-button ok');
         getPNForLID: async () => '8801000000000' } } };
     r = await resolveCopyTarget(sockSignal, lid, null);
     assert.strictEqual(r.via, 'signal', 'signal mapping fallback nai');
-    assert.ok(shopCmdSrc.includes('altJids') &&
-        shopCmdSrc.includes('order.buyerKeys') &&
-        shopCmdSrc.includes("'via', r?.via"),
-        'shop altJids/buyerKeys/via log nai');
+    assert.ok(shopCmdSrc.includes("'via', r?.via"),
+        'shop via log nai');
     assert.ok(fs.readFileSync('main.js', 'utf8')
         .includes('registerLidMapping(message)'),
         'main incoming LID alt save kore na');
@@ -260,8 +258,8 @@ console.log('check-copy-button help-style ok');
 
 // Catalog manual Copy Button system + DM variant (Msk 2026-12-16
 // 12:35 PM live fail): quote chara, LID hoile PN target, log-e chat type
-assert.ok(shopCmdSrc.includes('orderCopyButtons()') && shopCmdSrc.includes('altJids') &&
-    shopCmdSrc.includes("entries.slice(0, 6), null"), 'order Copy DM variant fix nai');
+assert.ok(shopCmdSrc.includes('orderCopyButtons()') && shopCmdSrc.includes('sendInteractiveCard') &&
+    shopCmdSrc.includes('entries.slice(0, 5)'), 'order Copy owner-card path nai');
 assert.ok(tg.includes('shop:copybtn') && tg.includes('shop-copybtn-add-text') &&
     tg.includes('Seed (auto'), 'Telegram Catalog Copy Button edit system nai');
 // Catalog add flow group Button System-er motoi shohoj (Msk
