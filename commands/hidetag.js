@@ -1,5 +1,5 @@
 const isAdmin = require('../lib/isAdmin');
-const { downloadContentFromMessage } = require('@itsukichan/baileys');
+const { downloadContentFromMessage } = require('@zansxart/baileysx');
 const fs = require('fs');
 const path = require('path');
 

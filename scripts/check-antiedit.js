@@ -9,7 +9,7 @@ require.cache[tgPath] = { id: tgPath, filename: tgPath, loaded: true,
 const Module = require('module');
 const origLoad = Module._load;
 Module._load = function (req, ...a) {
-  if (req === '@itsukichan/baileys') return { downloadContentFromMessage: async () => { throw new Error('stub'); }, downloadMediaMessage: async () => { throw new Error('stub'); }, jidEncode: (u, s2) => u + '@' + s2, jidDecode: (j) => { const [user, server] = String(j).split('@'); return { user, server }; } };
+  if (req === '@zansxart/baileysx') return { downloadContentFromMessage: async () => { throw new Error('stub'); }, downloadMediaMessage: async () => { throw new Error('stub'); }, jidEncode: (u, s2) => u + '@' + s2, jidDecode: (j) => { const [user, server] = String(j).split('@'); return { user, server }; } };
   return origLoad.call(this, req, ...a);
 };
 const ae = require('../commands/antidelete');

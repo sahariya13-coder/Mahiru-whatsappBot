@@ -1,13 +1,15 @@
-// Full fork check (Msk 2026-12-16: main full fork, baki sob
-// fork onujayi milaiya, sob command kaj korbe, push deploy na).
+// Full fork check (Msk 2026-12-16: Itsuki bad — History nai;
+// History+Copy dui-tai ache emon fork, push deploy na).
+// Verify: innovatorssoft Copy ache, history send nai;
+// BaileysX @zansxart/baileysx shareGroupHistory + cta_copy dui-tai.
 const assert = require('assert');
 const fs = require('fs');
 const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-assert.strictEqual(pkg.dependencies['@itsukichan/baileys'], '7.3.2',
-    'fork dependency 7.3.2 nai');
+assert.strictEqual(pkg.dependencies['@zansxart/baileysx'], '1.0.30',
+    'fork dependency 1.0.30 nai');
 assert.ok(!pkg.dependencies['@whiskeysockets/baileys'],
     'official baileys dependency roye geche');
-assert.strictEqual(pkg.allowScripts['@itsukichan/baileys'], true,
+assert.strictEqual(pkg.allowScripts['@zansxart/baileysx'], true,
     'fork allowScripts nai');
 assert.ok(String(pkg.engines.node).includes('20'),
     'fork Node >=20 engines nai');
@@ -23,7 +25,7 @@ for (const f of roots.flatMap(walk).filter(f => f.endsWith('.js') && !f.endsWith
     assert.ok(!/require\([^)]*generics/.test(src) || f.endsWith('check-full-fork.js'),
         f + '-e fork-e nai PHONENUMBER_MCC import ache');
 }
-// Fork-e Browsers.android nai: exact tuple fallback.
+// Browsers.android na thakle exact tuple fallback.
 const pairing = require('../lib/pairingMode');
 assert.deepStrictEqual(
     pairing.browserForMode({ macOS: (n) => ['Mac OS', n, ''] }, 'android'),
@@ -41,12 +43,18 @@ const biz = fs.readFileSync('lib/businessCatalog.js', 'utf8');
 assert.ok(biz.includes('parseProductNode is not defined') &&
     biz.includes('recovered: true'),
     'Business Catalog fork parse recovery nai');
-// History: fork-e sendGroupHistory nai, fake success na —
-// honest guard + owner notice thakbe.
+// History: BaileysX shareGroupHistory adapter + official
+// sendGroupHistory fallback, na thakle honest guard/notice.
 const gh = fs.readFileSync('lib/groupHistory.js', 'utf8');
-assert.ok(gh.includes("typeof sock?.sendGroupHistory !== 'function'") &&
-    gh.includes('Full fork-এ official history'),
-    'Group History fork guard/notice nai');
+assert.ok(gh.includes('sock.shareGroupHistory(groupJid, { toJids: receivers, messages })') &&
+    gh.includes('sock.sendGroupHistory(groupJid, receivers, messages)') &&
+    gh.includes('shareGroupHistory/sendGroupHistory নাই'),
+    'Group History BaileysX adapter/guard nai');
+// Kono code file-e Itsuki fork roye jabe na.
+for (const f of roots.flatMap(walk).filter(f => f.endsWith('.js') && !f.endsWith('check-full-fork.js'))) {
+    assert.ok(!fs.readFileSync(f, 'utf8').includes('@itsukichan/baileys'),
+        f + '-e Itsuki fork roye geche');
+}
 // Copy native pipeline.
 const wa = fs.readFileSync('lib/waPairSystem.js', 'utf8');
 assert.ok(wa.includes('interactiveButtons: flowButtons') &&

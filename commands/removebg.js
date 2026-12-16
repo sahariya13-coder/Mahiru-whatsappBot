@@ -1,5 +1,5 @@
 const axios = require('axios');
-const { downloadContentFromMessage } = require('@itsukichan/baileys');
+const { downloadContentFromMessage } = require('@zansxart/baileysx');
 const { uploadImage } = require('../lib/uploadImage');
 
 async function getQuotedOrOwnImageUrl(sock, message) {

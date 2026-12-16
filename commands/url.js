@@ -1,4 +1,4 @@
-const { downloadContentFromMessage } = require('@itsukichan/baileys');
+const { downloadContentFromMessage } = require('@zansxart/baileysx');
 const fs = require('fs');
 const path = require('path');
 const { UploadFileUgu, TelegraPh } = require('../lib/uploader');

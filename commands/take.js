@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { downloadMediaMessage } = require('@itsukichan/baileys');
+const { downloadMediaMessage } = require('@zansxart/baileysx');
 const webp = require('node-webpmux');
 const crypto = require('crypto');
 

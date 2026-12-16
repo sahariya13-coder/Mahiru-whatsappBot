@@ -1,4 +1,4 @@
-const { downloadContentFromMessage } = require('@itsukichan/baileys');
+const { downloadContentFromMessage } = require('@zansxart/baileysx');
 const { exec } = require('child_process');
 const fs = require('fs');
 

@@ -521,10 +521,9 @@ async function updateCommand(sock, chatId, message, zipOverride) {
         } else {
             const { copiedFiles } = await updateViaZip(sock, chatId, message, zipOverride);
             // ZIP update-e age npm install hoito na. Full fork switch-e
-            // notun @itsukichan/baileys package install na hoile restart-e
+            // notun @zansxart/baileysx package install na hoile restart-e
             // require fail koira bot crash korbe — tai ZIP path-eo install.
-            // --legacy-peer-deps: fork-er optional jimp peer (0.22.12)
-            // Mahiru-r jimp 1.6-er sathe conflict koira install atkaibo na.
+            // --legacy-peer-deps: peer conflict-e install atkaibo na.
             await stage('📦 নতুন package install হচ্ছে, অপেক্ষা করুন…');
             await run('npm install --legacy-peer-deps --no-audit --no-fund');
         }

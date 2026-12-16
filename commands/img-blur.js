@@ -1,4 +1,4 @@
-const { downloadMediaMessage } = require('@itsukichan/baileys');
+const { downloadMediaMessage } = require('@zansxart/baileysx');
 const axios = require('axios');
 const sharp = require('sharp');
 
