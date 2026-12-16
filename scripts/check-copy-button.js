@@ -143,4 +143,16 @@ assert.ok(shopCmdSrc.includes('orderCopyButtons()') && shopCmdSrc.includes('getP
     shopCmdSrc.includes("entries.slice(0, 6), null"), 'order Copy DM variant fix nai');
 assert.ok(tg.includes('shop:copybtn') && tg.includes('shop-copybtn-add-text') &&
     tg.includes('Seed (auto'), 'Telegram Catalog Copy Button edit system nai');
+// Catalog add flow group Button System-er motoi shohoj (Msk
+// 2026-12-16): ek-i Add label/prompt, Text/Copy Text alada
+// ek-input edit, Delete confirm — dhap 1/2 retype na.
+assert.ok(tg.includes("'📋 Copy Button add করো'") &&
+    tg.includes('📋 Copy Button-এর text লিখো (button-এ যেই লেখা দেখবে):') &&
+    tg.includes('button-এ tap করলে কোন text copy হবে, ওইটা লিখো:') &&
+    tg.includes('shop:copybtn:edittext:') && tg.includes('shop:copybtn:editcopy:') &&
+    tg.includes('shop:copybtn:delyes:'),
+    'Catalog Copy add flow group-er moto na');
+assert.ok(!tg.includes('Copy Button Add — ধাপ 1/2') &&
+    !tg.includes('Copy Button Edit — ধাপ 1/2'),
+    'Catalog Copy purano dhap-retype flow roye geche');
 console.log('check-copy-button catalog manual ok');
