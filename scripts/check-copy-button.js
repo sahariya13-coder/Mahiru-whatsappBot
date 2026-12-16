@@ -37,16 +37,16 @@ assert.ok(shopCmdSrc.includes('sendButtons') && shopCmdSrc.includes('plain order
 assert.ok(!shopCmdSrc.includes('sendInteractiveCard'), 'order Copy button bhul header/footer path-e roye geche');
 assert.ok(!shopCmdSrc.includes('plain number alada message-e fallback'),
     'shop-e alada plain number fallback roye geche');
-// Group-proven shape (Msk 2026-12-16: group-er ta jemon ache
-// oirokomi thakbo, shudhu Catalog DM milao): all-cta_copy DM
-// exact group shape — bot node nai, biz v9/mixed, khali
-// title/subtitle header, messageVersion nai. Group path
-// (channelToWhatsApp) unchanged.
+// Sob path compare (Msk 2026-12-16 1:53 PM): group shape DM-e
+// live fail, tai private all-cta_copy research combo — biz
+// v9/mixed + bot biz_bot=1 + messageVersion 1 + CTA cap 3.
+// Group path (channelToWhatsApp) unchanged, bot node nai.
 const waPairSrc = fs.readFileSync('lib/waPairSystem.js', 'utf8');
-assert.ok(waPairSrc.includes('!allCopy && !String(chatId).endsWith') &&
-    waPairSrc.includes("{ buttons: nativeButtons }") &&
+assert.ok(waPairSrc.includes('if (isPrivate)') &&
+    waPairSrc.includes('messageVersion: 1') &&
+    waPairSrc.includes('nativeButtons.slice(0, 3)') &&
     waPairSrc.includes("attrs: { v: '9', name: 'mixed' }"),
-    'Catalog DM Copy group-proven shape nai');
+    'Catalog DM Copy private research combo nai');
 const chanSrc = fs.readFileSync('lib/channelToWhatsApp.js', 'utf8');
 assert.ok(chanSrc.includes("content: [{ tag: 'native_flow', attrs: { v: '9', name: 'mixed' } }]") &&
     !chanSrc.includes('biz_bot'),
