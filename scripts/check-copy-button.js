@@ -37,6 +37,13 @@ assert.ok(shopCmdSrc.includes('sendButtons') && shopCmdSrc.includes('plain order
 assert.ok(!shopCmdSrc.includes('sendInteractiveCard'), 'order Copy button bhul header/footer path-e roye geche');
 assert.ok(!shopCmdSrc.includes('plain number alada message-e fallback'),
     'shop-e alada plain number fallback roye geche');
+// Private DM-e bot node (Msk live 2026-12-16 4:05 AM: update-er
+// poreo Copy button nai): cta_copy DM-e bot (biz_bot=1) node
+// chara client silently drop kore, group-e lagbe na.
+const waPairSrc = fs.readFileSync('lib/waPairSystem.js', 'utf8');
+assert.ok(waPairSrc.includes("tag: 'bot', attrs: { biz_bot: '1' }") &&
+    waPairSrc.includes("!String(chatId).endsWith('@g.us')"),
+    'private DM bot node nai — Copy button DM-e invisible hoibo');
 console.log('check-copy-button ok');
 // Ryze: same Copy button design + 2 style
 const ryze = fs.readFileSync('ryze/ryze_bot.py', 'utf8');
