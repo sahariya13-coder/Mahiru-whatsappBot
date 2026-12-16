@@ -21,6 +21,21 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     shop.editTrigger(idx, 'vip file');
     assert(shop.matchTrigger('vip file chai') && !shop.matchTrigger('config lagbe'), 'trigger edit nai');
     shop.deleteTrigger(idx);
+    // Trigger/select kokhonoi proof na (Msk live 2026-12-16 1:12 PM:
+    // "Ryze paid file lagbe" trigger-tai ager order-er proof hoye
+    // report gelo). Shudhu shokto text signal proof.
+    const { isTextProof } = require('../commands/shop');
+    assert.strictEqual(isTextProof('Ryze paid file lagbe', 'MSK-1'), false, 'trigger proof na');
+    assert.strictEqual(isTextProof('paid file lagbe', 'MSK-1'), false, 'paid file trigger proof na');
+    assert.strictEqual(isTextProof('1', 'MSK-1'), false, 'catalog select proof na');
+    assert.strictEqual(isTextProof('bKash', 'MSK-1'), false, 'bare bKash proof na');
+    assert.strictEqual(isTextProof('payment', 'MSK-1'), false, 'bare payment proof na');
+    assert.strictEqual(isTextProof('payment korechi', 'MSK-1'), true, 'payment korechi proof');
+    assert.strictEqual(isTextProof('টাকা পাঠাইছি', 'MSK-1'), true, 'taka pathaichi proof');
+    assert.strictEqual(isTextProof('TrxID ABC123XYZ9', 'MSK-1'), true, 'trxid proof');
+    assert.strictEqual(isTextProof('1234', 'MSK-1'), true, 'shesh 4 digit proof');
+    assert.strictEqual(isTextProof('MSK-1 paid', 'MSK-1'), true, 'order id + paid proof');
+
     assert(!shop.matchTrigger('vip file chai'), 'trigger delete nai');
     // item/dam Msk fix
     assert.strictEqual(shop.parseDuration('1 মাস'), '1 মাস'); assert.strictEqual(shop.parseDuration('7 din'), '7 দিন'); assert.strictEqual(shop.parseDuration('12 ঘণ্টা'), '12 ঘণ্টা'); assert.strictEqual(shop.parseDuration('1month'), '1 মাস'); assert.strictEqual(shop.parseDuration('30 মিনিট'), '30 মিনিট'); assert.strictEqual(shop.parseDuration('45 minute'), '45 মিনিট'); assert.strictEqual(shop.parseDuration('30min'), '30 মিনিট');
@@ -146,6 +161,7 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
   assert(shopCmd.indexOf('WhatsApp report AGE') < shopCmd.indexOf('sendMediaToTelegram'), 'WhatsApp report Telegram-er age na');
   // Proof-er age report na, proof-e Telegram+WhatsApp report, WA reply answer
   assert(!shopCmd.includes('notify(sock, shop.orderTelegramText(order)'), 'order toiritei report jaitache, proof-er age na');
+  assert(shopCmd.includes("buyerLabel: info.name || 'একজন member'"), 'buyer label @user generic hobe na, real name');
   assert(shopCmd.includes('orderWhatsappReportText') && shopCmd.includes('setReportReply') && shopCmd.includes('shopReportReplyHandle'), 'WA proof report/reply nai');
   assert(main.includes('shopReportReplyHandle'), 'main-e report reply hook nai');
   assert(shopCmd.includes('Payment নিয়ম save হইছে ✅\\n\\n') && tg.includes('Payment নিয়ম save হইছে ✅\\n\\n'), 'payment save preview nai');

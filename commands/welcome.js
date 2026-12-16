@@ -63,18 +63,26 @@ function resolveParticipantJids(participant) {
     return { mentionJid, phoneJid, jids };
 }
 
-// One welcome per joiner per group: Baileys can redeliver the same add
-// event; a real re-join minutes later still gets welcomed again.
+// One welcome per joiner per group. A community join can arrive
+// THREE ways at once (group-participants.update + groups.upsert
+// snapshot diff + join stub message), all handled concurrently.
+// The old check-then-mark-AFTER-send let every concurrent copy pass
+// the check before any of them marked, so the same member got the
+// welcome two/three times (Msk live 2026-12-16, two LM groups).
+// Claim synchronously BEFORE sending; release only if the send
+// ultimately fails, so a later event can retry. A real re-join
+// after the dedupe window still gets welcomed again.
 const welcomedRecently = new Map();
 const WELCOME_DEDUPE_MS = 10 * 60 * 1000;
-function alreadyWelcomed(groupId, jids) {
+function claimWelcome(groupId, jids) {
     const now = Date.now();
     for (const [k, t] of welcomedRecently) if (now - t > WELCOME_DEDUPE_MS) welcomedRecently.delete(k);
-    return jids.some(j => welcomedRecently.has(groupId + '|' + j));
-}
-function markWelcomed(groupId, jids) {
-    const now = Date.now();
+    if (jids.some(j => welcomedRecently.has(groupId + '|' + j))) return false;
     for (const j of jids) welcomedRecently.set(groupId + '|' + j, now);
+    return true;
+}
+function releaseWelcome(groupId, jids) {
+    for (const j of jids) welcomedRecently.delete(groupId + '|' + j);
 }
 
 async function handleJoinEvent(sock, id, participants) {
@@ -117,16 +125,28 @@ async function handleJoinEvent(sock, id, participants) {
                 console.log('[WELCOME] skipped a participant with no JID:', participant);
                 continue;
             }
-            if (alreadyWelcomed(id, participantJids)) {
-                console.log(`[WELCOME] duplicate join event for ${mentionJid} in ${id}; already welcomed, skipping`);
-                continue;
-            }
             // Never send a Welcome Message to the bot itself when Mahiru is added.
             const botJids = [sock?.user?.id, sock?.user?.lid]
                 .filter(Boolean)
                 .map(normalizeJid);
             if (participantJids.some(j => botJids.includes(j))) {
                 console.log(`[WELCOME] skipped self-join (${mentionJid} is the bot/owner account) in ${id}`);
+                continue;
+            }
+            // Identity forms differ per join source: the stub may carry
+            // only the PN JID while the participant event carries only
+            // the LID (or the reverse) — dedupe keys then never overlap
+            // and both copies welcome. Enrich from group metadata (the
+            // roster entry matching ANY form carries both), then claim
+            // atomically before any send await.
+            const rosterEntry = (groupMetadata.participants || []).find(p =>
+                resolveParticipantJids(p).jids.some(j => participantJids.includes(j)));
+            const claimJids = [...new Set([
+                ...participantJids,
+                ...(rosterEntry ? resolveParticipantJids(rosterEntry).jids : [])
+            ])];
+            if (!claimWelcome(id, claimJids)) {
+                console.log(`[WELCOME] duplicate join event for ${mentionJid} in ${id}; already welcomed, skipping`);
                 continue;
             }
             const mentionToken = `@${mentionJid.split('@')[0].split(':')[0]}`;
@@ -202,7 +222,6 @@ async function handleJoinEvent(sock, id, participants) {
                     mentions,
                     buttons: [{ text: 'RULES 📜', id: '.rules', type: 'quick_reply' }],
                 });
-                markWelcomed(id, participantJids);
                 console.log(`[WELCOME] sent to ${id} for ${mentionJid} via ${sent?.mode || 'interactive'}`);
             } catch (buttonError) {
                 console.error('[WELCOME] card failed, plain-text fallback:', buttonError?.message || buttonError);
@@ -211,13 +230,15 @@ async function handleJoinEvent(sock, id, participants) {
                         text: finalMessage,
                         mentions
                     });
-                    markWelcomed(id, participantJids);
                     console.log(`[WELCOME] sent to ${id} for ${mentionJid} via plain-text fallback, id=${sent?.key?.id || 'unknown'}`);
                 } catch (plainError) {
                     // Announcement-only group + bot not admin: WhatsApp
                     // rejects every send. Never silent (Msk 2026-12-16
                     // invite-link join, shudhu manual prompt): Telegram-e
                     // karon jao, jate admin kore dile bujha jay.
+                    // Both sends failed: release the claim so a later
+                    // join event (or re-join) can welcome again.
+                    releaseWelcome(id, claimJids);
                     console.error('[WELCOME] send failed (announcement group / bot admin na?):', plainError?.message || plainError);
                     try {
                         await require('../lib/telegramControl').sendTelegramNotice(

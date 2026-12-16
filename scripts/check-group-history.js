@@ -177,7 +177,7 @@ const bundle = (receivers) => ({
     };
     assert.strictEqual(await gh.sendHistoryToNewMembers(sockEmpty, G, [{ lid: NEW }],
         { sleep: noSleep, now: 1765701000000, notifyImpl: async (t) => notices.push(t) }), false);
-    assert.strictEqual(emptyCalls, 3, 'retried before giving up');
+    assert.strictEqual(emptyCalls, 4, 'retried before giving up');
     assert.strictEqual(notices.length, 1);
 
     gh._historySentAt.clear();
@@ -269,6 +269,35 @@ const bundle = (receivers) => ({
     const subSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'subBots.js'), 'utf8');
     assert.ok(/group-participants\.update[\s\S]{0,200}getSubBotMode\(slot\) === 'off'/.test(subSrc),
         'sub silent reaches participant handler, sub OFF does not');
+
+    // 10b. Concurrent duplicate join events, first attempt fails:
+    //      the duplicate must RETRY, not return "already sent"
+    //      (Msk live 2026-12-16: welcome twice, history never).
+    gh._historySentAt.clear();
+    let concCalls = 0;
+    const sockConc = { ...sockOk, sendGroupHistory: async (jid, receivers) => {
+        concCalls++;
+        await new Promise(r => setTimeout(r, 30));
+        if (concCalls === 1) throw new Error('boom transient-ish');
+        return bundle(receivers);
+    } };
+    const concResults = await Promise.all([
+        gh.sendHistoryToNewMembers(sockConc, G, [{ lid: NEW }], { sleep: noSleep, notifyImpl: async () => {} }),
+        gh.sendHistoryToNewMembers(sockConc, G, [{ lid: NEW, pn: '8801000000003@s.whatsapp.net' }], { sleep: noSleep, notifyImpl: async () => {} }),
+    ]);
+    assert.ok(concResults.some(Boolean), 'one concurrent copy eventually sends history');
+    assert.strictEqual(concCalls, 2, 'failed first attempt retried by duplicate event');
+    // Receiver-not-in-roster inside Baileys: in-loop retry succeeds.
+    gh._historySentAt.clear();
+    let rosterCalls = 0;
+    const sockRoster = { ...sockOk, sendGroupHistory: async (jid, receivers) => {
+        if (++rosterCalls < 3) throw new Error('none of the receivers is a participant of the group');
+        return bundle(receivers);
+    } };
+    assert.strictEqual(await gh.sendHistoryToNewMembers(
+        sockRoster, G, [{ lid: NEW }], { sleep: noSleep }), true,
+        'receiver propagation lag retried in-loop');
+    assert.strictEqual(rosterCalls, 3);
 
     // 11. Empty store (bot newly added, LM Network Zone 2026-12-15):
     //     phone fetch (fetchMessageHistory) -> on-demand sync chunk

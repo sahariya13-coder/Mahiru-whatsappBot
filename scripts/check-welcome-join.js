@@ -79,6 +79,34 @@ function mockSock({ metadataFails = false } = {}) {
         await handleJoinEvent(sock, G, [{ lid: '222222222222222@lid', pn: '8801999999999@s.whatsapp.net' }]);
         assert.strictEqual(sock.sent.length, 1, 'duplicate join event deduped');
 
+        // 3b. Concurrent duplicate join events (participant update +
+        //     snapshot diff + stub at once, Msk live 2026-12-16:
+        //     welcome twice in two LM groups). Claim is atomic
+        //     BEFORE send, so only one copy sends even while the
+        //     first send is still in flight.
+        sock = mockSock();
+        const slowSend = sock.sendMessage;
+        sock.sendMessage = async (...a) => {
+            await new Promise(r => setTimeout(r, 60));
+            return slowSend(...a);
+        };
+        const Gc = '120363000000000777@g.us'; // fresh group: dedupe state from §2 must not leak in
+        await Promise.all([
+            handleJoinEvent(sock, Gc, [{ lid: '222222222222222@lid', pn: '8801999999999@s.whatsapp.net' }]),
+            handleJoinEvent(sock, Gc, [{ lid: '222222222222222@lid' }]),
+            handleJoinEvent(sock, Gc, [{ pn: '8801999999999@s.whatsapp.net' }]),
+        ]);
+        assert.strictEqual(sock.sent.length, 1, 'concurrent join copies: welcome once');
+
+        // 3c. Identity forms differ per source (stub PN-only, then
+        //     participant LID-only): roster enrichment makes the
+        //     dedupe keys overlap, second copy still skipped.
+        sock = mockSock();
+        const Gd = '120363000000000888@g.us';
+        await handleJoinEvent(sock, Gd, [{ pn: '8801999999999@s.whatsapp.net' }]);
+        await handleJoinEvent(sock, Gd, [{ lid: '222222222222222@lid' }]);
+        assert.strictEqual(sock.sent.length, 1, 'PN-only then LID-only: welcome once');
+
         // 4. groupMetadata forbidden: welcome still sends (cached name).
         sock = mockSock({ metadataFails: true });
         await handleJoinEvent(sock, G, [{ id: '555555555555555@lid' }]);

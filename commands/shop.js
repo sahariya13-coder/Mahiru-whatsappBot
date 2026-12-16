@@ -21,6 +21,8 @@ async function sendOrderCard(sock, chatId, message, order) {
   const sent = await sock.sendMessage(chatId, { text: body }, message ? { quoted: message } : {});
   try { if (sent?.key) shop.setOrderCardKey(order.id, sent.key); } catch {}
   console.log('[SHOP] order card plain sent:', order.id, sent?.key?.id || 'no-key');
+  if (!entries.length) console.log('[SHOP] order Copy button: none', order.id,
+    order.status === 'pending' ? 'entries empty (manual all OFF / payInfo number nai)' : 'status ' + order.status);
   if (entries.length) {
     try {
       // Proven DM path (Msk 2026-12-16): Copy Key/Code DM-e
@@ -84,6 +86,31 @@ async function downloadWa(message, sock) {
   return Promise.race([dl(message, 'buffer', {}, { reuploadRequest: sock?.updateMediaMessage }),
     new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 60000))]);
 }
+
+/** Text proof = shudhu shokto signal. Ager regex-e bare
+ *  paid/payment/bKash/Nagad thaklei proof dhora hoito — trigger
+ *  text ("Ryze paid file lagbe")-tai ager pending order-er proof
+ *  hoye report chole gelo, catalog-o aslo na (Msk live 2026-12-16
+ *  1:12 PM, proof-first hook catalog-er age chole). Trigger word
+ *  ba catalog select number kokhonoi proof na; screenshot/file
+ *  media proof ager motoi. Text-e lagbe: payment korechi/done,
+ *  taka pathaichi, TrxID, shesh 4 digit, ba order id shoho paid. */
+function isTextProof(t, orderId) {
+  const text = String(t || '').trim();
+  if (!text) return false;
+  if (shop.matchTrigger(text)) return false;
+  if (/^\d{1,2}$/.test(text)) return false; // catalog select
+  if (/^\d{4}$/.test(text)) return true; // payInfo: shesh 4 digit
+  if (orderId && text.toUpperCase().includes(String(orderId).toUpperCase()) &&
+      /(paid|payment|proof|পেমেন্ট|টাকা)/i.test(text)) return true;
+  if (/(payment|পেমেন্ট)\s*(করছি|করলাম|করে|korechi|korlam|kore|done|complete|হইছে|হয়ে গেছে|sent)/i.test(text)) return true;
+  if (/paid\s*(করছি|করলাম|korechi|korlam|done|complete)/i.test(text)) return true;
+  if (/(টাকা|taka)\s*(পাঠাইছি|পাঠালাম|পাঠানো হইছে|দিছি|দিলাম|দিয়ে দিছি|pathaichi|pathalam|disi|dilam)/i.test(text)) return true;
+  if (/(trx\s*id|trxid|transaction\s*id|লেনদেন)/i.test(text)) return true;
+  if (/(শেষ|last)\s*\d{3,4}/i.test(text)) return true;
+  if (/\b[A-Z0-9]{8,}\b/.test(text) && /(trx|bkash|nagad|payment|paid|বিকাশ|নগদ)/i.test(text)) return true;
+  return false;
+}
 /** Buyer proof (screenshot/file) -> order-e link, buyer Pending,
  *  Telegram-e proof shoho card Paid/Cancel. */
 async function shopProofHandle(sock, chatId, message, senderId, text, senderCands) {
@@ -96,8 +123,7 @@ async function shopProofHandle(sock, chatId, message, senderId, text, senderCand
   if (order && mine?.id !== order.id) order = null;
   if (!order) order = mine;
   if (!order || order.status !== 'pending') return false;
-  const textProof = !media && /(proof|payment|paid|trx|টাকা পাঠা|পেমেন্ট|bKash|Nagad)/i.test(t) && t.length >= 4;
-  if (!media && !textProof) return false;
+  if (!media && !isTextProof(t, order.id)) return false;
   const updated = shop.attachProof(order.id, { kind: media ? media.kind : 'text', caption: t });
   if (!updated) return false;
   await sock.sendMessage(chatId, { text: `⏳ *Pending — ${updated.id}*\n\nProof পাইছি, check হইতাছে।\n• Item: ${updated.itemName}\n• দাম: ${updated.price} টাকা\nStatus: .order ${updated.id}` }, { quoted: message });
@@ -191,7 +217,7 @@ async function shopAutoHandle(sock, chatId, message, senderId, text, senderCands
     if (item) {
       shop.clearPendingSel(senderId, chatId, senderCands);
       const info = await formatUserLabel(sock, senderId, { chatId, message });
-      const order = shop.createOrder({ item, buyerJid: senderId, buyerLabel: info.label, chatId, slot: slotOf(sock), buyerCands: senderCands });
+      const order = shop.createOrder({ item, buyerJid: senderId, buyerLabel: info.name || 'একজন member', chatId, slot: slotOf(sock), buyerCands: senderCands });
       await sendOrderCard(sock, chatId, message, order);
       // Proof-er age report na (Msk 2026-12-16) — proof ashle report.
       return true;
@@ -274,7 +300,7 @@ async function catalogCommand(sock, chatId, message, senderId, argText, isOwner)
   const item = shop.pickItem(arg);
   if (item) {
     const info = await formatUserLabel(sock, senderId, { chatId, message });
-    const order = shop.createOrder({ item, buyerJid: senderId, buyerLabel: info.label, chatId, slot: slotOf(sock) });
+    const order = shop.createOrder({ item, buyerJid: senderId, buyerLabel: info.name || 'একজন member', chatId, slot: slotOf(sock) });
     await sendOrderCard(sock, chatId, message, order);
     // Proof-er age report na (Msk 2026-12-16) — proof ashle report.
     return true;
@@ -335,4 +361,4 @@ async function shopReportReplyHandle(sock, chatId, message, text) {
   await sock.sendMessage(chatId, { text: `✅ Buyer-কে answer গেছে — ${ref.orderId}` }, { quoted: message });
   return true;
 }
-module.exports = { shopAutoHandle, shopReportReplyHandle, shopProofHandle, deliverOrder, sendOrderCard, updateOrderCard, catalogCommand, buyCommand, orderCommand, invoiceCommand, sendCatalog };
+module.exports = { isTextProof, shopAutoHandle, shopReportReplyHandle, shopProofHandle, deliverOrder, sendOrderCard, updateOrderCard, catalogCommand, buyCommand, orderCommand, invoiceCommand, sendCatalog };
