@@ -122,13 +122,15 @@ const cw = require('../lib/channelToWhatsApp');
     const sentU = [];
     const sockU = { sendMessage: async (jid, payload) => { sentU.push([jid, payload]); } };
     await cw.sendPostToGroup(sockU, '111@g.us', { media: null }, 'Admin : @MSKBro0', { ownerJid: '999@lid' });
-    assert.strictEqual(sentU[0][1].text, 'Admin : @999');
+    // MSK lekha age: LID-r naam na chinle WhatsApp mention faka dekhay
+    // (Msk screenshot 2026-12-17), naam jeno sobsomoy dekha jay.
+    assert.strictEqual(sentU[0][1].text, 'Admin : MSK @999');
     assert.deepStrictEqual(sentU[0][1].mentions, ['999@lid']);
     await cw.sendPostToGroup(sockU, '111@g.us',
         { media: { type: 'document', buffer: Buffer.from([1]), mimetype: 'application/octet-stream', fileName: 'a.dark' } },
         'Config : 1023\nAdmin : @MSKBro0', { ownerJid: '999@lid' });
     assert.deepStrictEqual(sentU[1][1].mentions, ['999@lid']);
-    assert(sentU[1][1].caption.includes('@999'));
+    assert(sentU[1][1].caption.includes('Admin : MSK @999'), sentU[1][1].caption);
     // Album: number split + username jayga moto prottek file-e
     const albU = await cw.arrangeAlbumCaptions('Config : 1023-1024\nAdmin : @MSKBro0\nValidity 2 days high speed',
         2, { generateReply: async (o) => ({ ok: true, text: o.userText.replace('<<<POST>>>\n','').replace('\n<<<END>>>','') }) });

@@ -19,7 +19,7 @@ assert.ok(html2.includes('১৪/১২/২০২৬, ১:৩৬:২৪ AM'), 'b
 const { applyOwnerMention } = require('../lib/channelToWhatsApp');
 const fake = { ownerJid: '10000000000@lid', ownerUsername: 'MSKBro0' };
 const r = applyOwnerMention('Admin :@MSKBro0\nHi @someone_else', fake);
-assert.strictEqual(r.text, 'Admin :@10000000000\nHi @someone_else');
+assert.strictEqual(r.text, 'Admin :MSK @10000000000\nHi @someone_else');
 assert.deepStrictEqual(r.mentions, ['10000000000@lid']);
 // Phone JID dile mention hobe na — raw number display risk nai.
 assert.deepStrictEqual(applyOwnerMention('Admin :@MSKBro0', { ownerJid: '10000000000@s.whatsapp.net' }),
