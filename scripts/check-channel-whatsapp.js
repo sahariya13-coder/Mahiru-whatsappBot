@@ -491,5 +491,66 @@ const cw = require('../lib/channelToWhatsApp');
     assert.strictEqual(dr.deleted, 0);
     assert.strictEqual(Object.keys(cw.load(dFile).posts).length, 1);
 
+    // Replay + AI verbatim (Msk 2026-12-16): kalke-r post ajke abar,
+    // image thik caption invent. Content dedupe + edit guard + AI guard.
+    const invLong = await cw.aiArrange(
+        'Notun server asche sobai speed onek valo hobe ekhon theke config ready ache download kore nao taratari sobai mile ekhoni please janaba',
+        { generateReply: async () => ({ ok: true, text: '*Notun server asche sobai*\nSpeed onek valo hobe karon bandwidth bariyechi gaming smooth cholbe config ready ache download kore nao taratari' }) });
+    assert.strictEqual(invLong,
+        'Notun server asche sobai speed onek valo hobe ekhon theke config ready ache download kore nao taratari sobai mile ekhoni please janaba',
+        'lomba post-e olpo notun shobdo jog korleo original: ' + invLong);
+    const rpFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cw-rp-')), 'm.json');
+    cw.addMapping({ channelUsername: 'msknet0', groupJid: '111@g.us', groupName: 'Bot test' }, rpFile);
+    const rpSent = [], rpRelay = [];
+    const rpSock = { user: { id: '8801:5@s.whatsapp.net', lid: '777:5@lid' },
+        sendMessage: async (jid, payload) => { rpSent.push([jid, payload]);
+            return { key: { id: 'WAR' + rpSent.length, remoteJid: jid, fromMe: true },
+                message: { conversation: payload.text || payload.caption || '' } }; },
+        relayMessage: async (jid, msg) => { rpRelay.push([jid, msg]); } };
+    const rpDeps = { ...deps, file: rpFile, getSock: () => rpSock,
+        generateReply: async (o) => ({ ok: true, text: o.userText.replace('<<<POST>>>\n', '').replace('\n<<<END>>>', '') }) };
+    const nowSec = Math.floor(Date.now() / 1000);
+    const rpText = 'Config ready ache sobai nao validity dui din speed valo hobe';
+    let rp = await cw.processChannelPost({ channel_post: { message_id: 401, date: nowSec,
+        chat: { id: -1001, username: 'msknet0' }, text: rpText } }, rpDeps);
+    assert(rp.results[0].sent, JSON.stringify(rp));
+    // Ek-i content notun message_id + fresh date: content duplicate skip
+    rp = await cw.processChannelPost({ channel_post: { message_id: 402, date: nowSec,
+        chat: { id: -1001, username: 'msknet0' }, text: rpText } }, rpDeps);
+    assert.strictEqual(rp.results[0].skipped, 'content-duplicate', JSON.stringify(rp));
+    assert.strictEqual(rpSent.length, 1);
+    // Alada content notun post jabe
+    rp = await cw.processChannelPost({ channel_post: { message_id: 403, date: nowSec,
+        chat: { id: -1001, username: 'msknet0' }, text: 'Ekdom alada notun post ekhane sobai dekho' } }, rpDeps);
+    assert(rp.results[0].sent, JSON.stringify(rp));
+    // Purano date replay stale skip
+    rp = await cw.processChannelPost({ channel_post: { message_id: 404, date: nowSec - 11 * 3600,
+        chat: { id: -1001, username: 'msknet0' }, text: 'Purano replay post ekhane asha uchit na' } }, rpDeps);
+    assert.strictEqual(rp.skipped, 'stale-replay', JSON.stringify(rp));
+    assert.strictEqual(rpSent.length, 2);
+    // Edited unchanged: relay hobe na (plain duplicate-er path bondho)
+    let ed = await cw.processEditedChannelPost({ edited_channel_post: { message_id: 401,
+        date: nowSec - 3600, edit_date: nowSec,
+        chat: { id: -1001, username: 'msknet0' }, text: rpText } }, rpDeps);
+    assert.strictEqual(ed.results[0].skipped, 'unchanged-edit', JSON.stringify(ed));
+    assert.strictEqual(rpRelay.length, 0);
+    // Edited bodleche: ekbar edit, ek-i edit_date abar asle skip
+    const edUpd = { edited_channel_post: { message_id: 401, date: nowSec - 3600,
+        edit_date: nowSec + 10, chat: { id: -1001, username: 'msknet0' },
+        text: 'Config ready ache sobai nao validity tin din speed valo hobe' } };
+    ed = await cw.processEditedChannelPost(edUpd, rpDeps);
+    assert.strictEqual(ed.results[0].edited, 1, JSON.stringify(ed));
+    assert.strictEqual(rpRelay.length, 1);
+    ed = await cw.processEditedChannelPost(edUpd, rpDeps);
+    assert.strictEqual(ed.results[0].skipped, 'duplicate-edit', JSON.stringify(ed));
+    assert.strictEqual(rpRelay.length, 1);
+    // Purano edit_date replay skip
+    ed = await cw.processEditedChannelPost({ edited_channel_post: { message_id: 401,
+        date: nowSec - 3600, edit_date: nowSec - 11 * 3600,
+        chat: { id: -1001, username: 'msknet0' },
+        text: 'Config ready ache sobai nao validity char din speed valo hobe' } }, rpDeps);
+    assert.strictEqual(ed.results[0].skipped, 'stale-edit', JSON.stringify(ed));
+    assert.strictEqual(rpRelay.length, 1);
+
     console.log('check-channel-whatsapp PASS');
 })().catch(e => { console.error(e); process.exit(1); });
