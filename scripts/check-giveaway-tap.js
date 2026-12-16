@@ -6,7 +6,7 @@ const assert = require('assert'), crypto = require('crypto'), fs = require('fs')
 const Module = require('module');
 const origLoad = Module._load;
 Module._load = function (req, ...rest) {
-    if (req === '@whiskeysockets/baileys') return {}; // nijer decrypt path test
+    if (req === '@itsukichan/baileys') return {}; // nijer decrypt path test
     if (req.endsWith('lib/displayName')) return { formatUserLabel: async () => null };
     if (req.endsWith('lib/isAdmin')) return async () => ({ isSenderAdmin: true });
     return origLoad.call(this, req, ...rest);

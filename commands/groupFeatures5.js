@@ -227,7 +227,7 @@ async function prizeVaultCmd(sock, chatId, parts, rest, message) {
             quoted.documentMessage || quoted.audioMessage || quoted.stickerMessage);
         if (mediaMsg) {
             try {
-                const { downloadMediaMessage } = require('@whiskeysockets/baileys');
+                const { downloadMediaMessage } = require('@itsukichan/baileys');
                 const qm = { key: { remoteJid: chatId,
                     id: message.message.extendedTextMessage.contextInfo.stanzaId,
                     participant: message.message.extendedTextMessage.contextInfo.participant },
@@ -397,7 +397,7 @@ async function startGiveaway(sock, chatId, prize, mins, by, message, winnerCount
     // fallback (join cholbe). Naam shudhu owner Telegram Join List.
     let pollSent = null, pollSecret = null, pollHidden = false;
     try {
-        const baileys = require('@whiskeysockets/baileys');
+        const baileys = require('@itsukichan/baileys');
         const proto = baileys.proto;
         const fields = proto?.Message?.PollCreationMessage?.fields || {};
         if (sock.relayMessage && baileys.generateWAMessageFromContent &&
@@ -527,7 +527,7 @@ const gaOptionHash = (name) => crypto.createHash('sha256').update(name).digest('
 const normJid = (j) => String(j || '').replace(/:\d+(?=@)/, '');
 function decryptGaVote(vote, pollEncKey, pollMsgId, creatorJid, voterJid) {
     try {
-        const { decryptPollVote } = require('@whiskeysockets/baileys');
+        const { decryptPollVote } = require('@itsukichan/baileys');
         if (typeof decryptPollVote === 'function') {
             const out = decryptPollVote(vote, { pollCreatorJid: creatorJid, pollMsgId, pollEncKey, voterJid });
             return (out?.selectedOptions || []).map(h => Buffer.from(h).toString('hex'));
@@ -631,7 +631,7 @@ async function onGroupMessage(sock, chatId, message, userMessage, senderId, ctx 
             }
         }
         if (c.wm.on && isImage) {
-            const { downloadMediaMessage } = require('@whiskeysockets/baileys');
+            const { downloadMediaMessage } = require('@itsukichan/baileys');
             const buf = await downloadMediaMessage(message, 'buffer', {}).catch(() => null);
             if (buf) {
                 const out = await F.applyWatermark(buf, c.wm).catch(() => null);

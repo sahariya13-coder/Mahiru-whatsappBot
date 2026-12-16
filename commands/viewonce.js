@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
+const { downloadContentFromMessage } = require('@itsukichan/baileys');
 
 const STORE_PATH = path.join(__dirname, '../data/antidelete-store.json');
 

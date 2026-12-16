@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { downloadContentFromMessage, downloadMediaMessage } = require('@whiskeysockets/baileys');
+const { downloadContentFromMessage, downloadMediaMessage } = require('@itsukichan/baileys');
 const isOwnerOrSudo = require('../lib/isOwner');
 const { getBotInbox, sendToBotInboxAndOwner } = require('../lib/ownerNotify');
 const { formatUserLabel } = require('../lib/displayName');

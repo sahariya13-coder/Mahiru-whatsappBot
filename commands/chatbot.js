@@ -183,7 +183,7 @@ const execFileAsync = promisify(execFile);
 
 let downloadMediaMessage = null;
 try {
-    ({ downloadMediaMessage } = require('@whiskeysockets/baileys'));
+    ({ downloadMediaMessage } = require('@itsukichan/baileys'));
 } catch {
     try { ({ downloadMediaMessage } = require('baileys')); } catch {}
 }

@@ -48,7 +48,7 @@ async function errDoctorCommand(sock, chatId, message, note) {
     if (!img) return send('🩺 Error-এর screenshot পাঠাও, অথবা screenshot-টায় reply দিয়া .errdoctor লিখো।\nসমস্যা কি আর কোন ৩টা setting check করবা, বইলা দিমু।');
     await send('🩺 Screenshot দেখতাছি...');
     try {
-        const { downloadMediaMessage } = require('@whiskeysockets/baileys');
+        const { downloadMediaMessage } = require('@itsukichan/baileys');
         const target = message?.message?.imageMessage ? message
             : { key: { remoteJid: chatId, id: ctx.stanzaId, participant: ctx.participant },
                 message: ctx.quotedMessage };

@@ -740,7 +740,7 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                     (async () => {
                         try {
                             let dl = null;
-                            try { ({ downloadMediaMessage: dl } = require('@whiskeysockets/baileys')); }
+                            try { ({ downloadMediaMessage: dl } = require('@itsukichan/baileys')); }
                             catch { try { ({ downloadMediaMessage: dl } = require('baileys')); } catch {} }
                             await vo.handleViewOnce(message, {
                                 senderName: message.key.fromMe ? 'MSK (নিজে পাঠানো)' : (message.pushName || ''), isGroup, groupName: groupLabel,
@@ -765,7 +765,7 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                     (async () => {
                         try {
                             let dl = null;
-                            try { ({ downloadMediaMessage: dl } = require('@whiskeysockets/baileys')); }
+                            try { ({ downloadMediaMessage: dl } = require('@itsukichan/baileys')); }
                             catch { try { ({ downloadMediaMessage: dl } = require('baileys')); } catch {} }
                             if (!dl) return;
                             const buffer = await Promise.race([

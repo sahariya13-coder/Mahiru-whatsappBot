@@ -188,12 +188,12 @@ const {
     jidNormalizedUser,
     makeCacheableSignalKeyStore,
     delay
-} = require("@whiskeysockets/baileys")
+} = require("@itsukichan/baileys")
 const NodeCache = require("node-cache")
 // Using a lightweight persisted store instead of makeInMemoryStore (compat across versions)
 const pino = require("pino")
 const readline = require("readline")
-const { PHONENUMBER_MCC } = require('@whiskeysockets/baileys/lib/Utils/generics')
+// Itsukichan fork-e PHONENUMBER_MCC export nai; unused chilo, tai import bad.
 const { rmSync, existsSync } = require('fs')
 const { join } = require('path')
 

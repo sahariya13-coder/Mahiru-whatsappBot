@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const axios = require('axios');
-const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
+const { downloadContentFromMessage } = require('@itsukichan/baileys');
 const botScope = require('../lib/botScope');
 const statePath = () => botScope.scopedDataPath('mention.json');
 const assetPrefix = () => { const slot = botScope.slotOfScope(); return slot ? 'mention_custom_sub' + slot + '.' : 'mention_custom.'; };
