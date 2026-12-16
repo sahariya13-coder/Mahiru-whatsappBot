@@ -47,6 +47,16 @@ assert.ok(waPairSrc.includes('if (isPrivate)') &&
     waPairSrc.includes('nativeButtons.slice(0, 3)') &&
     waPairSrc.includes("attrs: { v: '9', name: 'mixed' }"),
     'Catalog DM Copy private research combo nai');
+// Pair Copy live fail (Msk 2026-12-16 1:55 PM): pairing card
+// mixed (cta_copy + quick_reply) chilo boila Catalog all-copy
+// private combo path-e jaito na, card invisible. Private mixed
+// copy ekhon split — Copy alada all-cta_copy card (quote chara,
+// LID hoile PN), Resend/Cancel alada quick_reply card.
+assert.ok(waPairSrc.includes('private mixed split') &&
+    waPairSrc.includes('buttons.filter(b => b.copyCode)') &&
+    waPairSrc.includes('getPNForLID') &&
+    waPairSrc.includes('[COPY] private all-copy relay'),
+    'pair mixed Copy split + PN target nai');
 const chanSrc = fs.readFileSync('lib/channelToWhatsApp.js', 'utf8');
 assert.ok(chanSrc.includes("content: [{ tag: 'native_flow', attrs: { v: '9', name: 'mixed' } }]") &&
     !chanSrc.includes('biz_bot'),
