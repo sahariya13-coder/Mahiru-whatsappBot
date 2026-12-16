@@ -188,12 +188,12 @@ const {
     jidNormalizedUser,
     makeCacheableSignalKeyStore,
     delay
-} = require("@zansxart/baileysx")
+} = require("@whiskeysockets/baileys")
 const NodeCache = require("node-cache")
 // Using a lightweight persisted store instead of makeInMemoryStore (compat across versions)
 const pino = require("pino")
 const readline = require("readline")
-// Fork-e PHONENUMBER_MCC export nai; unused chilo, tai import bad.
+const { PHONENUMBER_MCC } = require('@whiskeysockets/baileys/lib/Utils/generics')
 const { rmSync, existsSync } = require('fs')
 const { join } = require('path')
 
@@ -544,9 +544,8 @@ async function createXeonBotInc() {
             markOnlineOnConnect: true,
             generateHighQualityLinkPreview: true,
             syncFullHistory: false,
-            // BaileysX default shouldSyncHistoryMessage syncFullHistory
-            // mane na (RECENT-eo true) — event buffer history wait-e
-            // atke thakte pare. Explicit bondho, ager intent-i.
+            // History sync explicit bondho — syncFullHistory false-er
+            // intent-i, event buffer history wait-e atkabe na.
             shouldSyncHistoryMessage: () => false,
             getMessage: async (key) => {
                 let jid = jidNormalizedUser(key.remoteJid)

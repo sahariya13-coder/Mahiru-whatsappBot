@@ -70,7 +70,7 @@ function mediaOf(message) {
 }
 async function downloadWa(message, sock) {
   let dl = null;
-  try { ({ downloadMediaMessage: dl } = require('@zansxart/baileysx')); }
+  try { ({ downloadMediaMessage: dl } = require('@whiskeysockets/baileys')); }
   catch { try { ({ downloadMediaMessage: dl } = require('baileys')); } catch {} }
   if (!dl) return null;
   return Promise.race([dl(message, 'buffer', {}, { reuploadRequest: sock?.updateMediaMessage }),

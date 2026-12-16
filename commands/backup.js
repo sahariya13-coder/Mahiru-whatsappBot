@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const settings = require('../settings');
-const { downloadContentFromMessage } = require('@zansxart/baileysx');
+const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
 const { sendToBotInboxAndOwner, notifyOwner } = require('../lib/ownerNotify');
 
 const ROOT = path.resolve(__dirname, '..');

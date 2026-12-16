@@ -520,10 +520,8 @@ async function updateCommand(sock, chatId, message, zipOverride) {
             await run('npm install --legacy-peer-deps --no-audit --no-fund');
         } else {
             const { copiedFiles } = await updateViaZip(sock, chatId, message, zipOverride);
-            // ZIP update-e age npm install hoito na. Full fork switch-e
-            // notun @zansxart/baileysx package install na hoile restart-e
-            // require fail koira bot crash korbe — tai ZIP path-eo install.
-            // --legacy-peer-deps: peer conflict-e install atkaibo na.
+            // ZIP update-eo npm install lagbe: package bodlaile
+            // install na hoile restart-e require fail koira crash.
             await stage('📦 নতুন package install হচ্ছে, অপেক্ষা করুন…');
             await run('npm install --legacy-peer-deps --no-audit --no-fund');
         }

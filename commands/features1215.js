@@ -29,7 +29,7 @@ async function payVerifyCommand(sock, chatId, message, senderId, argText) {
   let buffer = null;
   if (img) {
     try {
-      const { downloadMediaMessage } = require('@zansxart/baileysx');
+      const { downloadMediaMessage } = require('@whiskeysockets/baileys');
       const target = message?.message?.imageMessage ? message
         : { key: { remoteJid: chatId, id: ctx.stanzaId, participant: ctx.participant }, message: ctx.quotedMessage };
       buffer = await downloadMediaMessage(target, 'buffer', {}, { logger: console, reuploadRequest: sock.updateMediaMessage });

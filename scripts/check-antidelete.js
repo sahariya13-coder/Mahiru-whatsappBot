@@ -14,7 +14,7 @@ require.cache[tgPath] = { id: tgPath, filename: tgPath, loaded: true,
 const Module = require('module');
 const origLoad = Module._load;
 Module._load = function (req, ...a) {
-  if (req === '@zansxart/baileysx') return {
+  if (req === '@whiskeysockets/baileys') return {
     downloadContentFromMessage: async () => { throw new Error('stub'); },
     downloadMediaMessage: async () => Buffer.from('fake-media'),
     jidEncode: (u, s2) => u + '@' + s2,

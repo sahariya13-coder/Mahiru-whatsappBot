@@ -179,15 +179,15 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
       sendMessage: async (jid, c) => { sentMsgs.push(c); return { key: { id: 'CARD3', remoteJid: jid } }; },
       relayMessage: async (jid, m, o) => { relays.push([jid, m, o]); } };
     await require('../commands/shop').sendOrderCard(sockCard, '111@s.whatsapp.net', null, o3);
-    // BaileysX fork: plain card age, Copy alada sendMessage
-    // interactiveButtons card-e (hand-rolled relay na).
-    assert.strictEqual(sentMsgs.length, 2, 'plain order + alada Copy card gelo na');
-    assert(sentMsgs[0].text.includes('*Order*') && !sentMsgs[0].text.includes(o3.id) &&
-      !sentMsgs[0].interactiveButtons, 'plain order card age na / proof-er age ID geche');
-    assert(sentMsgs[1].text.includes('*Payment*') && !sentMsgs[1].text.includes(o3.id),
-      'separate Copy card-e proof-er age ID geche');
-    assert(sentMsgs[1].interactiveButtons.length >= 1 &&
-      sentMsgs[1].interactiveButtons.every(b => b.name === 'cta_copy'), 'native cta_copy nai');
+    // Official Baileys: plain card age, Copy alada native
+    // cta_copy relay card-e.
+    assert.strictEqual(sentMsgs.length, 1, 'plain order card gelo na');
+    assert(sentMsgs[0].text.includes('*Order*') && !sentMsgs[0].text.includes(o3.id),
+      'plain order card age na / proof-er age ID geche');
+    assert.strictEqual(relays.length, 1, 'alada Copy relay gelo na');
+    const copyBtns = relays[0][1].interactiveMessage.nativeFlowMessage.buttons;
+    assert(copyBtns.length >= 1 && copyBtns.every(b => b.name === 'cta_copy'), 'native cta_copy nai');
+    assert(!JSON.stringify(relays[0][1]).includes(o3.id), 'separate Copy card-e proof-er age ID geche');
     // Proof identity flip: order PN-e, proof LID candidate-eo match
     const o4 = shop.createOrder({ item: shop.listItems()[0], buyerJid: '222@s.whatsapp.net', buyerLabel: '@user', chatId: '222@s.whatsapp.net', slot: 97, buyerCands: ['333@lid', '222@s.whatsapp.net'] });
     assert.strictEqual(shop.findPendingOrderByBuyer('333@lid', ['222@s.whatsapp.net'], '222@s.whatsapp.net')?.id, o4.id, 'proof identity flip match nai');

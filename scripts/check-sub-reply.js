@@ -71,7 +71,7 @@ fs.writeFileSync(regFile, JSON.stringify({ '1': { mode: 'silent' } }));
         // Diagnostic log wired (number/content chara karon log hobe).
         const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
         assert.ok(mainSrc.includes('Command ignored: Silent ON'), 'silent diagnostic log');
-        assert.ok(mainSrc.includes('session registered na'), 'session diagnostic log');
+        assert.ok(mainSrc.includes('stage=drop-unregistered'), 'session diagnostic log');
         assert.ok(mainSrc.includes('Mode private, sender privileged na'), 'private diagnostic log');
         console.log('check-sub-reply: all assertions passed');
     } finally {

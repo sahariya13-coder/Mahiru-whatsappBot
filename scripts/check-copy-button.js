@@ -39,18 +39,28 @@ assert.ok(shopCmdSrc.includes('sendButtons') && shopCmdSrc.includes('separate na
 assert.ok(!shopCmdSrc.includes('sendInteractiveCard'), 'order Copy button bhul header/footer path-e roye geche');
 assert.ok(!shopCmdSrc.includes('plain number alada message-e fallback'),
     'shop-e alada plain number fallback roye geche');
-// Full fork (Msk 2026-12-16 6:07 PM: main full fork, baki
-// sob fork onujayi, sob command kaj korbe): private Copy
-// fork-er nijer interactiveButtons pipeline-e, hand-rolled
-// relay/node guess na. Group channel path unchanged.
+// Sob path compare (Msk 2026-12-16 1:53 PM): group shape DM-e
+// live fail, tai private all-cta_copy research combo — biz
+// v9/mixed + bot biz_bot=1 + messageVersion 1 + CTA cap 3.
+// Group path (channelToWhatsApp) unchanged, bot node nai.
 const waPairSrc = fs.readFileSync('lib/waPairSystem.js', 'utf8');
+// Itsukichann/Baileys fork diff (Msk 2026-12-16 5:42 PM
+// "Ok kor"): pura library na, shudhu missing node ongsho —
+// private interactive-e body + nativeFlow buttons, biz
+// actual_actors/host_storage/privacy_mode_ts + v9/mixed +
+// quality_control, bot/viewOnce/messageParamsJson na.
+// 1 copy/message split + PN target ager motoi, group unchanged.
 assert.ok(!waPairSrc.includes('private copy split 1-per-message') &&
     !waPairSrc.includes('private via-none visible fallback') &&
     waPairSrc.includes('buttons.every(b => b.copyCode)') &&
-    waPairSrc.includes('interactiveButtons: flowButtons') &&
+    waPairSrc.includes('Itsukichann/Baileys fork diff') &&
+    waPairSrc.includes("actual_actors: '2', host_storage: '2'") &&
+    waPairSrc.includes('privacy_mode_ts') &&
+    waPairSrc.includes("tag: 'quality_control', attrs: { source_type: 'third_party' }") &&
+    waPairSrc.includes('nativeFlowMessage: { buttons: flowButtons }') &&
     waPairSrc.includes('target = preResolved.target') &&
     !waPairSrc.includes("tag: 'bot'"),
-    'Catalog DM Copy fork interactiveButtons nai');
+    'Catalog DM Copy itsuki-node same-message nai');
 const storeSrc = fs.readFileSync('lib/lightweight_store.js', 'utf8');
 assert.ok(storeSrc.includes('pnJid') && storeSrc.includes('lidJid') &&
     storeSrc.includes('registerChatPair') &&
@@ -64,7 +74,7 @@ assert.ok(storeSrc.includes('pnJid') && storeSrc.includes('lidJid') &&
 assert.ok(waPairSrc.includes('private mixed split') &&
     waPairSrc.includes('buttons.filter(b => b.copyCode)') &&
     waPairSrc.includes('getPNForLID') &&
-    waPairSrc.includes('[COPY] private native cta_copy fork interactiveButtons relay'),
+    waPairSrc.includes('[COPY] private native cta_copy itsuki-node relay'),
     'pair mixed Copy split + PN target nai');
 const chanSrc = fs.readFileSync('lib/channelToWhatsApp.js', 'utf8');
 assert.ok(chanSrc.includes("content: [{ tag: 'native_flow', attrs: { v: '9', name: 'mixed' } }]") &&
@@ -283,13 +293,16 @@ assert.ok(fs.readFileSync('main.js', 'utf8').includes('isCopyFallback(rawText)')
 assert.ok(shopCmdSrc.includes("act === 'diag'") &&
     shopCmdSrc.includes('sendCopyDiagnostic'),
     'catalog copybtn diag nai');
-// Full fork: private+group button fork-er interactiveButtons
-// pipeline-e, hand-rolled relay/node na.
-assert.ok(waPairSrc.includes('interactiveButtons: flowButtons') &&
-    !waPairSrc.includes('quality_control') &&
+// Fork node logic private sob card-e (mixed url+quick shoho),
+// group proven shape (header + viewOnce + messageVersion)
+// unchanged — group branch-e messageParamsJson/messageVersion
+// ekhono ache, private-e nai.
+assert.ok(waPairSrc.includes('quality_control') &&
+    waPairSrc.includes('{ interactiveMessage: interactive }') &&
+    waPairSrc.includes("messageParamsJson: '', messageVersion: 1") &&
     !waPairSrc.includes('contextInfo: quoteCtx'),
-    'Copy fork interactiveButtons shape nai');
-console.log('check-copy-button fork-pipeline ok');
+    'Copy fallback itsuki-node shape nai');
+console.log('check-copy-button itsuki-node ok');
 (async () => {
     const wa = require('../lib/waPairSystem');
     assert.ok(wa.isCopyFallback('.copyfallback:' + 'a'.repeat(24)));
@@ -300,33 +313,46 @@ console.log('check-copy-button fork-pipeline ok');
         { sock, chatId: '123@lid', rawText: '.copyfallback:' + 'b'.repeat(24) }), true);
     assert.ok(sent[0][1].includes('সময় শেষ'), 'bhul token-e code gelo');
     // Functional: LID via none hoileo 2ta native cta_copy EK-I
-    // fork interactiveButtons message-e (fallback reply na),
-    // PN paile PN target-e.
+    // message-e (fallback quick_reply/reply na) + PN cta_copy
+    // itsuki-node relay-e — biz attrs + quality_control,
+    // bot/viewOnce na.
     const calls = [];
     const sock2 = { user: { id: '8801000000000@s.whatsapp.net' },
-        sendMessage: async (c, m, o) => { calls.push([c, m, o]); return { key: { id: 'k' + calls.length } }; } };
+        sendMessage: async () => { throw new Error('private sendMessage hoilo'); },
+        relayMessage: async (c, m, o) => { calls.push([c, m, o]); } };
     let r2 = await wa.sendButtons(sock2, '123456789012360@lid', 'order body',
         [{ text: '📋 Copy bKash', copyCode: '01000000000' },
          { text: '📋 Copy Nagad', copyCode: '02000000000' }], null,
         { noSeparateFallback: true });
-    assert.strictEqual(r2.mode, 'button', 'fork native cta_copy fail');
+    assert.strictEqual(r2.mode, 'button', 'itsuki native cta_copy fail');
     assert.strictEqual(calls.length, 1, 'copy button alada message-e gelo');
     assert.strictEqual(calls[0][0], '123456789012360@lid');
-    assert.strictEqual(calls[0][1].text, 'order body', 'order text same message-e nai');
-    assert.deepStrictEqual(calls[0][1].interactiveButtons.map(b => b.name),
+    assert.ok(!calls[0][1].viewOnceMessage, 'private viewOnce roye geche');
+    const im0 = calls[0][1].interactiveMessage;
+    assert.strictEqual(im0.body.text, 'order body', 'order text same message-e nai');
+    assert.deepStrictEqual(im0.nativeFlowMessage.buttons.map(b => b.name),
         ['cta_copy', 'cta_copy'], 'native cta_copy 2ta ek message-e nai');
-    assert.deepStrictEqual(calls[0][1].interactiveButtons.map(b =>
+    assert.deepStrictEqual(im0.nativeFlowMessage.buttons.map(b =>
         JSON.parse(b.buttonParamsJson).copy_code),
         ['01000000000', '02000000000'], 'cta_copy copy_code bhul');
+    const biz0 = calls[0][2].additionalNodes[0];
+    assert.strictEqual(biz0.tag, 'biz');
+    assert.strictEqual(biz0.attrs.actual_actors, '2', 'biz actual_actors nai');
+    assert.strictEqual(biz0.attrs.host_storage, '2', 'biz host_storage nai');
+    assert.ok(biz0.attrs.privacy_mode_ts, 'biz privacy_mode_ts nai');
+    assert.ok(biz0.content.some(n => n.tag === 'quality_control' &&
+        n.attrs.source_type === 'third_party'), 'quality_control nai');
+    assert.ok(!calls[0][2].additionalNodes.some(n => n.tag === 'bot'), 'bot node roye geche');
     r2 = await wa.sendButtons(sock2, '123456789012361@lid', 'body',
         [{ text: '📋 Copy bKash', copyCode: '01000000000' }], null,
         { _split: true, noSeparateFallback: true,
           altJids: ['8801000000000@s.whatsapp.net'] });
-    assert.strictEqual(r2.mode, 'button', 'fork cta_copy fail');
+    assert.strictEqual(r2.mode, 'button', 'itsuki cta_copy fail');
     assert.strictEqual(calls[1][0], '8801000000000@s.whatsapp.net', 'cta_copy PN target-e gelo na');
-    assert.strictEqual(calls[1][1].interactiveButtons[0].name, 'cta_copy');
-    assert.deepStrictEqual(JSON.parse(calls[1][1].interactiveButtons[0].buttonParamsJson),
+    const im1 = calls[1][1].interactiveMessage;
+    assert.strictEqual(im1.nativeFlowMessage.buttons[0].name, 'cta_copy');
+    assert.deepStrictEqual(JSON.parse(im1.nativeFlowMessage.buttons[0].buttonParamsJson),
         { display_text: '📋 Copy bKash', copy_code: '01000000000' },
-        'fork cta_copy params bhul');
-    console.log('check-copy-button native-same-message + fork-pipeline functional ok');
+        'itsuki cta_copy params bhul');
+    console.log('check-copy-button native-same-message + itsuki-node functional ok');
 })().catch(e => { console.error(e); process.exit(1); });

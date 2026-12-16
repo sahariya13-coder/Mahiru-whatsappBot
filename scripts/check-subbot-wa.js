@@ -6,7 +6,7 @@ const { handleSubPairCommand, isSubPairCommand } = require('../lib/subPairComman
   assert.ok(!isSubPairCommand('.subpair 01x'), 'no duplicate new command name');
   assert.ok(!isSubPairCommand('.subbots'));
   const sent = [];
-  const sock = { sendMessage: async (c, m) => { sent.push(m); return { key: { id: 'k' } }; } };
+  const sock = { sendMessage: async (c, m) => sent.push(m.text) };
   let bots = [{ slot: 1, status: 'connected', connected: true, connectedNumber: '8801000000001', number: '8801000000001' }];
   const calls = [];
   const subBots = {
@@ -20,18 +20,17 @@ const { handleSubPairCommand, isSubPairCommand } = require('../lib/subPairComman
   };
   const run = (rawText, o = {}) => handleSubPairCommand({ sock, chatId: 'x@s.whatsapp.net', message: {}, rawText, isGroup: false, isOwner: true, subBots, ...o });
   await run('.subbot add 01000000002');
-  assert.ok(sent.some(m => String(m.text || '').includes('ABCD1234') && String(m.text || '').includes('+8801000000002')), 'code + number');
-  // Full fork: Copy Code native cta_copy interactiveButtons-e,
-  // alada plain code/fallback reply na.
-  assert.ok(sent.some(m => (m.interactiveButtons || []).some(b =>
-    b.name === 'cta_copy' && JSON.parse(b.buttonParamsJson).copy_code === 'ABCD1234')),
-    'copy code native cta_copy nai');
+  assert.ok(sent.some(t => t.includes('ABCD1234') && t.includes('+8801000000002')), 'code + number');
+  // Copy Code button: mock-e relay nai -> fallback-e code alada
+  // message-e (exact code), card-e Copy Code hint thake
+  assert.ok(sent.includes('ABCD1234'), 'copy fallback alada code message');
+  assert.ok(sent.some(t => t.includes('📋 Copy Code')), 'copy code card');
   await run('.subbot resend');
-  assert.ok(sent.some(m => (m.interactiveButtons || []).some(b =>
-    b.name === 'cta_copy' && JSON.parse(b.buttonParamsJson).copy_code === 'WXYZ9876')),
-    'resend copy code native cta_copy nai');
+  assert.ok(sent.includes('WXYZ9876'), 'resend copy fallback code');
+  assert.ok(sent.some(t => t.includes('WXYZ9876') && t.includes('📋 Copy Code')),
+    'resend latest pending + copy card');
   await run('.subbot list');
-  assert.ok(String(sent.at(-1).text || '').includes('+8801000000001') && String(sent.at(-1).text || '').includes('Connected'), 'list connected number');
+  assert.ok(sent.at(-1).includes('+8801000000001') && sent.at(-1).includes('Connected'), 'list connected number');
   await run('.subbot cancel');
   assert.ok(calls.some(c => c[0] === 'cancel' && Number(c[1]) === 2));
   await run('.subbot off 1'); await run('.subbot on 1'); await run('.subbot delete 1');
@@ -41,7 +40,7 @@ const { handleSubPairCommand, isSubPairCommand } = require('../lib/subPairComman
   await run('.subbot add 01000000003', { isGroup: true });
   await run('.subbot add 01000000003', { isOwner: false });
   assert.strictEqual(calls.length, before, 'group/non-owner blocked');
-  assert.ok(!String(sent.at(-1).text || '').includes('ABCD'), 'no code leak');
+  assert.ok(!sent.at(-1).includes('ABCD'), 'no code leak');
   const main = fs.readFileSync('main.js', 'utf8');
   assert.ok(main.includes("require('./lib/subPairCommand').handleSubPairCommand"), 'wired');
   assert.ok(main.indexOf('subPairCommand') < main.indexOf('isRulesViewTrigger'), 'before gates');
