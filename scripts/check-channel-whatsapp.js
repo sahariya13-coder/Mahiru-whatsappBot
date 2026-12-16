@@ -514,11 +514,21 @@ const cw = require('../lib/channelToWhatsApp');
     let rp = await cw.processChannelPost({ channel_post: { message_id: 401, date: nowSec,
         chat: { id: -1001, username: 'msknet0' }, text: rpText } }, rpDeps);
     assert(rp.results[0].sent, JSON.stringify(rp));
-    // Ek-i content notun message_id + fresh date: content duplicate skip
-    rp = await cw.processChannelPost({ channel_post: { message_id: 402, date: nowSec,
-        chat: { id: -1001, username: 'msknet0' }, text: rpText } }, rpDeps);
-    assert.strictEqual(rp.results[0].skipped, 'content-duplicate', JSON.stringify(rp));
-    assert.strictEqual(rpSent.length, 1);
+    // Tarikh+somoy system (Msk 2026-12-16): ek-i content notun
+    // message_id + notun date-e nije abar dile JABE, ghonta guard nai
+    const rpNotes = [];
+    const rpDepsN = { ...rpDeps, notify: async (t) => { rpNotes.push(t); } };
+    rp = await cw.processChannelPost({ channel_post: { message_id: 402, date: nowSec + 60,
+        chat: { id: -1001, username: 'msknet0' }, text: rpText } }, rpDepsN);
+    assert(rp.results[0].sent, 'ek-i lekha alada somoye abar dile jabe: ' + JSON.stringify(rp));
+    assert.strictEqual(rpSent.length, 2);
+    // Ek-i post replay (ek-i message_id + ek-i date): skip + notice
+    rp = await cw.processChannelPost({ channel_post: { message_id: 402, date: nowSec + 60,
+        chat: { id: -1001, username: 'msknet0' }, text: rpText } }, rpDepsN);
+    assert.strictEqual(rp.results[0].skipped, 'duplicate', JSON.stringify(rp));
+    assert.strictEqual(rpSent.length, 2);
+    assert(rpNotes.some(t => t.includes('skip hoise') && /\d{2}\/\d{2}\/\d{4}, \d{1,2}:\d{2} (AM|PM)/.test(t)),
+        'skip notice-e tarikh+somoy thakbe: ' + JSON.stringify(rpNotes));
     // Alada content notun post jabe
     rp = await cw.processChannelPost({ channel_post: { message_id: 403, date: nowSec,
         chat: { id: -1001, username: 'msknet0' }, text: 'Ekdom alada notun post ekhane sobai dekho' } }, rpDeps);
@@ -527,7 +537,7 @@ const cw = require('../lib/channelToWhatsApp');
     rp = await cw.processChannelPost({ channel_post: { message_id: 404, date: nowSec - 11 * 3600,
         chat: { id: -1001, username: 'msknet0' }, text: 'Purano replay post ekhane asha uchit na' } }, rpDeps);
     assert.strictEqual(rp.skipped, 'stale-replay', JSON.stringify(rp));
-    assert.strictEqual(rpSent.length, 2);
+    assert.strictEqual(rpSent.length, 3);
     // Edited unchanged: relay hobe na (plain duplicate-er path bondho)
     let ed = await cw.processEditedChannelPost({ edited_channel_post: { message_id: 401,
         date: nowSec - 3600, edit_date: nowSec,
@@ -551,6 +561,20 @@ const cw = require('../lib/channelToWhatsApp');
         text: 'Config ready ache sobai nao validity char din speed valo hobe' } }, rpDeps);
     assert.strictEqual(ed.results[0].skipped, 'stale-edit', JSON.stringify(ed));
     assert.strictEqual(rpRelay.length, 1);
+
+    // Send fail hole claim release: ek-i post abar asle jabe
+    let failOnce = true;
+    const failSock = { user: rpSock.user,
+        sendMessage: async (jid, payload) => { if (failOnce) { failOnce = false; throw new Error('send fail test'); }
+            return rpSock.sendMessage(jid, payload); },
+        relayMessage: rpSock.relayMessage };
+    const failDeps = { ...rpDeps, getSock: () => failSock };
+    const failUpd = { channel_post: { message_id: 405, date: nowSec + 120,
+        chat: { id: -1001, username: 'msknet0' }, text: 'Fail hole abar jabe ei post-ta ekhon' } };
+    rp = await cw.processChannelPost(failUpd, failDeps);
+    assert(rp.results[0].error, JSON.stringify(rp));
+    rp = await cw.processChannelPost(failUpd, failDeps);
+    assert(rp.results[0].sent, 'fail-er por claim release, retry jabe: ' + JSON.stringify(rp));
 
     console.log('check-channel-whatsapp PASS');
 })().catch(e => { console.error(e); process.exit(1); });
