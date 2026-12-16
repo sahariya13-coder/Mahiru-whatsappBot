@@ -131,6 +131,14 @@ const cw = require('../lib/channelToWhatsApp');
         'Config : 1023\nAdmin : @MSKBro0', { ownerJid: '999@lid' });
     assert.deepStrictEqual(sentU[1][1].mentions, ['999@lid']);
     assert(sentU[1][1].caption.includes('Admin : MSK @999'), sentU[1][1].caption);
+    // Admin:@MSKBro0 Telegram-e link (text_link) akare thakleo anchor
+    // strip hobe na — strip hole Admin faka (Msk 2026-12-17 screenshot).
+    // Tag thakbe, pore clickable owner mention hobe.
+    const linkText = 'Config: 1027\nAdmin:@MSKBro0';
+    const protLink = cw.protectTextLinks(linkText,
+        [{ text: '@MSKBro0', url: 'https://t.me/MSKBro0', offset: linkText.indexOf('@MSKBro0'), length: 8 }]);
+    assert.strictEqual(protLink.text, linkText);
+    assert.strictEqual(cw.restoreTextLinks(protLink.text, protLink.links).text, linkText);
     // Album: number split + username jayga moto prottek file-e
     const albU = await cw.arrangeAlbumCaptions('Config : 1023-1024\nAdmin : @MSKBro0\nValidity 2 days high speed',
         2, { generateReply: async (o) => ({ ok: true, text: o.userText.replace('<<<POST>>>\n','').replace('\n<<<END>>>','') }) });
