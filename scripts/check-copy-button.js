@@ -42,12 +42,23 @@ assert.ok(!shopCmdSrc.includes('plain number alada message-e fallback'),
 // v9/mixed + bot biz_bot=1 + messageVersion 1 + CTA cap 3.
 // Group path (channelToWhatsApp) unchanged, bot node nai.
 const waPairSrc = fs.readFileSync('lib/waPairSystem.js', 'utf8');
+// Group exact shape + 1-per-message (Msk live 2026-12-16
+// 2:41 PM via none abar): privCopy header title+subtitle
+// khali, footer nai, bot node nai (isPrivate && !allCopy),
+// target original chatId (PN resolve evidence/log shudhu).
 assert.ok(waPairSrc.includes('private copy split 1-per-message') &&
     waPairSrc.includes('buttons.every(b => b.copyCode)') &&
-    waPairSrc.includes("footer: IM.Footer.create({ text: '' })") &&
-    waPairSrc.includes("{ title: '', hasMediaAttachment: false }") &&
+    waPairSrc.includes('Group exact shape + 1 copy/message') &&
+    waPairSrc.includes('if (isPrivate && !allCopy)') &&
+    !waPairSrc.includes("footer: IM.Footer.create({ text: '' })") &&
+    !waPairSrc.includes('target = preResolved.target') &&
     !waPairSrc.includes("{ name: 'cta_copy' }"),
-    'Catalog DM Copy 1-per-message + phone-bot shape nai');
+    'Catalog DM Copy group-shape 1-per-message nai');
+const storeSrc = fs.readFileSync('lib/lightweight_store.js', 'utf8');
+assert.ok(storeSrc.includes('pnJid') && storeSrc.includes('lidJid') &&
+    storeSrc.includes('registerChatPair') &&
+    storeSrc.includes('messaging-history.set'),
+    'slimChat pnJid/lidJid + history pair register nai');
 // Pair Copy live fail (Msk 2026-12-16 1:55 PM): pairing card
 // mixed (cta_copy + quick_reply) chilo boila Catalog all-copy
 // private combo path-e jaito na, card invisible. Private mixed
