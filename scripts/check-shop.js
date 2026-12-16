@@ -62,6 +62,38 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     assert.strictEqual(await shopCmd.shopAutoHandle(fakeSock, '555@g.us', fakeMsg, '222@lid', 'paid file lagbe'), false, 'group trigger Catalog cholche');
     assert.strictEqual(await shopCmd.shopProofHandle(fakeSock, '555@g.us', fakeMsg, '222@lid', 'payment korechi'), false, 'group proof cholche');
     assert.strictEqual(await shopCmd.catalogCommand(fakeSock, '555@g.us', fakeMsg, '222@lid', '', false), false, 'group .catalog cholche');
+    // Owner nije trigger likhleo catalog (Msk live 2026-12-16 6:33 PM:
+    // "Ryze paid file lagbe" fromMe gate-e atke catalog ashe nai).
+    // Bakyer majhe trigger match, group-e fromMe-o silent, bot-er
+    // nijer catalog echo loop na.
+    assert(shop.matchTrigger('Ryze paid file lagbe'), 'bakyer majhe trigger match nai');
+    const ownerSent = [];
+    const ownerSock = { user: { id: '999@s.whatsapp.net' },
+      sendMessage: async (jid, c) => { ownerSent.push(c); return { key: { id: 'OWN-CAT-1', remoteJid: jid } }; } };
+    const ownerMsg = { key: { fromMe: true, id: 'OWN1', remoteJid: '999@s.whatsapp.net' },
+      message: { conversation: 'Ryze paid file lagbe' } };
+    assert.strictEqual(await shopCmd.shopAutoHandle(ownerSock, '999@s.whatsapp.net', ownerMsg,
+      '999@s.whatsapp.net', 'Ryze paid file lagbe'), true, 'owner fromMe trigger-e catalog nai');
+    assert(ownerSent.length === 1 && ownerSent[0].text.includes('Catalog'), 'owner catalog send nai');
+    const echoMsg = { key: { fromMe: true, id: 'OWN-CAT-1', remoteJid: '999@s.whatsapp.net' },
+      message: { conversation: ownerSent[0].text } };
+    assert.strictEqual(await shopCmd.shopAutoHandle(ownerSock, '999@s.whatsapp.net', echoMsg,
+      '999@s.whatsapp.net', ownerSent[0].text), false, 'bot catalog echo loop hoitache');
+    assert.strictEqual(ownerSent.length, 1, 'echo-te abar catalog gelo');
+    const ownerGroupMsg = { key: { fromMe: true, id: 'OWN2', remoteJid: '555@g.us' },
+      message: { conversation: 'paid file lagbe' } };
+    assert.strictEqual(await shopCmd.shopAutoHandle(fakeSock, '555@g.us', ownerGroupMsg,
+      '999@s.whatsapp.net', 'paid file lagbe'), false, 'group-e owner trigger Catalog cholche');
+    // LID self-chat chinbe (Hi/Kire/Koi reply nai live): chatId @lid,
+    // PN remoteJidAlt-e, creds-e lid nai.
+    const { isSelfChat } = require('../lib/mahiruCore');
+    const selfSock = { user: { id: '8801000000000:5@s.whatsapp.net' } };
+    assert(isSelfChat(selfSock, '123456789@lid',
+      { key: { fromMe: true, remoteJid: '123456789@lid', remoteJidAlt: '8801000000000@s.whatsapp.net' } }),
+      'LID self-chat chine na');
+    assert(!isSelfChat(selfSock, '123456789@lid',
+      { key: { fromMe: true, remoteJid: '123456789@lid', remoteJidAlt: '8801999999999@s.whatsapp.net' } }),
+      'onno manusher LID chat self dhorche');
     assert.strictEqual(await shopCmd.orderCommand(fakeSock, '555@g.us', fakeMsg, '222@lid', '', false), false, 'group .order cholche');
     assert.strictEqual(await shopCmd.invoiceCommand(fakeSock, '555@g.us', fakeMsg, '222@lid', '', false), false, 'group .invoice cholche');
     const picked = shop.pickItem('1');
@@ -147,13 +179,15 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
       sendMessage: async (jid, c) => { sentMsgs.push(c); return { key: { id: 'CARD3', remoteJid: jid } }; },
       relayMessage: async (jid, m, o) => { relays.push([jid, m, o]); } };
     await require('../commands/shop').sendOrderCard(sockCard, '111@s.whatsapp.net', null, o3);
-    assert.strictEqual(sentMsgs.length, 1, 'plain order card age gelo na');
-    assert(sentMsgs[0].text.includes('*Order*') && !sentMsgs[0].text.includes(o3.id), 'plain order card-e proof-er age ID geche');
-    assert.strictEqual(relays.length, 1, 'Copy alada native card-e na');
-    const im3 = relays[0][1].interactiveMessage;
-    assert(im3.body.text.includes('*Payment*') && !im3.body.text.includes(o3.id), 'separate Copy card-e proof-er age ID geche');
-    assert(im3.nativeFlowMessage.buttons.length >= 1 &&
-      im3.nativeFlowMessage.buttons.every(b => b.name === 'cta_copy'), 'native cta_copy nai');
+    // BaileysX fork: plain card age, Copy alada sendMessage
+    // interactiveButtons card-e (hand-rolled relay na).
+    assert.strictEqual(sentMsgs.length, 2, 'plain order + alada Copy card gelo na');
+    assert(sentMsgs[0].text.includes('*Order*') && !sentMsgs[0].text.includes(o3.id) &&
+      !sentMsgs[0].interactiveButtons, 'plain order card age na / proof-er age ID geche');
+    assert(sentMsgs[1].text.includes('*Payment*') && !sentMsgs[1].text.includes(o3.id),
+      'separate Copy card-e proof-er age ID geche');
+    assert(sentMsgs[1].interactiveButtons.length >= 1 &&
+      sentMsgs[1].interactiveButtons.every(b => b.name === 'cta_copy'), 'native cta_copy nai');
     // Proof identity flip: order PN-e, proof LID candidate-eo match
     const o4 = shop.createOrder({ item: shop.listItems()[0], buyerJid: '222@s.whatsapp.net', buyerLabel: '@user', chatId: '222@s.whatsapp.net', slot: 97, buyerCands: ['333@lid', '222@s.whatsapp.net'] });
     assert.strictEqual(shop.findPendingOrderByBuyer('333@lid', ['222@s.whatsapp.net'], '222@s.whatsapp.net')?.id, o4.id, 'proof identity flip match nai');

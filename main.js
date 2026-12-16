@@ -1301,7 +1301,7 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
         // trigger-e catalog ashe, '1' dile reply nai): pending
         // selection thakle number-ta shop-er, menu/stepFlow/owner/
         // tic-tac-toe keu age kheye felte parbe na.
-        if (!message.key.fromMe && /^\d{1,2}$/.test(String(rawText || '').trim())) {
+        if (/^\d{1,2}$/.test(String(rawText || '').trim())) {
             try {
                 if (require('./lib/shop').getPendingSel(senderId, chatId, senderIdentityCandidates)) {
                     if (await shopAutoHandle(sock, chatId, message, senderId, rawText, senderIdentityCandidates)) return;
@@ -1419,6 +1419,22 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                 await handleMentionDetection(sock, chatId, message);
             }
 
+            // Catalog trigger/select owner-agent-er AGE (Msk live
+            // 2026-12-16 6:33 PM: owner nije "Ryze paid file lagbe"
+            // likhle fromMe gate + owner-agent bridge-e atke catalog
+            // ashe nai). Inbox only, group silent ager motoi;
+            // proof-first hook uporei ache, ekhane trigger/select.
+            if (!isGroup && rawText && !String(rawText).trim().startsWith('.')) {
+                try {
+                    const shopLib = require('./lib/shop');
+                    if (shopLib.matchTrigger(rawText) ||
+                        (/^\d{1,2}$/.test(String(rawText).trim()) &&
+                         shopLib.getPendingSel(senderId, chatId, senderIdentityCandidates))) {
+                        if (await shopAutoHandle(sock, chatId, message, senderId, rawText, senderIdentityCandidates)) return;
+                    }
+                } catch (e) { console.error('[SHOP] trigger handle failed:', e?.message || e); }
+            }
+
             // Reference v1.0.3 owner-agent bridge: recognize natural-language owner tasks
             // without replacing Mahiru's existing chatbot flow.
             if (!isGroup && sock?.__mahiruBotKind !== 'sub') {
@@ -1457,10 +1473,8 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
             }
             // Catalog trigger (Msk 2026-12-15): paid/bypass file likhlei
             // .catalog charai catalog, number bollei order — AI reply na.
-            if (!message.key.fromMe) {
-                try { if (await shopAutoHandle(sock, chatId, message, senderId, rawText || userMessage, senderIdentityCandidates)) return; }
-                catch (e) { console.error('[SHOP] auto handle failed:', e?.message || e); }
-            }
+            try { if (await shopAutoHandle(sock, chatId, message, senderId, rawText || userMessage, senderIdentityCandidates)) return; }
+            catch (e) { console.error('[SHOP] auto handle failed:', e?.message || e); }
             if (!isGroup && !message.key.fromMe) {
                 try { const f12 = require('./lib/features1215'); const note = f12.shouldNotifyNote(senderId);
                     if (note) await require('./lib/telegramControl').sendTelegramNotice(f12.noteCardText(note, rawText || userMessage), null, { sock, force: true }); } catch {}

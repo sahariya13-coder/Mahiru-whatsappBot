@@ -25,6 +25,7 @@ async function sendOrderCard(sock, chatId, message, order) {
   const body = shop.orderCardText(order);
   const entries = order.status === 'pending' ? shop.orderCopyButtons() : [];
   const sent = await sock.sendMessage(chatId, { text: body }, message ? { quoted: message } : {});
+  try { require('../lib/mahiruCore').trackBotMessage(sent); } catch {}
   try { if (sent?.key) shop.setOrderCardKey(order.id, sent.key); } catch {}
   console.log('[SHOP] order card plain sent:', order.id, sent?.key?.id || 'no-key',
     entries.length ? 'Copy alada native card-e jabe' :
@@ -236,7 +237,11 @@ function bizResultsText(results) {
 
 async function sendCatalog(sock, chatId, message, senderId, senderCands) {
   shop.setPendingSel(senderId, chatId, senderCands);
-  await sock.sendMessage(chatId, { text: shop.catalogText() }, { quoted: message });
+  const sent = await sock.sendMessage(chatId, { text: shop.catalogText() }, { quoted: message });
+  // Bot-er nijer catalog message-e item name (Paid File) thake —
+  // fromMe echo trigger hishebe dhora porle loop hobe, tai track.
+  try { require('../lib/mahiruCore').trackBotMessage(sent); } catch {}
+  console.log('[SHOP] catalog sent:', String(chatId).endsWith('@lid') ? 'lid' : 'pn', sent?.key?.id || 'no-key');
   return true;
 }
 /** Non-command message: trigger -> catalog, pending number -> order.
@@ -244,10 +249,24 @@ async function sendCatalog(sock, chatId, message, senderId, senderCands) {
 async function shopAutoHandle(sock, chatId, message, senderId, text, senderCands) {
   if (isGroupChat(chatId)) return false;
   const t = String(text || '').trim();
-  if (message.key.fromMe || t.startsWith('.')) return false;
-  if (await shopProofHandle(sock, chatId, message, senderId, t, senderCands)) return true;
+  if (t.startsWith('.')) return false;
+  // Owner nije trigger likhleo catalog ashbe (Msk live 2026-12-16
+  // 6:33 PM: "Ryze paid file lagbe" nijer account theke pathano,
+  // matchTrigger substring-e match kore kintu fromMe gate-e atke
+  // catalog ashe nai; .ping cholto). Buyer trigger ager motoi.
+  // Bot-er nijer pathano catalog/order echo kokhonoi trigger na
+  // (loop hobe), ar fromMe proof-o na — proof shudhu buyer-er.
+  const fromMe = Boolean(message.key.fromMe);
+  if (fromMe) {
+    try {
+      if (require('../lib/mahiruCore').isBotOwnOutgoing(chatId, message.key.id, t, false)) return false;
+    } catch {}
+  } else if (await shopProofHandle(sock, chatId, message, senderId, t, senderCands)) return true;
   if (!t) return false;
-  if (shop.matchTrigger(t)) { await sendCatalog(sock, chatId, message, senderId, senderCands); return true; }
+  if (shop.matchTrigger(t)) {
+    console.log('[SHOP] trigger match:', fromMe ? 'owner-fromMe' : 'buyer', 'inbox');
+    await sendCatalog(sock, chatId, message, senderId, senderCands); return true;
+  }
   if (shop.getPendingSel(senderId, chatId, senderCands)) {
     const item = shop.pickItem(t);
     if (item) {
