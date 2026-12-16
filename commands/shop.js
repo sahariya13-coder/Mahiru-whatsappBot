@@ -4,6 +4,10 @@
 const shop = require('../lib/shop');
 const { formatUserLabel } = require('../lib/displayName');
 const slotOf = sock => sock?.__mahiruBotKind === 'sub' ? Number(sock.__mahiruSlot) || null : null;
+// Lock (Msk 2026-12-16): Catalog shudhu inbox-e kaj korbe,
+// group-e kono kaj korbe na — trigger/select/proof/command sob
+// group-e silent block, group catalog add bad.
+const isGroupChat = chatId => String(chatId || '').endsWith('@g.us');
 async function notify(sock, text, kb) {
   try { return await require('../lib/telegramControl').sendTelegramNotice(text, kb, { sock, force: true }); } catch { return false; }
 }
@@ -114,6 +118,7 @@ function isTextProof(t, orderId) {
 /** Buyer proof (screenshot/file) -> order-e link, buyer Pending,
  *  Telegram-e proof shoho card Paid/Cancel. */
 async function shopProofHandle(sock, chatId, message, senderId, text, senderCands) {
+  if (isGroupChat(chatId)) return false;
   if (message.key.fromMe) return false;
   const media = mediaOf(message);
   const t = String(text || media?.caption || '').trim();
@@ -207,6 +212,7 @@ async function sendCatalog(sock, chatId, message, senderId, senderCands) {
 /** Non-command message: trigger -> catalog, pending number -> order.
  * true return korle main AI reply skip korbe. */
 async function shopAutoHandle(sock, chatId, message, senderId, text, senderCands) {
+  if (isGroupChat(chatId)) return false;
   const t = String(text || '').trim();
   if (message.key.fromMe || t.startsWith('.')) return false;
   if (await shopProofHandle(sock, chatId, message, senderId, t, senderCands)) return true;
@@ -226,6 +232,7 @@ async function shopAutoHandle(sock, chatId, message, senderId, text, senderCands
   return false;
 }
 async function catalogCommand(sock, chatId, message, senderId, argText, isOwner) {
+  if (isGroupChat(chatId)) return false;
   const send = text => sock.sendMessage(chatId, { text }, { quoted: message });
   const arg = String(argText || '').trim();
   const [sub, ...rest] = arg.split(/\s+/);
@@ -311,6 +318,7 @@ async function buyCommand(sock, chatId, message, senderId, argText) {
   return catalogCommand(sock, chatId, message, senderId, argText, false);
 }
 async function orderCommand(sock, chatId, message, senderId, argText, isOwner) {
+  if (isGroupChat(chatId)) return false;
   const send = text => sock.sendMessage(chatId, { text }, { quoted: message });
   const arg = String(argText || '').trim();
   const [sub, ...rest] = arg.split(/\s+/);
@@ -339,6 +347,7 @@ async function orderCommand(sock, chatId, message, senderId, argText, isOwner) {
   return send(shop.orderCardText(o));
 }
 async function invoiceCommand(sock, chatId, message, senderId, argText, isOwner) {
+  if (isGroupChat(chatId)) return false;
   const send = text => sock.sendMessage(chatId, { text }, { quoted: message });
   const o = shop.getOrder(String(argText || '').trim());
   if (!o) return send('🧾 Invoice ID দাও — যেমন .invoice MSK-1024');

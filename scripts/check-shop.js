@@ -54,6 +54,16 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
       'pending sel identity flip-e hariye jay');
     shop.clearPendingSel('111@s.whatsapp.net', '999@lid', ['999@lid']);
     assert(!shop.getPendingSel('999@lid', '111@s.whatsapp.net'), 'pending sel clear nai');
+    // Lock (Msk 2026-12-16): Catalog shudhu inbox-e, group-e
+    // kono kaj na — trigger/select/proof/command group-e block.
+    const shopCmd = require('../commands/shop');
+    const fakeSock = { sendMessage: async () => { throw new Error('group-e Catalog send hoise'); } };
+    const fakeMsg = { key: { fromMe: false, id: 'X1' }, message: { conversation: 'paid file lagbe' } };
+    assert.strictEqual(await shopCmd.shopAutoHandle(fakeSock, '555@g.us', fakeMsg, '222@lid', 'paid file lagbe'), false, 'group trigger Catalog cholche');
+    assert.strictEqual(await shopCmd.shopProofHandle(fakeSock, '555@g.us', fakeMsg, '222@lid', 'payment korechi'), false, 'group proof cholche');
+    assert.strictEqual(await shopCmd.catalogCommand(fakeSock, '555@g.us', fakeMsg, '222@lid', '', false), false, 'group .catalog cholche');
+    assert.strictEqual(await shopCmd.orderCommand(fakeSock, '555@g.us', fakeMsg, '222@lid', '', false), false, 'group .order cholche');
+    assert.strictEqual(await shopCmd.invoiceCommand(fakeSock, '555@g.us', fakeMsg, '222@lid', '', false), false, 'group .invoice cholche');
     const picked = shop.pickItem('1');
     assert(picked && picked.price === 120);
     const order = shop.createOrder({ item: picked, buyerJid: '111@s.whatsapp.net', buyerLabel: '@Rahim', chatId: '111@s.whatsapp.net', slot: 97 });
