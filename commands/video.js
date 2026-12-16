@@ -5,6 +5,7 @@ const youtubeApi = require('../lib/mahiruYoutube');
 const { fetchWhatsAppVideoFile } = require('../lib/waVideo');
 const { snapytVideoCandidates } = require('../lib/snapyt');
 const fileRule = require('../lib/fileRule');
+const { hasAudioTrack } = require('../lib/videoFormat');
 
 function isYouTubeUrl(text) {
   return /youtube\.com|youtu\.be/i.test(text);
@@ -58,12 +59,14 @@ async function probeSize(url) {
   return 0;
 }
 
-async function downloadWithRetry(name, download) {
+async function downloadWithRetry(name, candidate) {
+  const download = typeof candidate === 'string' ? candidate : candidate.url;
+  const audioUrl = typeof candidate === 'string' ? null : candidate.audioUrl;
   // Retry a closed CDN connection once, then continue to the next candidate.
   let lastError;
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      const file = await fetchWhatsAppVideoFile(download);
+      const file = await fetchWhatsAppVideoFile(download, {}, { audioUrl });
       console.log('[video] Downloaded via ' + name + (attempt > 1 ? ' (retry)' : ''));
       return file;
     } catch (error) {
@@ -79,8 +82,19 @@ async function resolveVideo(videoUrl) {
   const steps = [
     ['Mahiru YouTube API', async () => {
       const result = await youtubeApi.getFormats(videoUrl);
+      const audio = result.audio || null;
       const candidates = youtubeApi.videoCandidates(result.formats, fileRule.WA_VIDEO_MAX)
-        .map(f => ({ url: f.url, size: youtubeApi.formatSizeBytes(f) }));
+        .map(f => {
+          // Video-only adaptive format-এ sound নাই — audio track
+          // আলাদা download কইরা mux হইবো, size-এ audio-ও ধরি
+          const needsAudio = !hasAudioTrack(f) && audio?.url;
+          return {
+            url: f.url,
+            size: youtubeApi.formatSizeBytes(f) +
+              (needsAudio ? youtubeApi.formatSizeBytes(audio) : 0),
+            ...(needsAudio ? { audioUrl: audio.url } : {}),
+          };
+        });
       if (!candidates.length && result.video?.url)
         candidates.push({ url: result.video.url, size: youtubeApi.formatSizeBytes(result.video) });
       if (!candidates.length) throw new Error('No video format available');
@@ -98,7 +112,7 @@ async function resolveVideo(videoUrl) {
   const failures = [];
   for (const [name, run] of steps) {
     let fallbackFile = null; // limit-এর বাইরের সবচেয়ে ভালো quality (file হইবো)
-    let fallbackUrl = null;  // probe-এ বড় জানা, download করা হয় নাই
+    let fallbackCandidate = null;  // probe-এ বড় জানা, download করা হয় নাই
     try {
       const result = await run();
       let candidates = result?.candidates;
@@ -127,14 +141,14 @@ async function resolveVideo(videoUrl) {
           continue;
         }
         if (size > fileRule.WA_VIDEO_MAX && hasNext) {
-          if (!fallbackUrl && !fallbackFile) fallbackUrl = candidate.url;
+          if (!fallbackCandidate && !fallbackFile) fallbackCandidate = candidate;
           console.log('[video] ' + name + ' candidate ' + fileRule.fmtSize(size) +
             ' limit-এর বাইরে, পরের quality try');
           continue;
         }
         let file;
         try {
-          file = await downloadWithRetry(name, candidate.url);
+          file = await downloadWithRetry(name, candidate);
         } catch (error) {
           lastError = error;
           if (hasNext) continue;
@@ -157,8 +171,8 @@ async function resolveVideo(videoUrl) {
         const file = fallbackFile; fallbackFile = null;
         return { title: result.title || 'Video', file, provider: name };
       }
-      if (fallbackUrl) {
-        const file = await downloadWithRetry(name, fallbackUrl);
+      if (fallbackCandidate) {
+        const file = await downloadWithRetry(name, fallbackCandidate);
         return { title: result.title || 'Video', file, provider: name };
       }
       throw lastError || new Error('Video transfer failed');

@@ -67,4 +67,56 @@ assert.ok(parsed[0].url.includes('/api/download?url='), 'snapyt link proxy diya'
 assert.strictEqual(snapyt.parseTitle(html), 'Test Video');
 assert.strictEqual(vf.pickVideoFormat(parsed).label, '720p MP4', 'snapyt 720 limit-e playable');
 
-console.log('check-video-playable: PASS');
+
+// Black video case (Msk 2026-12-16 live): Mahiru API audio-only
+// MP3-রে mimeType video/mp4 বইলা দেয়, আগের candidate list-এ
+// MP3-ই প্রথমে আইসা black video + sound যাইতো. এখন audio-only
+// বাদ, video-only candidate আগে, size-এ ≈ চিহ্নও parse হয়.
+formats = [
+  { url: 'https://x/mp3', label: 'MP3 · 320 kbps', kind: 'audio-only', ext: 'mp4', mimeType: 'video/mp4', size: '≈ 6.37 MB' },
+  { url: 'https://x/720', label: '720p MP4', kind: 'video-only', ext: 'mp4', mimeType: 'video/mp4', size: '22.23 MB' },
+  { url: 'https://x/1080av1', label: '1080p MP4 (AV1)', kind: 'video-only', ext: 'mp4', mimeType: 'video/mp4', size: '30.26 MB' },
+];
+assert.strictEqual(vf.isAudioOnlyFormat(formats[0]), true, 'MP3 audio-only dhora');
+assert.strictEqual(vf.videoCandidates(formats)[0].label, '720p MP4', 'audio-only candidate na, h264 age');
+assert.ok(Math.abs(vf.formatSizeBytes(formats[0]) - 6.37 * MB) < MB * 0.01, 'approx size parse');
+
+// Video stream নাই এমন file (audio-only) convert-এ reject —
+// black video আর যাইবো না, caller পরের candidate try করবো.
+// Video-only + আলাদা audio mux হইলে output-এ দুই stream-ই থাকে.
+(async () => {
+  const fs = require('fs'); const os = require('os'); const path = require('path');
+  const { execFileSync } = require('child_process');
+  // CI npm install ছাড়া চলে — axios stub
+  const Module = require('module');
+  const origLoad = Module._load;
+  Module._load = function (req, ...a) {
+    if (req === 'axios') return { get: async () => { throw new Error('stub'); },
+      create: () => ({ get: async () => { throw new Error('stub'); } }) };
+    return origLoad.call(this, req, ...a);
+  };
+  let wa;
+  try { wa = require('../lib/waVideo'); } finally { Module._load = origLoad; }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wavcheck-'));
+  try {
+    const audioOnly = path.join(dir, 'a.m4a');
+    execFileSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1',
+      '-c:a', 'aac', audioOnly], { stdio: 'ignore' });
+    await assert.rejects(wa.toWhatsAppMp4(audioOnly, path.join(dir, 'out.mp4')),
+      /no video stream/, 'audio-only reject');
+    const videoOnly = path.join(dir, 'v.mp4');
+    execFileSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'testsrc=duration=1:size=320x240:rate=10',
+      '-c:v', 'libx264', '-pix_fmt', 'yuv420p', videoOnly], { stdio: 'ignore' });
+    const muxed = path.join(dir, 'muxed.mp4');
+    await wa.toWhatsAppMp4(videoOnly, muxed, audioOnly);
+    const info = await new Promise((resolve) => {
+      const { spawn } = require('child_process');
+      const c = spawn('ffmpeg', ['-hide_banner', '-i', muxed]);
+      let err = ''; c.stderr.on('data', d => err += d);
+      c.on('close', () => resolve(err));
+    });
+    assert.ok(/Video: h264/.test(info) && /Audio: aac/.test(info), 'mux-e video+audio dui-i');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  console.log('check-video-playable: PASS');
+})().catch((e) => { console.error(e); process.exit(1); });
+
