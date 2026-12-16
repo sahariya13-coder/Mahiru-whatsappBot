@@ -514,6 +514,14 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
             !value.endsWith('@g.us') && value !== 'status@broadcast');
         const senderId = senderIdentityCandidates.find(value => value.toLowerCase().endsWith('@lid')) ||
             senderIdentityCandidates[0] || message.key.remoteJid;
+        // LID<->PN pair save (Msk live log 2026-12-16): Baileys
+        // LID-addressed DM-er remoteJidAlt mapping store-e rakhe
+        // na, tai pore getPNForLID null hoiya Copy card LID-tei
+        // relay hoito, client render korto na. Incoming alt pair
+        // lid_map-e save thakle resolver pore PN paibo.
+        if (!message.key.fromMe) {
+            try { require('./lib/mahiruCore').registerLidMapping(message); } catch {}
+        }
         const senderIsSudo = await require('./lib/subSudo').isSudoForSock(sock, senderId,
             message.key?.participantAlt, message.key?.remoteJidAlt); // sub-e shudhu oi slot-er sudo
         const senderIsOwnerOrSudo = await isOwnerOrSudo(senderId, sock, chatId, message);

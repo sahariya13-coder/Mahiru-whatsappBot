@@ -63,6 +63,44 @@ assert.ok(chanSrc.includes("content: [{ tag: 'native_flow', attrs: { v: '9', nam
     !chanSrc.includes('biz_bot'),
     'group button shape bodle geche');
 console.log('check-copy-button ok');
+// LID target same regression (Msk live log 2026-12-16 2:20 PM:
+// order plain sent, COPY relay 2/2, chat lid target same, client
+// render kore nai). Karon getPNForLID mapping store khali hoile
+// null, ar buyer alt/buyerKeys dekha hoito na. Resolver ekhon
+// alt -> signal -> lid_map -> session, via log-e, number na.
+(async () => {
+    const { resolveCopyTarget } = require('../lib/waPairSystem');
+    const stored = [];
+    const sockNull = { signalRepository: { lidMapping: {
+        getPNForLID: async () => null,
+        storeLIDPNMappings: async (m) => { stored.push(m); } } } };
+    const lid = '123456789012345@lid';
+    let r = await resolveCopyTarget(sockNull, lid, null,
+        { altJids: [lid, '8801000000000@s.whatsapp.net'] });
+    assert.strictEqual(r.via, 'alt', 'buyerKeys PN alt diye resolve hoilo na');
+    assert.ok(r.target.endsWith('@s.whatsapp.net'), 'target PN na');
+    assert.strictEqual(stored.length, 1, 'mapping store-e save hoilo na');
+    r = await resolveCopyTarget(sockNull, lid,
+        { key: { remoteJid: lid, remoteJidAlt: '8801000000000@s.whatsapp.net', fromMe: false } });
+    assert.strictEqual(r.via, 'alt', 'message remoteJidAlt diye resolve hoilo na');
+    r = await resolveCopyTarget(sockNull, lid,
+        { key: { remoteJid: lid, remoteJidAlt: '8801000000000@s.whatsapp.net', fromMe: true } });
+    assert.strictEqual(r.via, 'none', 'fromMe alt bhul recipient-e gelo');
+    assert.strictEqual(r.target, lid, 'fromMe target bodle gelo');
+    const sockSignal = { signalRepository: { lidMapping: {
+        getPNForLID: async () => '8801000000000' } } };
+    r = await resolveCopyTarget(sockSignal, lid, null);
+    assert.strictEqual(r.via, 'signal', 'signal mapping fallback nai');
+    assert.ok(shopCmdSrc.includes('altJids') &&
+        shopCmdSrc.includes('order.buyerKeys') &&
+        shopCmdSrc.includes("'via', r?.via"),
+        'shop altJids/buyerKeys/via log nai');
+    assert.ok(fs.readFileSync('main.js', 'utf8')
+        .includes('registerLidMapping(message)'),
+        'main incoming LID alt save kore na');
+    console.log('check-copy-button lid-pn ok');
+})().catch(e => { console.error(e); process.exit(1); });
+
 // Ryze: same Copy button design + 2 style
 const ryze = fs.readFileSync('ryze/ryze_bot.py', 'utf8');
 assert.ok(ryze.includes('def copy_btn') && ryze.includes('"📋 Copy " + label'));

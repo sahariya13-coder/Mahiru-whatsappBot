@@ -41,21 +41,26 @@ async function sendOrderCard(sock, chatId, message, order) {
       // cta_copy interactive DM-e duitar ekta te drop hoite pare.
       // Ekhon quote chara, LID hoile PN JID resolve koira pathano
       // hoy (group-e proven channel button-o quote charai jay).
-      let target = chatId;
-      if (String(chatId).endsWith('@lid')) {
-        try {
-          const pn = await sock?.signalRepository?.lidMapping?.getPNForLID?.(chatId);
-          const pnJid = pn ? shop.cleanJid(String(pn).includes('@') ? pn : pn + '@s.whatsapp.net') : '';
-          if (pnJid.endsWith('@s.whatsapp.net')) target = pnJid;
-        } catch {}
-      }
+      // PN resolve evidence fix (Msk live log 2026-12-16 2:20 PM:
+      // relay 2/2, chat lid target same, client render kore nai):
+      // ager code shudhu getPNForLID khujto — mapping store-e na
+      // thakle target LID-i thakto, buyer-er message alt ar
+      // order-e save kora buyerKeys (senderCands, PN shoho) kokhonoi
+      // dekhto na. Ekhon altJids sendButtons resolver-e jay:
+      // alt -> signal -> lid_map -> session. fromMe hoile altJids
+      // khali (alt sender-er, recipient-er na).
+      const k = message?.key || {};
+      const altJids = k.fromMe ? [] : [k.remoteJidAlt, k.participantAlt,
+        k.senderPn, k.participantPn, order.buyerJid,
+        ...(order.buyerKeys || [])].filter(Boolean);
       const chatType = String(chatId).endsWith('@g.us') ? 'group'
         : String(chatId).endsWith('@lid') ? 'lid' : 'pn';
-      const r = await sendButtons(sock, target,
+      const r = await sendButtons(sock, chatId,
         '💳 *Payment — ' + order.id + '*\n📋 Copy button-e tap korlei number copy hoibo',
-        entries.slice(0, 6), null, { noSeparateFallback: true });
+        entries.slice(0, 6), null, { noSeparateFallback: true, altJids });
       console.log('[SHOP] order Copy button:', order.id, r?.mode, r?.key?.id || 'no-key',
-        'chat', chatType, 'target', target === chatId ? 'same' : 'pn',
+        'chat', chatType, 'target', r?.via && r.via !== 'none' && chatType === 'lid' ? 'pn' : 'same',
+        'via', r?.via || 'none',
         'buttons', entries.length, r?.error || '');
     } catch (e) { console.error('[SHOP] order Copy button send fail (plain card geche):', e?.message || e); }
   }
@@ -307,7 +312,8 @@ async function catalogCommand(sock, chatId, message, senderId, argText, isOwner)
   const item = shop.pickItem(arg);
   if (item) {
     const info = await formatUserLabel(sock, senderId, { chatId, message });
-    const order = shop.createOrder({ item, buyerJid: senderId, buyerLabel: info.name || 'একজন member', chatId, slot: slotOf(sock) });
+    const mk = message?.key || {};
+    const order = shop.createOrder({ item, buyerJid: senderId, buyerLabel: info.name || 'একজন member', chatId, slot: slotOf(sock), buyerCands: mk.fromMe ? [] : [mk.participantAlt, mk.remoteJidAlt, mk.participant, mk.remoteJid].filter(Boolean) });
     await sendOrderCard(sock, chatId, message, order);
     // Proof-er age report na (Msk 2026-12-16) — proof ashle report.
     return true;
