@@ -695,6 +695,49 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
         } catch {}
 
         if (privateBlocked) {
+            // Buyer exception (Msk live 2026-12-16 6:33-6:35 PM, buyer
+            // account nijer na): Inbox private thakleo buyer Catalog
+            // trigger/select/proof, .catalog/.buy/.order/.invoice ar
+            // normal inbox AI reply cholbe — RULES exception-er moto.
+            // Age ei gate shop/AI path-er agei return korto boila buyer
+            // "Ryze paid file lagbe" + Hi/Kire/Koi-te kono reply pai
+            // nai, [SHOP] log-o ashe nai; owner .ping cholto. Group-e
+            // exception nai (Catalog inbox-only, group silent), baki
+            // command/private rule ager motoi chup.
+            if (!isGroup && !isBanned(senderId)) {
+                const shopCmd = String(rawText || '').trim().match(/^\.(catalog|shop|buy|order|invoice)(?:\s+([\s\S]*))?$/i);
+                if (shopCmd) {
+                    const arg = String(shopCmd[2] || '').trim();
+                    const cmd = shopCmd[1].toLowerCase();
+                    console.log('[SHOP] private inbox exception:', '.' + cmd);
+                    if (cmd === 'buy') await buyCommand(sock, chatId, message, senderId, arg);
+                    else if (cmd === 'order') await orderCommand(sock, chatId, message, senderId, arg, false);
+                    else if (cmd === 'invoice') await invoiceCommand(sock, chatId, message, senderId, arg, false);
+                    else await catalogCommand(sock, chatId, message, senderId, arg, false);
+                    return;
+                }
+                if (!String(rawText || '').trim().startsWith('.')) {
+                    // PM Blocker ON thakle public path-er motoi trigger/AI
+                    // cholbe na; pending select/proof ager motoi cholbe.
+                    try {
+                        const pmState = readPmBlockerState();
+                        if (botToggle(sock, 'pmblocker', pmState.enabled)) {
+                            const shopLib = require('./lib/shop');
+                            if (!shopLib.getPendingSel(senderId, chatId, senderIdentityCandidates) &&
+                                !shopLib.findPendingOrderByBuyer(senderId, senderIdentityCandidates, chatId)) return;
+                        }
+                    } catch {}
+                    // Trigger/select/proof age (proof media caption charao
+                    // shopAutoHandle-er bhitorei dhora pore), tarpor AI.
+                    try { if (await shopAutoHandle(sock, chatId, message, senderId, rawText, senderIdentityCandidates)) return; }
+                    catch (e) { console.error('[SHOP] private inbox handle failed:', e?.message || e); }
+                    if (rawText && !takeoverControl.isEnabled(chatId) &&
+                        botToggle(sock, 'chatbot', true)) {
+                        await handleChatbotResponse(sock, chatId, message, rawText, senderId);
+                    }
+                    return;
+                }
+            }
             if (sock?.__mahiruBotKind === 'sub' && String(rawText || '').trim().startsWith('.')) {
                 console.log(`[SUBBOT ${sock.__mahiruSlot}] Command ignored: ${isGroup ? 'Group' : 'Inbox'} Mode private, sender privileged na`);
             } else if (!isGroup) console.log('[MAHIRU AI] Skipped: Inbox Mode private — normal user-e AI reply hobe na, Inbox Mode public dile cholbe');

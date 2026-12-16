@@ -39,4 +39,11 @@ assert(!main.includes('if (isPublic) {\n                try { await handleJoinEv
 assert(main.includes('handleJoinEvent(sock, id, joinInfo.joiners)'));
 assert(main.includes("require('./lib/groupHistory').sendHistoryToNewMembers"));
 assert(main.includes("if (isPublic && (actionName === 'remove'"));
+// Buyer exception (Msk live 2026-12-16 buyer account): inbox private
+// hoileo buyer Catalog trigger/select/proof + shop command + AI reply
+// gate-er bhitorei cholbe; group-e exception nai.
+assert(main.includes('[SHOP] private inbox exception:'), 'buyer shop command exception missing');
+assert(main.indexOf('shopAutoHandle(sock, chatId, message, senderId, rawText, senderIdentityCandidates)') > gate,
+    'buyer trigger/select/proof exception must sit inside private gate');
+assert(main.includes("if (!isGroup && !isBanned(senderId))"), 'exception inbox-only + banned na');
 console.log('check-private-mode OK');
