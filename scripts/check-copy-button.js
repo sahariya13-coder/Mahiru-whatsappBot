@@ -42,21 +42,22 @@ assert.ok(!shopCmdSrc.includes('plain number alada message-e fallback'),
 // v9/mixed + bot biz_bot=1 + messageVersion 1 + CTA cap 3.
 // Group path (channelToWhatsApp) unchanged, bot node nai.
 const waPairSrc = fs.readFileSync('lib/waPairSystem.js', 'utf8');
-// Official Baileys interactive API (Msk live 2026-12-16
-// 5:30 PM Al-Jin shape-o fail): private homogeneous card
-// sock.sendMessage {interactive:{nativeFlow}} — messageVersion
-// 1 + biz flow name button onujayi, v9/mixed/bot/viewOnce na.
+// Itsukichann/Baileys fork diff (Msk 2026-12-16 5:42 PM
+// "Ok kor"): pura library na, shudhu missing node ongsho —
+// private interactive-e body + nativeFlow buttons, biz
+// actual_actors/host_storage/privacy_mode_ts + v9/mixed +
+// quality_control, bot/viewOnce/messageParamsJson na.
 // 1 copy/message split + PN target ager motoi, group unchanged.
 assert.ok(waPairSrc.includes('private copy split 1-per-message') &&
     waPairSrc.includes('buttons.every(b => b.copyCode)') &&
-    waPairSrc.includes('official interactive API') &&
-    waPairSrc.includes('isPrivate && homogeneous') &&
-    waPairSrc.includes('interactive: { body: String(body)') &&
-    waPairSrc.includes("type: 'cta_copy', text: String(b.text), code:") &&
-    waPairSrc.includes("type: 'quick_reply', text: String(b.text), id:") &&
+    waPairSrc.includes('Itsukichann/Baileys fork diff') &&
+    waPairSrc.includes("actual_actors: '2', host_storage: '2'") &&
+    waPairSrc.includes('privacy_mode_ts') &&
+    waPairSrc.includes("tag: 'quality_control', attrs: { source_type: 'third_party' }") &&
+    waPairSrc.includes('nativeFlowMessage: { buttons: flowButtons }') &&
     waPairSrc.includes('target = preResolved.target') &&
-    !waPairSrc.includes("{ name: 'cta_copy' }"),
-    'Catalog DM Copy official interactive 1-per-message nai');
+    !waPairSrc.includes("tag: 'bot'"),
+    'Catalog DM Copy itsuki-node 1-per-message nai');
 const storeSrc = fs.readFileSync('lib/lightweight_store.js', 'utf8');
 assert.ok(storeSrc.includes('pnJid') && storeSrc.includes('lidJid') &&
     storeSrc.includes('registerChatPair') &&
@@ -70,7 +71,7 @@ assert.ok(storeSrc.includes('pnJid') && storeSrc.includes('lidJid') &&
 assert.ok(waPairSrc.includes('private mixed split') &&
     waPairSrc.includes('buttons.filter(b => b.copyCode)') &&
     waPairSrc.includes('getPNForLID') &&
-    waPairSrc.includes('[COPY] private official interactive relay'),
+    waPairSrc.includes('[COPY] private itsuki-node relay'),
     'pair mixed Copy split + PN target nai');
 const chanSrc = fs.readFileSync('lib/channelToWhatsApp.js', 'utf8');
 assert.ok(chanSrc.includes("content: [{ tag: 'native_flow', attrs: { v: '9', name: 'mixed' } }]") &&
@@ -290,17 +291,16 @@ assert.ok(fs.readFileSync('main.js', 'utf8').includes('isCopyFallback(rawText)')
 assert.ok(shopCmdSrc.includes("act === 'diag'") &&
     shopCmdSrc.includes('sendCopyDiagnostic'),
     'catalog copybtn diag nai');
-// Al-Jin shape live fail (Msk 2026-12-16 5:30 PM, fallback
-// 2/2 via none): private homogeneous card official Baileys
-// interactive API, mixed url+quick shudhu ager hand-rolled
-// shape (contextInfo + bot node). Group unchanged.
-assert.ok(waPairSrc.includes('shape-o DM fallback live fail') &&
-    waPairSrc.includes('const homogeneous =') &&
-    waPairSrc.includes('contextInfo: quoteCtx') &&
-    waPairSrc.includes("nativeFlowMessage: { buttons: flowButtons, messageParamsJson: '' }") &&
-    waPairSrc.includes("additionalNodes.push({ tag: 'bot', attrs: { biz_bot: '1' } })"),
-    'Copy fallback official interactive shape nai');
-console.log('check-copy-button official-interactive ok');
+// Fork node logic private sob card-e (mixed url+quick shoho),
+// group proven shape (header + viewOnce + messageVersion)
+// unchanged — group branch-e messageParamsJson/messageVersion
+// ekhono ache, private-e nai.
+assert.ok(waPairSrc.includes('quality_control') &&
+    waPairSrc.includes('{ interactiveMessage: interactive }') &&
+    waPairSrc.includes("messageParamsJson: '', messageVersion: 1") &&
+    !waPairSrc.includes('contextInfo: quoteCtx'),
+    'Copy fallback itsuki-node shape nai');
+console.log('check-copy-button itsuki-node ok');
 (async () => {
     const wa = require('../lib/waPairSystem');
     assert.ok(wa.isCopyFallback('.copyfallback:' + 'a'.repeat(24)));
@@ -311,26 +311,40 @@ console.log('check-copy-button official-interactive ok');
         { sock, chatId: '123@lid', rawText: '.copyfallback:' + 'b'.repeat(24) }), true);
     assert.ok(sent[0][1].includes('সময় শেষ'), 'bhul token-e code gelo');
     // Functional: private quick_reply fallback + PN cta_copy
-    // official interactive content-e jabe, relayMessage na.
+    // itsuki-node relay-e jabe — biz attrs + quality_control,
+    // bot/viewOnce na, target PN.
     const calls = [];
     const sock2 = { user: { id: '8801000000000@s.whatsapp.net' },
-        relayMessage: async () => { throw new Error('private relay hoilo'); },
-        sendMessage: async (c, m, o) => { calls.push([c, m, o]); return { key: { id: 'k' + calls.length } }; } };
+        sendMessage: async () => { throw new Error('private sendMessage hoilo'); },
+        relayMessage: async (c, m, o) => { calls.push([c, m, o]); } };
     let r2 = await wa.sendButtons(sock2, '123456789012360@lid', 'body',
         [{ text: '📋 Copy bKash', id: '.copyfallback:' + 'c'.repeat(24) }], null,
         { _split: true, noSeparateFallback: true });
-    assert.strictEqual(r2.mode, 'button', 'official quick_reply fail');
-    assert.deepStrictEqual(calls[0][1].interactive.nativeFlow.buttons,
-        [{ type: 'quick_reply', text: '📋 Copy bKash', id: '.copyfallback:' + 'c'.repeat(24) }],
-        'official quick_reply button shape bhul');
+    assert.strictEqual(r2.mode, 'button', 'itsuki quick_reply fail');
+    assert.strictEqual(calls[0][0], '123456789012360@lid');
+    assert.ok(!calls[0][1].viewOnceMessage, 'private viewOnce roye geche');
+    const im0 = calls[0][1].interactiveMessage;
+    assert.strictEqual(im0.nativeFlowMessage.buttons[0].name, 'quick_reply');
+    assert.strictEqual(JSON.parse(im0.nativeFlowMessage.buttons[0].buttonParamsJson).id,
+        '.copyfallback:' + 'c'.repeat(24), 'itsuki quick_reply params bhul');
+    const biz0 = calls[0][2].additionalNodes[0];
+    assert.strictEqual(biz0.tag, 'biz');
+    assert.strictEqual(biz0.attrs.actual_actors, '2', 'biz actual_actors nai');
+    assert.strictEqual(biz0.attrs.host_storage, '2', 'biz host_storage nai');
+    assert.ok(biz0.attrs.privacy_mode_ts, 'biz privacy_mode_ts nai');
+    assert.ok(biz0.content.some(n => n.tag === 'quality_control' &&
+        n.attrs.source_type === 'third_party'), 'quality_control nai');
+    assert.ok(!calls[0][2].additionalNodes.some(n => n.tag === 'bot'), 'bot node roye geche');
     r2 = await wa.sendButtons(sock2, '123456789012361@lid', 'body',
         [{ text: '📋 Copy bKash', copyCode: '01000000000' }], null,
         { _split: true, noSeparateFallback: true,
           altJids: ['8801000000000@s.whatsapp.net'] });
-    assert.strictEqual(r2.mode, 'button', 'official cta_copy fail');
+    assert.strictEqual(r2.mode, 'button', 'itsuki cta_copy fail');
     assert.strictEqual(calls[1][0], '8801000000000@s.whatsapp.net', 'cta_copy PN target-e gelo na');
-    assert.deepStrictEqual(calls[1][1].interactive.nativeFlow.buttons,
-        [{ type: 'cta_copy', text: '📋 Copy bKash', code: '01000000000' }],
-        'official cta_copy button shape bhul');
-    console.log('check-copy-button fallback-diag + official-interactive functional ok');
+    const im1 = calls[1][1].interactiveMessage;
+    assert.strictEqual(im1.nativeFlowMessage.buttons[0].name, 'cta_copy');
+    assert.deepStrictEqual(JSON.parse(im1.nativeFlowMessage.buttons[0].buttonParamsJson),
+        { display_text: '📋 Copy bKash', copy_code: '01000000000' },
+        'itsuki cta_copy params bhul');
+    console.log('check-copy-button fallback-diag + itsuki-node functional ok');
 })().catch(e => { console.error(e); process.exit(1); });
