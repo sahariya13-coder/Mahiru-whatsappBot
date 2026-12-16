@@ -44,6 +44,13 @@ const waPairSrc = fs.readFileSync('lib/waPairSystem.js', 'utf8');
 assert.ok(waPairSrc.includes("tag: 'bot', attrs: { biz_bot: '1' }") &&
     waPairSrc.includes("!String(chatId).endsWith('@g.us')"),
     'private DM bot node nai — Copy button DM-e invisible hoibo');
+// Native flow wire shape (deep research 2026-12-16): all-cta_copy
+// hoile messageVersion:1 + native_flow name='cta_copy' (v9/mixed
+// reply-button-er), CTA max 3.
+assert.ok(waPairSrc.includes('messageVersion: 1') &&
+    waPairSrc.includes("name: 'cta_copy'") &&
+    waPairSrc.includes('nativeButtons.slice(0, 3)'),
+    'DM cta_copy native flow wire shape nai');
 console.log('check-copy-button ok');
 // Ryze: same Copy button design + 2 style
 const ryze = fs.readFileSync('ryze/ryze_bot.py', 'utf8');
