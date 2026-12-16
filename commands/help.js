@@ -99,7 +99,7 @@ const MENU_CATEGORIES = Object.freeze({
             { cmd: 'shadowadmin add / del / list', run: 'shadowadmin list', desc: 'Shadow Admin — নতুন Admin-এর kick/delete আগে approval' },
             { cmd: 'inboxchatbot on / off', run: 'inboxchatbot', desc: 'Inbox Chatbot আলাদা toggle (Inbox OFF, Group ON থাকবে)' },
             { cmd: 'pair / pair bind <TG ID>', desc: 'নিজের Bot Pair — group/inbox-এ .pair, number ধাপে ধাপে, code ওই chat-এই Resend/Number Change/Cancel button সহ, শেষে TG ID bind (Skip-ও আছে, TG ID button-এ সরাসরি Telegram control bot)' },
-            { cmd: 'catalog / buy <নম্বর> / order <ID> / invoice <ID>', run: 'catalog', desc: 'Catalog+Order+Invoice — paid/bypass file লিখলেই catalog (.catalog লাগবে না), number বললেই order, payment number Copy button সহ order, proof দিলেই report (আগে না), WhatsApp report reply-এ buyer answer, Paid হইলে invoice + Delivery (file/text/link বা Skip, item-এ set থাকলে auto); item/dam/trigger Owner fix করে' },
+            { cmd: 'catalog / buy <নম্বর> / order <ID> / invoice <ID>', run: 'catalog', desc: 'Catalog+Order+Invoice — paid/bypass file লিখলেই catalog (.catalog লাগবে না), number বললেই order, payment number Copy button সহ order (Order ID proof-এর আগে না), proof দিলেই Order ID + report (আগে না), WhatsApp report reply-এ buyer answer, Paid হইলে invoice + Delivery (file/text/link বা Skip, item-এ set থাকলে auto); item/dam/trigger Owner fix করে' },
             { cmd: 'antibot on / off', desc: 'অন্য Bot ঠেকানো' },
             { cmd: 'setpp / resetlink', desc: 'Group ছবি / invite link reset' },
             { cmd: 'setgname / setgdesc / setgpp', desc: 'Group নাম / বিবরণ / ছবি' },

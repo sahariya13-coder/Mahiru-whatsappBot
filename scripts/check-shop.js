@@ -69,6 +69,11 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     const order = shop.createOrder({ item: picked, buyerJid: '111@s.whatsapp.net', buyerLabel: '@Rahim', chatId: '111@s.whatsapp.net', slot: 97 });
     assert(/^MSK-\d+$/.test(order.id) && order.status === 'pending');
     assert(shop.orderCardText(order).includes('Pending') && shop.orderCardText(order).includes('⏰ Time: 1 মাস'), 'order time nai');
+    // Order ID proof-er age buyer-ke na, proof-er pore (Msk 2026-12-16)
+    assert(!shop.orderCardText(order).includes(order.id), 'proof-er age order card-e ID geche');
+    assert(shop.orderCardText(order).includes('proof দিলেই Order ID পাইবা'), 'proof-e ID line nai');
+    assert(!shop.invoiceText(order).includes(order.id), 'proof-er age invoice-e ID geche');
+    assert(shop.orderCardText(order, { showId: true }).includes(order.id), 'owner view-e ID nai');
     assert(JSON.stringify(shop.orderKeyboard(order)).includes('shop:paid:' + order.id));
     // payment number + proof -> Pending check
     shop.setPayInfo('bKash Personal: 01712345678\nNagad: 01812345678');
@@ -94,6 +99,8 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     const proof = shop.attachProof(order.id, { kind: 'photo', caption: 'payment done' });
     assert(proof.proofAt && proof.status === 'pending', 'proof pending na');
     assert(shop.orderCardText(proof).includes('proof পাইছি, check হইতাছে'), 'buyer pending card nai');
+    assert(shop.orderCardText(proof).includes('Order — ' + proof.id) && shop.orderCardText(proof).includes('.order ' + proof.id), 'proof-er pore card-e ID nai');
+    assert(shop.invoiceText(proof).includes(proof.id), 'proof-er pore invoice-e ID nai');
     assert(shop.orderTelegramText(proof).includes('Proof: পাইছি'), 'telegram proof card nai');
     // WhatsApp proof report + reply mapping (Msk 2026-12-16)
     assert(shop.orderWhatsappReportText(proof).includes('Reply কইরা'), 'WA proof report reply line nai');
@@ -125,7 +132,7 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     const calls = [];
     const sockOk = { sendMessage: async (jid, c) => { calls.push(c); return { key: { id: 'NEW1', remoteJid: jid } }; } };
     assert.strictEqual(await updateOrderCard(sockOk, cancelled), 'edited', 'cancel edit hoilo na');
-    assert(calls.length === 1 && calls[0].edit.id === 'CARDMSG1' && calls[0].text.includes('Cancelled'), 'cancel edit payload thik na');
+    assert(calls.length === 1 && calls[0].edit.id === 'CARDMSG1' && calls[0].text.includes('Cancelled') && !calls[0].text.includes(o2.id), 'cancel edit payload thik na / proof chara ID geche');
     const calls2 = [];
     const sockFail = { sendMessage: async (jid, c) => { calls2.push(c); if (c.edit) throw new Error('edit limit'); return { key: { id: 'NEW2', remoteJid: jid } }; } };
     assert.strictEqual(await updateOrderCard(sockFail, cancelled), 'sent', 'edit fail-e notun message nai');
@@ -140,7 +147,7 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
       sendMessage: async (jid, c) => { sentMsgs.push(c); return { key: { id: 'CARD3', remoteJid: jid } }; } };
     await require('../commands/shop').sendOrderCard(sockCard, '111@s.whatsapp.net', null, o3);
     assert(sentMsgs.length >= 1, 'order card jay nai');
-    assert(sentMsgs[0].text.includes('Order — ' + o3.id), 'plain order card age nai');
+    assert(sentMsgs[0].text.includes('*Order*') && !sentMsgs[0].text.includes(o3.id), 'plain order card age nai / proof-er age ID geche');
     assert(!sentMsgs.some(c => /^\d+$/.test(String(c.text || '').trim())), 'plain number alada message geche');
     // Proof identity flip: order PN-e, proof LID candidate-eo match
     const o4 = shop.createOrder({ item: shop.listItems()[0], buyerJid: '222@s.whatsapp.net', buyerLabel: '@user', chatId: '222@s.whatsapp.net', slot: 97, buyerCands: ['333@lid', '222@s.whatsapp.net'] });
@@ -173,6 +180,8 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
   assert(!shopCmd.includes('notify(sock, shop.orderTelegramText(order)'), 'order toiritei report jaitache, proof-er age na');
   assert(shopCmd.includes("buyerLabel: info.name || 'একজন member'"), 'buyer label @user generic hobe na, real name');
   assert(shopCmd.includes('orderWhatsappReportText') && shopCmd.includes('setReportReply') && shopCmd.includes('shopReportReplyHandle'), 'WA proof report/reply nai');
+  assert(shopCmd.includes('buyerOrderIdVisible') && !shopCmd.includes("'💳 *Payment — ' + order.id"), 'Copy card-e proof-er age ID jaitache');
+  assert(shopCmd.includes('Order ID ekhanei prothom buyer-ke'), 'proof-e prothom ID comment/path nai');
   assert(main.includes('shopReportReplyHandle'), 'main-e report reply hook nai');
   assert(shopCmd.includes('Payment নিয়ম save হইছে ✅\\n\\n') && tg.includes('Payment নিয়ম save হইছে ✅\\n\\n'), 'payment save preview nai');
   assert(tg.includes('shop:deliveryskip:') && tg.includes('shop-delivery') && tg.includes('shop:item:delivery:'), 'telegram delivery nai');

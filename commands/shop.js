@@ -56,7 +56,7 @@ async function sendOrderCard(sock, chatId, message, order) {
       const chatType = String(chatId).endsWith('@g.us') ? 'group'
         : String(chatId).endsWith('@lid') ? 'lid' : 'pn';
       const r = await sendButtons(sock, chatId,
-        '💳 *Payment — ' + order.id + '*\n📋 Copy button-e tap korlei number copy hoibo',
+        '💳 *Payment' + (shop.buyerOrderIdVisible(order) ? ' — ' + order.id : '') + '*\n📋 Copy button-e tap korlei number copy hoibo',
         entries.slice(0, 6), null, { noSeparateFallback: true, altJids });
       console.log('[SHOP] order Copy button:', order.id, r?.mode, r?.key?.id || 'no-key',
         'chat', chatType, 'target', r?.via && r.via !== 'none' && chatType === 'lid' ? 'pn' : 'same',
@@ -136,6 +136,9 @@ async function shopProofHandle(sock, chatId, message, senderId, text, senderCand
   if (!media && !isTextProof(t, order.id)) return false;
   const updated = shop.attachProof(order.id, { kind: media ? media.kind : 'text', caption: t });
   if (!updated) return false;
+  // Order ID ekhanei prothom buyer-ke (Msk 2026-12-16: proof-er
+  // pore ID, age na) — attachProof-er por proofAt set thakay
+  // order card/Copy/invoice-eo ekhon ID dekhbe.
   await sock.sendMessage(chatId, { text: `⏳ *Pending — ${updated.id}*\n\nProof পাইছি, check হইতাছে।\n• Item: ${updated.itemName}\n• দাম: ${updated.price} টাকা\nStatus: .order ${updated.id}` }, { quoted: message });
   // Report shudhu proof-er porei (Msk 2026-12-16): order toirite
   // kono report na. Proof ashle Telegram card + WhatsApp report,
@@ -190,23 +193,24 @@ async function deliverOrder(sock, order, delivery) {
   const item = shop.listItems().find(i => i.id === order.itemId);
   const d = delivery || shop.itemDelivery(item);
   const target = String(order.buyerJid || '').endsWith('@s.whatsapp.net') ? order.buyerJid : order.chatId;
+  const idSuffix = shop.buyerOrderIdVisible(order) ? ' — ' + order.id : '';
   let sentWhat = 'none';
   if (d?.kind === 'file' && d.fileStore) {
     const fs = require('fs'); const filePath = shop.deliveryFilePath(d);
     if (fs.existsSync(filePath)) {
       const buffer = fs.readFileSync(filePath);
       const mime = d.mime || 'application/octet-stream';
-      const payload = mime.startsWith('image/') ? { image: buffer, caption: d.caption || `📦 Delivery — ${order.id}` }
-        : mime.startsWith('video/') ? { video: buffer, caption: d.caption || `📦 Delivery — ${order.id}` }
+      const payload = mime.startsWith('image/') ? { image: buffer, caption: d.caption || `📦 Delivery${idSuffix}` }
+        : mime.startsWith('video/') ? { video: buffer, caption: d.caption || `📦 Delivery${idSuffix}` }
         : mime.startsWith('audio/') ? { audio: buffer, mimetype: mime }
-        : { document: buffer, mimetype: mime, fileName: d.fileName || 'delivery', caption: d.caption || `📦 Delivery — ${order.id}` };
+        : { document: buffer, mimetype: mime, fileName: d.fileName || 'delivery', caption: d.caption || `📦 Delivery${idSuffix}` };
       await sock.sendMessage(target, payload); sentWhat = 'file';
     }
   } else if (d?.text) {
-    await sock.sendMessage(target, { text: `📦 *Delivery — ${order.id}*\n\n${d.text}` }); sentWhat = 'text';
+    await sock.sendMessage(target, { text: `📦 *Delivery${idSuffix}*\n\n${d.text}` }); sentWhat = 'text';
   }
   const done = shop.setOrderStatus(order.id, 'delivered');
-  await sock.sendMessage(order.chatId, { text: `📦 *Order Delivered — ${order.id}*\n• Item: ${order.itemName}\nInvoice: .invoice ${order.id}` });
+  await sock.sendMessage(order.chatId, { text: `📦 *Order Delivered${idSuffix}*\n• Item: ${order.itemName}` + (shop.buyerOrderIdVisible(order) ? `\nInvoice: .invoice ${order.id}` : '') });
   return { order: done, sentWhat };
 }
 
@@ -453,7 +457,9 @@ async function orderCommand(sock, chatId, message, senderId, argText, isOwner) {
   const o = shop.getOrder(arg);
   if (!o) return send('🧾 Order ID দাও — যেমন .order MSK-1024');
   if (!isOwner && shop.cleanJid(o.buyerJid) !== shop.cleanJid(senderId)) return send('🧾 এই order-টা তোমার না। নিজের Order ID দাও।');
-  return send(shop.orderCardText(o));
+  // Proof-er age buyer-ke ID confirm na (guess koirao na).
+  if (!isOwner && !shop.buyerOrderIdVisible(o)) return send('🧾 Payment কইরা screenshot (proof) পাঠাও — proof দিলেই Order ID পাইবা।');
+  return send(shop.orderCardText(o, { showId: isOwner || undefined }));
 }
 async function invoiceCommand(sock, chatId, message, senderId, argText, isOwner) {
   if (isGroupChat(chatId)) return false;
@@ -461,7 +467,8 @@ async function invoiceCommand(sock, chatId, message, senderId, argText, isOwner)
   const o = shop.getOrder(String(argText || '').trim());
   if (!o) return send('🧾 Invoice ID দাও — যেমন .invoice MSK-1024');
   if (!isOwner && shop.cleanJid(o.buyerJid) !== shop.cleanJid(senderId)) return send('🧾 এই invoice-টা তোমার না। নিজের Order ID দাও।');
-  return send(shop.invoiceText(o));
+  if (!isOwner && !shop.buyerOrderIdVisible(o)) return send('🧾 Payment কইরা screenshot (proof) পাঠাও — proof দিলেই Order ID পাইবা।');
+  return send(shop.invoiceText(o, { showId: isOwner || undefined }));
 }
 /** WhatsApp proof report-e owner reply -> answer buyer-er kache. */
 async function shopReportReplyHandle(sock, chatId, message, text) {
