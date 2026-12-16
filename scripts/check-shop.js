@@ -181,15 +181,16 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     await require('../commands/shop').sendOrderCard(sockCard, '111@s.whatsapp.net', null, o3);
     // Official Baileys: plain card age, Copy alada native
     // cta_copy relay card-e.
-    assert.strictEqual(sentMsgs.length, 1, 'plain order card gelo na');
+    assert.strictEqual(sentMsgs.length, 2, 'plain order + alada Copy gelo na');
     assert(sentMsgs[0].text.includes('*Order*') && !sentMsgs[0].text.includes(o3.id),
       'plain order card age na / proof-er age ID geche');
-    assert.strictEqual(relays.length, 1, 'alada Copy relay gelo na');
-    const copyIm = relays[0][1].viewOnceMessage.message.interactiveMessage;
-    const copyBtns = copyIm.nativeFlowMessage.buttons;
-    assert(copyBtns.some(b => b.name === 'cta_copy'), 'native cta_copy nai');
-    assert(copyIm.header && copyIm.footer, 'owner-card header/footer nai');
-    assert(!JSON.stringify(relays[0][1]).includes(o3.id), 'separate Copy card-e proof-er age ID geche');
+    assert.strictEqual(relays.length, 0, 'official path-e relay gelo');
+    const copyIm = sentMsgs[1].interactive;
+    const copyBtns = copyIm.nativeFlow.buttons;
+    assert(copyBtns.length >= 1 && copyBtns.every(b => b.type === 'cta_copy' && b.code), 'official cta_copy nai');
+    assert.strictEqual(copyIm.nativeFlow.messageVersion, 1, 'messageVersion 1 nai');
+    assert(copyIm.header && copyIm.footer, 'official header/footer nai');
+    assert(!JSON.stringify(sentMsgs[1]).includes(o3.id), 'separate Copy card-e proof-er age ID geche');
     // Proof identity flip: order PN-e, proof LID candidate-eo match
     const o4 = shop.createOrder({ item: shop.listItems()[0], buyerJid: '222@s.whatsapp.net', buyerLabel: '@user', chatId: '222@s.whatsapp.net', slot: 97, buyerCands: ['333@lid', '222@s.whatsapp.net'] });
     assert.strictEqual(shop.findPendingOrderByBuyer('333@lid', ['222@s.whatsapp.net'], '222@s.whatsapp.net')?.id, o4.id, 'proof identity flip match nai');
@@ -213,8 +214,8 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     'catalog select tictactoe/stepFlow-er age na');
   assert(read('commands/tictactoe.js').includes('if (!room) return false'), 'tictactoe no-game false nai');
   const shopCmd = read('commands/shop.js');
-  for (const a of ['shopProofHandle', 'deliverOrder', 'Copy ', 'orderCopyButtons', 'separate native cta_copy', 'sendInteractiveCard', 'updateOrderCard', 'Pending —', 'catalog delivery'.split(' ')[0]]) assert(shopCmd.includes(a), 'shop cmd-e ' + a + ' nai');
-  assert(shopCmd.includes('owner-card'), 'order Copy owner-card proven path-e nai');
+  for (const a of ['shopProofHandle', 'deliverOrder', 'Copy ', 'orderCopyButtons', 'separate native cta_copy', 'updateOrderCard', 'Pending —', 'catalog delivery'.split(' ')[0]]) assert(shopCmd.includes(a), 'shop cmd-e ' + a + ' nai');
+  assert(shopCmd.includes('separate native cta_copy official'), 'order Copy official path-e nai');
   assert(main.includes('Payment proof FIRST') && main.includes('shopProofHandle(sock, chatId, message, senderId, rawText, senderIdentityCandidates)'), 'main-e proof-first hook nai');
   assert(shopCmd.indexOf('WhatsApp report AGE') < shopCmd.indexOf('sendMediaToTelegram'), 'WhatsApp report Telegram-er age na');
   // Proof-er age report na, proof-e Telegram+WhatsApp report, WA reply answer
