@@ -45,8 +45,9 @@ const waPairSrc = fs.readFileSync('lib/waPairSystem.js', 'utf8');
 assert.ok(waPairSrc.includes('if (isPrivate)') &&
     waPairSrc.includes('messageVersion: 1') &&
     waPairSrc.includes('nativeButtons.slice(0, 3)') &&
-    waPairSrc.includes("attrs: { v: '9', name: 'mixed' }"),
-    'Catalog DM Copy private research combo nai');
+    waPairSrc.includes("? { name: 'cta_copy' } : { v: '9', name: 'mixed' }") &&
+    waPairSrc.includes('privCopy ? {'),
+    'Catalog DM Copy Baileys wiki native-flow shape nai');
 // Pair Copy live fail (Msk 2026-12-16 1:55 PM): pairing card
 // mixed (cta_copy + quick_reply) chilo boila Catalog all-copy
 // private combo path-e jaito na, card invisible. Private mixed

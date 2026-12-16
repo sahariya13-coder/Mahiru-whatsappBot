@@ -51,7 +51,10 @@ const wa = require('../lib/waPairSystem');
 
   // Group-e .pair -> number step
   assert.strictEqual(await wa.handleWaPair(ctx('.pair')), true);
-  assert.ok(sent.at(-1).includes('number লিখো'), 'number step');
+  // Plain prompt age nischit, tarpor Cancel button card/fallback
+  assert.ok(sent.at(-2).includes('number লিখো') && sent.at(-2).includes('Cancel'),
+    'plain number prompt age, Cancel lekhar upay shoho');
+  assert.ok(sent.at(-1).includes('.paircancel'), 'tarpor Cancel button');
   // Number -> code group-ei + button hints
   assert.strictEqual(await wa.handleWaPair(ctx('8801888888888')), true);
   assert.ok(sent.some(t => t.includes('ABCD1234')), 'code in group');
@@ -87,10 +90,26 @@ const wa = require('../lib/waPairSystem');
   await wa.handleWaPair(ctx2('.pair bind 777000222'));
   assert.strictEqual(admins[1], '555000111', 'already bound onno id-te bodlay na');
 
+  // Cancel/trigger escape (Msk live 2026-12-16 1:58 PM): number
+  // stage-e Cancel likhle batil, catalog trigger likhle flow
+  // batil hoiya normal path (false), bhul digit-e warning.
+  const ctx3 = (rawText) => ({ sock, chatId: '8801555555555@s.whatsapp.net', message: {}, rawText,
+    isGroup: false, senderCands: ['8801555555555@s.whatsapp.net'], subBots, telegramControl });
+  await wa.handleWaPair(ctx3('.pair'));
+  assert.strictEqual(await wa.handleWaPair(ctx3('123')), true, 'bhul digit warning, flow thake');
+  assert.ok(sent.at(-1).includes('Cancel'), 'warning-e Cancel lekhar upay');
+  assert.strictEqual(await wa.handleWaPair(ctx3('Cancel')), true, 'Cancel likhle batil');
+  assert.ok(sent.at(-1).includes('বাতিল'), 'cancel confirm');
+  await wa.handleWaPair(ctx3('.pair'));
+  assert.strictEqual(await wa.handleWaPair(ctx3('Ryze paid file lagbe')), false,
+    'catalog trigger pair atkay na, normal path-e jay');
+  await wa.handleWaPair(ctx3('.pair'));
+  assert.strictEqual(await wa.handleWaPair(ctx3('বাতিল')), true, 'Bangla batil-o kaj kore');
+
   // Telegram /start tgid card + normal /start home pairing option
   const tc = fs.readFileSync('lib/telegramControl.js', 'utf8');
   assert.ok(tc.includes("=== 'tgid'"), 'deep link payload');
-  assert.ok(tc.includes('copy_text: { text: String(auth.senderId) }'), 'copy_text button');
+  assert.ok(tc.includes("copyButton('TG ID', auth.senderId)"), 'copy_text button');
   assert.ok(tc.includes('<code>${escCode(String(senderId))}</code>'), 'tap-copy code');
   assert.ok(tc.includes("callback_data: role === 'main' ? 'menu' : 'guestmenu'"), 'home button');
   assert.ok(tc.includes('addSubBotButton()'), 'home pairing option ager moto');
