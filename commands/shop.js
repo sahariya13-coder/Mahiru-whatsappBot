@@ -17,8 +17,7 @@ async function sendOrderCard(sock, chatId, message, order) {
   // alada message-e ashbe na, number card-er bhitorei ache. Copy
   // button card visible na hoileo order reply harabe na.
   const body = shop.orderCardText(order);
-  const entries = order.status === 'pending'
-    ? (shop.payEntries ? shop.payEntries() : shop.payNumbers().map(n => ({ label: '', number: n }))) : [];
+  const entries = order.status === 'pending' ? shop.orderCopyButtons() : [];
   const sent = await sock.sendMessage(chatId, { text: body }, message ? { quoted: message } : {});
   try { if (sent?.key) shop.setOrderCardKey(order.id, sent.key); } catch {}
   console.log('[SHOP] order card plain sent:', order.id, sent?.key?.id || 'no-key');
@@ -29,12 +28,29 @@ async function sendOrderCard(sock, chatId, message, order) {
       // real message quote). buttonEngine header/footer card DM-e
       // visible hoy na — plain card ashe, Copy button ashe na.
       const { sendButtons } = require('../lib/waPairSystem');
-      const r = await sendButtons(sock, chatId,
+      // Variant fix (Msk live 2026-12-16 12:35 PM, bot-node fix
+      // deployed thakar poreo button nai): ager card buyer-er '1'
+      // message quote koira jaito, ar chatId @lid hoile interactive
+      // relay LID-tei jaito — plain card duitai render kore, kintu
+      // cta_copy interactive DM-e duitar ekta te drop hoite pare.
+      // Ekhon quote chara, LID hoile PN JID resolve koira pathano
+      // hoy (group-e proven channel button-o quote charai jay).
+      let target = chatId;
+      if (String(chatId).endsWith('@lid')) {
+        try {
+          const pn = await sock?.signalRepository?.lidMapping?.getPNForLID?.(chatId);
+          const pnJid = pn ? shop.cleanJid(String(pn).includes('@') ? pn : pn + '@s.whatsapp.net') : '';
+          if (pnJid.endsWith('@s.whatsapp.net')) target = pnJid;
+        } catch {}
+      }
+      const chatType = String(chatId).endsWith('@g.us') ? 'group'
+        : String(chatId).endsWith('@lid') ? 'lid' : 'pn';
+      const r = await sendButtons(sock, target,
         '💳 *Payment — ' + order.id + '*\n📋 Copy button-e tap korlei number copy hoibo',
-        entries.slice(0, 3).map(e => ({
-          text: '📋 Copy ' + (e.label || 'Number'), copyCode: e.number })),
-        message || null, { noSeparateFallback: true });
-      console.log('[SHOP] order Copy button (proven DM path):', order.id, r?.mode, r?.key?.id || 'no-key');
+        entries.slice(0, 6), null, { noSeparateFallback: true });
+      console.log('[SHOP] order Copy button:', order.id, r?.mode, r?.key?.id || 'no-key',
+        'chat', chatType, 'target', target === chatId ? 'same' : 'pn',
+        'buttons', entries.length, r?.error || '');
     } catch (e) { console.error('[SHOP] order Copy button send fail (plain card geche):', e?.message || e); }
   }
   return sent;
@@ -197,6 +213,36 @@ async function catalogCommand(sock, chatId, message, senderId, argText, isOwner)
     if (act === 'edit') { const w = shop.editTrigger(Number(r2[0]) - 1, r2.slice(1).join(' ')); return send(w ? `🔤 Trigger বদলাইছে: *${w}*` : '🔤 হয় নাই — .catalog trigger list দিয়া নম্বর দেখো।'); }
     if (act === 'del' || act === 'delete') return send(shop.deleteTrigger(Number(r2[0]) - 1) ? '🔤 Trigger delete হইছে।' : '🔤 ওই নম্বর নাই — .catalog trigger list দেখো।');
     return send('🔤 .catalog trigger list / add / edit / del');
+  }
+  if (sub === 'copybtn' || sub === 'copybutton') {
+    if (!isOwner) return send('📋 Copy Button শুধু Bot Owner/Sudo edit করতে পারবে — Telegram control-এও আছে।');
+    const [act, ...r2] = rest; const arg2 = r2.join(' ');
+    const listText = () => {
+      const manual = shop.listCopyButtons();
+      const lines = ['📋 *Catalog Copy Button*', '',
+        manual.length ? 'Manual button order card-এ যাবে:' : 'Manual নাই — Payment নিয়ম থাইকা auto button যাবে।'];
+      (manual.length ? manual : shop.orderCopyButtons().map(b => ({ text: b.text, copy: b.copyCode, on: true })))
+        .forEach((b, n) => lines.push(`${n + 1}. ${b.on === false ? '🔴 OFF' : '🟢 ON'} ${b.text} → ${b.copy}`));
+      lines.push('', '.catalog copybtn add <button লেখা> | <copy হবে যেটা>',
+        '.catalog copybtn edit <নম্বর> <button লেখা> | <copy হবে যেটা>',
+        '.catalog copybtn on/off/del <নম্বর> • seed (auto থাইকা নাও) • reset (auto-তে ফিরো)');
+      return lines.join('\n');
+    };
+    if (!act || act === 'list') return send(listText());
+    if (act === 'add') { const [t, c] = arg2.split('|').map(s => s?.trim());
+      const b = shop.addCopyButton(t, c); return send(b ? `📋 Copy Button add হইছে ✅\n${b.text} → ${b.copy}` : '📋 এমনভাবে দাও: .catalog copybtn add 📋 Copy bKash | 01XXXXXXXXX'); }
+    if (act === 'edit') { const [t, c] = r2.slice(1).join(' ').split('|').map(s => s?.trim());
+      const b = shop.editCopyButton(Number(r2[0]) - 1, { text: t, copy: c });
+      return send(b ? `📋 Copy Button বদলাইছে ✅\n${b.text} → ${b.copy}` : '📋 হয় নাই — .catalog copybtn list দেখো।'); }
+    if (act === 'del' || act === 'delete') return send(shop.deleteCopyButton(Number(r2[0]) - 1) ? '📋 Copy Button delete হইছে।' : '📋 ওই নম্বর নাই।');
+    if (act === 'on' || act === 'off') { const idx = Number(r2[0]) - 1;
+      if (!shop.listCopyButtons()[idx]) return send('📋 আগে seed/add করো, তারপর ON/OFF।');
+      if ((shop.listCopyButtons()[idx].on !== false) !== (act === 'on')) shop.toggleCopyButton(idx);
+      return send(listText()); }
+    if (act === 'seed') { const s = shop.seedCopyButtonsFromPayInfo();
+      return send(s.length ? '📋 Auto button manual list-এ আসছে — এখন edit করতে পারবা।\n\n' + listText() : '📋 Payment নিয়মে number নাই, seed হয় নাই।'); }
+    if (act === 'reset') { shop.resetCopyButtons(); return send('📋 Manual button বাদ — আবার auto button যাবে।\n\n' + listText()); }
+    return send(listText());
   }
   if (sub === 'add' || sub === 'edit' || sub === 'del' || sub === 'delete' || sub === 'on' || sub === 'off' || sub === 'payinfo' || sub === 'delivery') {
     if (!isOwner) return send('🛒 Catalog item/dam শুধু Bot Owner/Sudo fix করতে পারবে — Telegram control-এও আছে।');

@@ -136,3 +136,11 @@ console.log('check-copy-button help-style ok');
         assert.ok(!fs.readFileSync(f, 'utf8').includes('3.0.10'), f + '-e purano version');
     console.log('check-copy-button help-no-button + version ok');
 }
+
+// Catalog manual Copy Button system + DM variant (Msk 2026-12-16
+// 12:35 PM live fail): quote chara, LID hoile PN target, log-e chat type
+assert.ok(shopCmdSrc.includes('orderCopyButtons()') && shopCmdSrc.includes('getPNForLID') &&
+    shopCmdSrc.includes("entries.slice(0, 6), null"), 'order Copy DM variant fix nai');
+assert.ok(tg.includes('shop:copybtn') && tg.includes('shop-copybtn-add-text') &&
+    tg.includes('Seed (auto'), 'Telegram Catalog Copy Button edit system nai');
+console.log('check-copy-button catalog manual ok');
