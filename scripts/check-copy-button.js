@@ -287,6 +287,17 @@ assert.ok(fs.readFileSync('main.js', 'utf8').includes('isCopyFallback(rawText)')
 assert.ok(shopCmdSrc.includes("act === 'diag'") &&
     shopCmdSrc.includes('sendCopyDiagnostic'),
     'catalog copybtn diag nai');
+// Al-Jin exact private shape (Msk approval 2026-12-16, fallback
+// live fail relay 2/2 via none): private non-copy card-e header/
+// footer omit, contextInfo, messageParamsJson '', messageVersion
+// nai, plain object, bot node ache. Group + PN native unchanged.
+assert.ok(waPairSrc.includes('Al-Jin exact private shape') &&
+    waPairSrc.includes('const privAction = isPrivate && !allCopy') &&
+    waPairSrc.includes('contextInfo: quoteCtx') &&
+    waPairSrc.includes("nativeFlowMessage: { buttons: flowButtons, messageParamsJson: '' }") &&
+    waPairSrc.includes("additionalNodes.push({ tag: 'bot', attrs: { biz_bot: '1' } })"),
+    'Copy fallback Al-Jin exact private shape nai');
+console.log('check-copy-button aljin-private-shape ok');
 (async () => {
     const wa = require('../lib/waPairSystem');
     assert.ok(wa.isCopyFallback('.copyfallback:' + 'a'.repeat(24)));
