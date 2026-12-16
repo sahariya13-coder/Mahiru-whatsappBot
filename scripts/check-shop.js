@@ -187,6 +187,39 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     assert(card.includes('bKash:\n01700000000'), 'bKash number alada line-e nai');
     assert(card.includes('Nagad:\n01800000000'), 'Nagad number alada line-e nai');
     assert(!sentMsgs[0].interactive, 'alada Copy button card geche');
+    // Order Buttons customize (Msk 2026-12-16 7:36 PM): link+reply
+    assert(!shop.addOrderButton('link', 'Bad', 'not-a-link'), 'bhul link add hoise');
+    assert(shop.addOrderButton('link', '🌐 Website', 'https://example.com'), 'link button add nai');
+    assert(shop.addOrderButton('reply', '✅ Payment Done', 'payment korechi'), 'reply button add nai');
+    assert(!shop.addOrderButton('reply', '✅ Payment Done', 'x'), 'duplicate button add hoise');
+    assert.strictEqual(shop.activeOrderButtons().length, 2, 'active order button nai');
+    shop.toggleOrderButton(1);
+    assert.strictEqual(shop.activeOrderButtons().length, 1, 'order button OFF kaj kore na');
+    shop.toggleOrderButton(1);
+    shop.editOrderButton(0, { text: '🌐 Site', value: 'https://example.org' });
+    assert.strictEqual(shop.listOrderButtons()[0].value, 'https://example.org', 'order button edit nai');
+    const oBtn = shop.createOrder({ item: shop.listItems()[0], buyerJid: '111@s.whatsapp.net', buyerLabel: '@user', chatId: '111@s.whatsapp.net', slot: 97 });
+    const relays2 = [], plain2 = [];
+    const sockBtn = { user: { id: '999@s.whatsapp.net' },
+      sendMessage: async (jid, c) => { plain2.push(c); return { key: { id: 'PLAINB', remoteJid: jid } }; },
+      relayMessage: async (jid, m, o) => { relays2.push([jid, m, o]); } };
+    await require('../commands/shop').sendOrderCard(sockBtn, '111@s.whatsapp.net', null, oBtn);
+    assert.strictEqual(relays2.length, 1, 'order button card relay nai');
+    assert.strictEqual(plain2.length, 0, 'button thakteo plain alada gelo');
+    const relayJson = JSON.stringify(relays2[0][1]);
+    assert(relayJson.includes('cta_url') && relayJson.includes('quick_reply'), 'link+reply button card-e nai');
+    assert(!relayJson.includes('cta_copy'), 'cta_copy ekhono ache');
+    assert(relayJson.includes('Payment Information') && relayJson.includes('01700000000'), 'payment ek card-e nai');
+    assert(!relayJson.includes(oBtn.id), 'proof-er age ID button card-e geche');
+    // relay fail -> plain card, order hariye na
+    const plain3 = [];
+    const sockBtnFail = { user: { id: '999@s.whatsapp.net' },
+      sendMessage: async (jid, c) => { plain3.push(c); return { key: { id: 'PLAINF', remoteJid: jid } }; },
+      relayMessage: async () => { throw new Error('relay fail'); } };
+    await require('../commands/shop').sendOrderCard(sockBtnFail, '111@s.whatsapp.net', null, oBtn);
+    assert.strictEqual(plain3.length, 1, 'relay fail-e plain fallback nai');
+    shop.deleteOrderButton(1); shop.deleteOrderButton(0);
+    assert.strictEqual(shop.activeOrderButtons().length, 0, 'order button delete nai');
     // Proof identity flip: order PN-e, proof LID candidate-eo match
     const o4 = shop.createOrder({ item: shop.listItems()[0], buyerJid: '222@s.whatsapp.net', buyerLabel: '@user', chatId: '222@s.whatsapp.net', slot: 97, buyerCands: ['333@lid', '222@s.whatsapp.net'] });
     assert.strictEqual(shop.findPendingOrderByBuyer('333@lid', ['222@s.whatsapp.net'], '222@s.whatsapp.net')?.id, o4.id, 'proof identity flip match nai');
@@ -218,6 +251,8 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
   assert(!shopCmd.includes('notify(sock, shop.orderTelegramText(order)'), 'order toiritei report jaitache, proof-er age na');
   assert(shopCmd.includes("buyerLabel: info.name || 'একজন member'"), 'buyer label @user generic hobe na, real name');
   assert(shopCmd.includes('orderWhatsappReportText') && shopCmd.includes('setReportReply') && shopCmd.includes('shopReportReplyHandle'), 'WA proof report/reply nai');
+  assert(shopCmd.includes('orderbtn') && shopCmd.includes('activeOrderButtons'), 'WA orderbtn command nai');
+  assert(tg.includes('shop:orderbtn') && tg.includes('shop-orderbtn-add-text'), 'TG orderbtn nai');
   assert(shopCmd.includes('buyerOrderIdVisible') && !shopCmd.includes("'💳 *Payment — ' + order.id"), 'Copy card-e proof-er age ID jaitache');
   assert(shopCmd.includes('Order ID ekhanei prothom buyer-ke'), 'proof-e prothom ID comment/path nai');
   assert(main.includes('shopReportReplyHandle'), 'main-e report reply hook nai');

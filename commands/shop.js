@@ -18,11 +18,36 @@ async function notify(sock, text, kb) {
  * inbox-only, group button unchanged. */
 async function sendOrderCard(sock, chatId, message, order) {
   const body = shop.orderCardText(order);
-  const sent = await sock.sendMessage(chatId, { text: body }, message ? { quoted: message } : {});
+  // Order Buttons (Msk 2026-12-16 7:36 PM): Msk customize koira
+  // link/reply button order card-er bhitorei add korte parbe.
+  // ON button thakle ek-i card interactive (body-te Payment
+  // Information number alada line-e, niche button), na thakle
+  // plain card. Relay fail hoile plain card — order hariye na.
+  const buttons = shop.activeOrderButtons();
+  let sent = null;
+  if (buttons.length && sock?.relayMessage) {
+    try {
+      const cw = require('../lib/channelToWhatsApp');
+      const quotedContext = message?.key ? { stanzaId: message.key.id,
+        participant: message.key.participant || message.key.remoteJid,
+        quotedMessage: message.message } : {};
+      const interactive = cw.buildInteractiveMessage(body, buttons, [], null, { quotedContext });
+      sent = await cw.sendInteractiveButtons(sock, chatId, interactive);
+      console.log('[SHOP] order card one-card buttons sent:', order.id,
+        sent?.key?.id || 'no-key', 'buttons', buttons.length,
+        buttons.map(b => b.type).join('+'));
+    } catch (e) {
+      console.error('[SHOP] order button card fail, plain card:', e?.message || e);
+      sent = null;
+    }
+  }
+  if (!sent) {
+    sent = await sock.sendMessage(chatId, { text: body }, message ? { quoted: message } : {});
+    console.log('[SHOP] order card one-card sent:', order.id, sent?.key?.id || 'no-key',
+      'Payment Information ek card-e, alada Copy card nai');
+  }
   try { require('../lib/mahiruCore').trackBotMessage(sent); } catch {}
   try { if (sent?.key) shop.setOrderCardKey(order.id, sent.key); } catch {}
-  console.log('[SHOP] order card one-card sent:', order.id, sent?.key?.id || 'no-key',
-    'Payment Information ek card-e, alada Copy card nai');
   return sent;
 }
 /** Cancel (Msk 2026-12-16): ager order message-tai edit, edit na
@@ -273,6 +298,35 @@ async function catalogCommand(sock, chatId, message, senderId, argText, isOwner)
     if (act === 'edit') { const w = shop.editTrigger(Number(r2[0]) - 1, r2.slice(1).join(' ')); return send(w ? `🔤 Trigger বদলাইছে: *${w}*` : '🔤 হয় নাই — .catalog trigger list দিয়া নম্বর দেখো।'); }
     if (act === 'del' || act === 'delete') return send(shop.deleteTrigger(Number(r2[0]) - 1) ? '🔤 Trigger delete হইছে।' : '🔤 ওই নম্বর নাই — .catalog trigger list দেখো।');
     return send('🔤 .catalog trigger list / add / edit / del');
+  }
+  if (sub === 'orderbtn' || sub === 'orderbutton' || sub === 'buttons') {
+    if (!isOwner) return send('🔘 Order Button শুধু Bot Owner/Sudo edit করতে পারবে — Telegram control-এও আছে।');
+    const [act, ...r2] = rest; const arg2 = r2.join(' ');
+    const listText = () => {
+      const list = shop.listOrderButtons();
+      const lines = ['🔘 *Order Button* (order card-এর ভিতরে)', '',
+        list.length ? 'ON button order card-এ যাবে:' : 'কোনো button নাই — order card plain যাবে।'];
+      list.forEach((b, n) => lines.push(`${n + 1}. ${b.on === false ? '🔴 OFF' : '🟢 ON'} ${b.type === 'link' ? '🔗' : '↩️'} ${b.text} → ${b.value}`));
+      lines.push('', '.catalog orderbtn add link <button লেখা> | <link>',
+        '.catalog orderbtn add reply <button লেখা> | <reply লেখা>',
+        '.catalog orderbtn edit <নম্বর> <button লেখা> | <link/reply লেখা>',
+        '.catalog orderbtn on/off/del <নম্বর>');
+      return lines.join('\n');
+    };
+    if (!act || act === 'list') return send(listText());
+    if (act === 'add') { const ty = (r2[0] || '').toLowerCase();
+      const [t, v] = r2.slice(1).join(' ').split('|').map(s => s?.trim());
+      const b = shop.addOrderButton(ty, t, v);
+      return send(b ? `🔘 Order Button add হইছে ✅\n${b.type === 'link' ? '🔗' : '↩️'} ${b.text} → ${b.value}` : '🔘 এমনভাবে দাও:\n.catalog orderbtn add link 🌐 Website | https://example.com\n.catalog orderbtn add reply ✅ Payment Done | payment korechi'); }
+    if (act === 'edit') { const [t, v] = r2.slice(1).join(' ').split('|').map(s => s?.trim());
+      const b = shop.editOrderButton(Number(r2[0]) - 1, { text: t, value: v });
+      return send(b ? `🔘 Order Button বদলাইছে ✅\n${b.text} → ${b.value}` : '🔘 হয় নাই — .catalog orderbtn list দেখো।'); }
+    if (act === 'del' || act === 'delete') return send(shop.deleteOrderButton(Number(r2[0]) - 1) ? '🔘 Order Button delete হইছে।' : '🔘 ওই নম্বর নাই।');
+    if (act === 'on' || act === 'off') { const idx = Number(r2[0]) - 1;
+      if (!shop.listOrderButtons()[idx]) return send('🔘 আগে add করো, তারপর ON/OFF।');
+      if ((shop.listOrderButtons()[idx].on !== false) !== (act === 'on')) shop.toggleOrderButton(idx);
+      return send(listText()); }
+    return send(listText());
   }
   if (sub === 'copybtn' || sub === 'copybutton') {
     if (!isOwner) return send('📋 Copy Button শুধু Bot Owner/Sudo edit করতে পারবে — Telegram control-এও আছে।');
