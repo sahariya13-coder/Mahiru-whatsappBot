@@ -5,6 +5,7 @@ const https = require('https');
 const settings = require('../settings');
 const isOwnerOrSudo = require('../lib/isOwner');
 const { formatDhaka, formatDhakaTime } = require('../lib/timeFormat');
+const { loadingText } = require('../lib/loadingCard');
 // Root cause (2026-12-14 21:48): update CODE_ROOT-te copy korto.
 // Host-e cwd running code tree theke alada hole (archive subfolder)
 // notun code onno jaygay jeto, stale index.js-i cholto ->
@@ -123,7 +124,7 @@ async function hasGitRepo() {
     }
 }
 
-async function updateViaGit() {
+async function updateViaGit(onStage = null) {
     const oldRev = (await run('git rev-parse HEAD')).trim();
     const branch = (await run('git branch --show-current')).trim();
 
@@ -154,6 +155,7 @@ async function updateViaGit() {
         await run('git reset --hard HEAD');
     }
 
+    onStage?.(30, 'নতুন code আনা হচ্ছে...');
     await run(`git fetch origin +refs/heads/${branch}:refs/remotes/origin/${branch}`);
     const newRev = (await run(`git rev-parse refs/remotes/origin/${branch}`)).trim();
     const alreadyUpToDate = oldRev === newRev;
@@ -171,12 +173,13 @@ async function updateViaGit() {
 
     const commits = await run(`git log --pretty=format:"%h %s (%an)" ${oldRev}..${newRev}`).catch(() => '');
     const files = await run(`git diff --name-status ${oldRev} ${newRev}`).catch(() => '');
+    onStage?.(75, 'নতুন code বসানো হচ্ছে...');
     await run(`git merge --ff-only ${newRev}`);
     reapplySettingsIdentity(identity);
     return { oldRev, newRev, alreadyUpToDate: false, commits, files, branch, localBackup };
 }
 
-function downloadFile(url, dest, visited = new Set(), extraHeaders = {}) {
+function downloadFile(url, dest, visited = new Set(), extraHeaders = {}, onProgress = null) {
     return new Promise((resolve, reject) => {
         try {
             // Avoid infinite redirect loops
@@ -200,7 +203,7 @@ function downloadFile(url, dest, visited = new Set(), extraHeaders = {}) {
                     if (!location) return reject(new Error(`HTTP ${res.statusCode} without Location`));
                     const nextUrl = new URL(location, url).toString();
                     res.resume();
-                    return downloadFile(nextUrl, dest, visited, {}).then(resolve).catch(reject);
+                    return downloadFile(nextUrl, dest, visited, {}, onProgress).then(resolve).catch(reject);
                 }
 
                 if (res.statusCode !== 200) {
@@ -208,6 +211,10 @@ function downloadFile(url, dest, visited = new Set(), extraHeaders = {}) {
                 }
 
                 const file = fs.createWriteStream(dest);
+                // Asol download byte progress (Msk 2026-12-17)
+                const total = Number(res.headers['content-length']) || 0;
+                let got = 0;
+                res.on('data', chunk => { got += chunk.length; try { onProgress?.(got, total); } catch {} });
                 res.pipe(file);
                 file.on('finish', () => file.close(resolve));
                 file.on('error', err => {
@@ -341,7 +348,7 @@ function ensureTimeFormatImports(destRoot = CODE_ROOT) {
 }
 
 const PRIVATE_ZIP_URL = 'https://api.github.com/repos/sahariya13-coder/Mahiru-whatsappBot-private/zipball/main';
-async function updateViaZip(sock, chatId, message, zipOverride) {
+async function updateViaZip(sock, chatId, message, zipOverride, onStage = null) {
     // Private repo theke update (Msk 2026-12-17): control bot-e
     // Private button / .update private. Token Altare env-e thake
     // (PRIVATE_REPO_TOKEN), repo-te na.
@@ -361,8 +368,18 @@ async function updateViaZip(sock, chatId, message, zipOverride) {
     // cache-bust kore fresh main.zip-i ana hobe.
     const bustUrl = zipUrl + (zipUrl.includes('?') ? '&' : '?') + 'mahiru_t=' + Date.now();
     const authHeaders = isPrivate ? { Authorization: `Bearer ${privateToken}`, Accept: 'application/vnd.github+json' } : {};
-    await downloadFile(isPrivate ? zipUrl : bustUrl, zipPath, new Set(), authHeaders)
-        .catch(() => downloadFile(zipUrl, zipPath, new Set(), authHeaders));
+    // Download byte asol shotangsho 20-60% (total na janle byte
+    // barar sathe egobe, 60 par hobe na)
+    let lastDlPct = 0;
+    const dlProgress = (got, total) => {
+        const pct = total > 0 ? 20 + 40 * Math.min(1, got / total)
+            : Math.min(55, 20 + Math.log10(1 + got / 1048576) * 15);
+        if (pct - lastDlPct >= 5) { lastDlPct = pct; onStage?.(pct, 'নতুন code download হচ্ছে...'); }
+    };
+    onStage?.(20, 'নতুন code download হচ্ছে...');
+    await downloadFile(isPrivate ? zipUrl : bustUrl, zipPath, new Set(), authHeaders, dlProgress)
+        .catch(() => downloadFile(zipUrl, zipPath, new Set(), authHeaders, dlProgress));
+    onStage?.(65, 'Download শেষ, file খোলা হচ্ছে...');
     const extractTo = path.join(tmpDir, 'update_extract');
     if (fs.existsSync(extractTo)) fs.rmSync(extractTo, { recursive: true, force: true });
     await extractZip(zipPath, extractTo);
@@ -382,6 +399,7 @@ async function updateViaZip(sock, chatId, message, zipOverride) {
         preservedOwner = currentSettings && currentSettings.ownerNumber ? String(currentSettings.ownerNumber) : null;
         preservedBotOwner = currentSettings && currentSettings.botOwner ? String(currentSettings.botOwner) : null;
     } catch {}
+    onStage?.(80, 'নতুন code বসানো ও যাচাই হচ্ছে...');
     const roots = updateRoots();
     for (const root of roots) {
         const rootCopied = [];
@@ -498,7 +516,8 @@ async function updateCommand(sock, chatId, message, zipOverride) {
     // ar setai notun status message hoye jay.
     let statusKey = null;
     let statusStarted = false;
-    const stage = async (text) => {
+    const stage = async (text, pct = null, label = null) => {
+        if (pct != null) text = text + '\n\n' + loadingText('Update', pct, '🔄', label || 'হচ্ছে...');
         if (statusStarted) {
             try {
                 const edited = await sock.sendMessage(chatId,
@@ -513,13 +532,13 @@ async function updateCommand(sock, chatId, message, zipOverride) {
         return sent;
     };
     try {
-        await stage('💾 Update-এর আগে backup check হচ্ছে (automatic backup file দিনে একবারই আসে)…');
+        await stage('💾 Update-এর আগে backup check হচ্ছে (automatic backup file দিনে একবারই আসে)…', 5, 'backup check হচ্ছে...');
         const preBackup = await backupBeforeUpdate();
         await stage(preBackup.skipped
             ? '✅ আজকের automatic backup file আগেই পাঠানো হইছে — আবার পাঠানো হলো না। 🔄 বট আপডেট হচ্ছে, অপেক্ষা করুন…'
-            : `✅ Pre-update backup Telegram-এ পাঠানো হইছে (${preBackup.fileName})। 🔄 বট আপডেট হচ্ছে, অপেক্ষা করুন…`);
+            : `✅ Pre-update backup Telegram-এ পাঠানো হইছে (${preBackup.fileName})। 🔄 বট আপডেট হচ্ছে, অপেক্ষা করুন…`, 15, 'update শুরু হচ্ছে...');
         if (zipOverride === 'public' && await hasGitRepo()) {
-            const { oldRev, newRev, alreadyUpToDate, commits, files, localBackup } = await updateViaGit();
+            const { oldRev, newRev, alreadyUpToDate, commits, files, localBackup } = await updateViaGit((pct, label) => stage('🔄 বট আপডেট হচ্ছে, অপেক্ষা করুন…', pct, label).catch(() => {}));
             if (localBackup) {
                 await stage(
                     '🛡️ Local পরিবর্তিত file auto-backup করা হয়েছে, তারপর update চলছে।\n' +
@@ -529,12 +548,13 @@ async function updateCommand(sock, chatId, message, zipOverride) {
             }
             const summary = alreadyUpToDate ? `✅ Already up to date: ${newRev}` : `✅ Updated to ${newRev}`;
             console.log('[update] summary generated');
+            await stage('📦 নতুন package install হচ্ছে, অপেক্ষা করুন…', 90, 'package install হচ্ছে...');
             await run('npm install --legacy-peer-deps --no-audit --no-fund');
         } else {
-            const { copiedFiles } = await updateViaZip(sock, chatId, message, zipOverride);
+            const { copiedFiles } = await updateViaZip(sock, chatId, message, zipOverride, (pct, label) => stage('🔄 বট আপডেট হচ্ছে, অপেক্ষা করুন…', pct, label).catch(() => {}));
             // ZIP update-eo npm install lagbe: package bodlaile
             // install na hoile restart-e require fail koira crash.
-            await stage('📦 নতুন package install হচ্ছে, অপেক্ষা করুন…');
+            await stage('📦 নতুন package install হচ্ছে, অপেক্ষা করুন…', 90, 'package install হচ্ছে...');
             await run('npm install --legacy-peer-deps --no-audit --no-fund');
         }
         try {
@@ -542,7 +562,7 @@ async function updateCommand(sock, chatId, message, zipOverride) {
             // Ekই message edit (Msk 2026-12-17): সম্পন্ন -> restart-er
             // por connect hoile oi message-tai edit hoye connected
             // dekhabe. Tai statusKey persist, boot-e index.js edit kore.
-            await stage('✅ আপডেট সম্পন্ন। বট রিস্টার্ট হচ্ছে…');
+            await stage('✅ আপডেট সম্পন্ন। বট রিস্টার্ট হচ্ছে…', 100, 'সম্পন্ন, restart হচ্ছে...');
             try { require('../lib/restartNotice').saveRestartNotice({ chatId, messageId: statusKey?.id || null, kind: 'update', channel: 'whatsapp' }); } catch {}
             await new Promise(r => setTimeout(r, 3000));
         } catch {

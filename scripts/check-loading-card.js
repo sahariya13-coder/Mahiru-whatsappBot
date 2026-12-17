@@ -90,7 +90,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 })().catch(e => { console.error(e); process.exit(1); });
 
 // Audit (Msk 2026-12-17): repo-r prottek command file hisabe —
-// loading bosano 40ta, baki 78ta tatkonik reply/admin/group/game/
+// loading bosano 42ta (update+pair shoho, Msk 2026-12-17 22:57), baki 76ta tatkonik reply/admin/group/game/
 // setting/auto-moderation/background bole loading na. Notun command
 // ele ei hisab milte hobe, ektao bad jabe na.
 {
@@ -98,13 +98,28 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const path = require('path');
     const all = fs.readdirSync(path.join(__dirname, '..', 'commands'))
         .filter(f => f.endsWith('.js')).sort();
-    const LOADING = ['ai.js','anime.js','apk.js','attp.js','backup.js','emojimix.js','facebook.js','gif.js','igs.js','imagine.js','img-blur.js','instagram.js','meme.js','misc.js','pies.js','remini.js','removebg.js','savestatus.js','setpp.js','simage.js','simp.js','song.js','sora.js','spotify.js','ss.js','sticker-alt.js','sticker.js','stickertelegram.js','stupid.js','take.js','textmaker.js','tiktok.js','transfer.js','tts.js','twitter.js','url.js','video.js','viewonce.js','vv2.js','wasted.js'];
+    const LOADING = ['ai.js','anime.js','apk.js','attp.js','backup.js','emojimix.js','facebook.js','gif.js','igs.js','imagine.js','img-blur.js','instagram.js','meme.js','misc.js','pair.js','pies.js','remini.js','removebg.js','savestatus.js','setpp.js','simage.js','simp.js','song.js','sora.js','spotify.js','ss.js','sticker-alt.js','sticker.js','stickertelegram.js','stupid.js','take.js','textmaker.js','tiktok.js','transfer.js','tts.js','twitter.js','update.js','url.js','video.js','viewonce.js','vv2.js','wasted.js'];
     for (const f of LOADING) {
         const src = fs.readFileSync(path.join(__dirname, '..', 'commands', f), 'utf8');
         assert.ok(src.includes("require('../lib/loadingCard')"), f + ' loadingCard nai');
+        if (f === 'update.js' || f === 'pair.js') {
+            // Update/pair: nijer edit message-ei stage loading frame
+            assert.ok(src.includes('loadingText('), f + ' stage loading nai');
+            continue;
+        }
         assert.ok(src.includes('startLoading('), f + ' startLoading nai');
         assert.ok(src.includes('.complete()'), f + ' loading complete nai');
         assert.ok(src.includes('.remove()'), f + ' loading remove nai');
+    }
+    // Update dhap: backup 5 -> download byte -> install 90 -> 100
+    const upd = fs.readFileSync(path.join(__dirname, '..', 'commands', 'update.js'), 'utf8');
+    for (const mark of ['dlProgress', 'onProgress', ', 90,', ', 100,'])
+        assert.ok(upd.includes(mark), 'update loading dhap nai: ' + mark);
+    // Pair dhap: WhatsApp + Telegram generate message-e loading,
+    // code asle edit hoye sposto
+    for (const f of ['lib/waPairSystem.js', 'lib/subPairCommand.js', 'lib/telegramControl.js']) {
+        const src = fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+        assert.ok(src.includes('pairLoadingText('), f + ' pair loading nai');
     }
     const rest = all.filter(f => !LOADING.includes(f));
     assert.strictEqual(LOADING.length + rest.length, all.length, 'audit hisab mile na');

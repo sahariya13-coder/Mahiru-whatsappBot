@@ -1,3 +1,5 @@
+const { loadingText } = require('../lib/loadingCard');
+
 async function pairCommand(sock, chatId) {
     try {
         await sock.sendMessage(chatId, {
@@ -12,4 +14,10 @@ async function pairCommand(sock, chatId) {
     }
 }
 
+// Pair loading (Msk 2026-12-17): code generate-er dhap onujayi
+// 1-100 edit loading; code asle loading sore giye code sposto.
+function pairLoadingText(pct, label) {
+    return loadingText('Pair', pct, '🔑', label || 'pairing code তৈরি হচ্ছে...');
+}
 module.exports = pairCommand;
+module.exports.pairLoadingText = pairLoadingText;
