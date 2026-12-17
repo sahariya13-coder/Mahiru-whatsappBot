@@ -629,7 +629,12 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
             // subPairCommand-ei; sub-bot socket-e pair system command
             // gate-ei atke (upore), tai ekhane main bot-i ashe.
             const waCtx = { sock, chatId, message, rawText, isGroup,
-                senderCands: senderIdentityCandidates, subBots: require('./lib/subBots') };
+                senderCands: senderIdentityCandidates, isOwner: Boolean(botOwner), subBots: require('./lib/subBots') };
+            // Owner shudhu .pair (number chara) dile pair card:
+            // number chaibe + button (Msk 2026-12-17 23:06).
+            // .pair <number>/.subbot ager subPairCommand-ei.
+            if (botOwner && rawText.trim().toLowerCase() === '.pair' &&
+                await require('./lib/waPairSystem').handleWaPair(waCtx)) return;
             if (!botOwner && await require('./lib/waPairSystem').handleWaPair(waCtx)) return;
             if (require('./lib/subPairCommand').isSubPairCommand(rawText)) {
                 await require('./lib/subPairCommand').handleSubPairCommand({

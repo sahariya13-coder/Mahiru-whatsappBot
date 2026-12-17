@@ -52,9 +52,14 @@ const wa = require('../lib/waPairSystem');
   // Group-e .pair -> number step
   assert.strictEqual(await wa.handleWaPair(ctx('.pair')), true);
   // Plain prompt age nischit, tarpor Cancel button card/fallback
-  assert.ok(sent.at(-2).includes('number লিখো') && sent.at(-2).includes('Cancel'),
-    'plain number prompt age, Cancel lekhar upay shoho');
-  assert.ok(sent.at(-1).includes('.paircancel'), 'tarpor Cancel button');
+  assert.ok(sent.at(-2).includes('Bot Pair') && sent.at(-2).includes('number লিখো') && sent.at(-2).includes('Cancel'),
+    'pair card-e number chawa, Cancel lekhar upay shoho');
+  assert.ok(sent.at(-1).includes('.pairmy') && sent.at(-1).includes('.paircancel'),
+    'tarpor nijer number + Cancel button');
+  assert.deepStrictEqual(wa.pairCardButtons({ owner: true }).map(b => b.id),
+    ['.pairmy', '.pairadd', '.pairlist', '.paircancel'], 'owner card button');
+  assert.deepStrictEqual(wa.pairCardButtons({}).map(b => b.id),
+    ['.pairmy', '.paircancel'], 'user card button');
   // Number -> code group-ei + button hints
   assert.strictEqual(await wa.handleWaPair(ctx('8801888888888')), true);
   assert.ok(sent.some(t => t.includes('ABCD1234')), 'code in group');
@@ -115,5 +120,6 @@ const wa = require('../lib/waPairSystem');
   assert.ok(tc.includes('addSubBotButton()'), 'home pairing option ager moto');
   const main = fs.readFileSync('main.js', 'utf8');
   assert.ok(main.includes("require('./lib/waPairSystem').handleWaPair"), 'main wired');
+  assert.ok(main.includes("rawText.trim().toLowerCase() === '.pair'"), 'owner .pair card route');
   console.log('check-wa-pair OK');
 })().catch(e => { console.error(e); process.exit(1); });
