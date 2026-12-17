@@ -93,6 +93,8 @@ async function notifyOwnerError(args, source = 'Console Error', opts = {}) {
     // একই error সর্বোচ্চ প্রতি ৪ ঘণ্টায় একবার Owner-কে পাঠানো হবে।
     if (now - (ownerErrorNoticeTimes.get(fingerprint) || 0) < 4 * 60 * 60 * 1000) return false;
     ownerErrorNoticeTimes.set(fingerprint, now);
+    // Watchdog bot-কেও error signal (spam guard ওখানেও আছে)।
+    try { void require('./lib/watchdogHeartbeat').sendWatchdogError(info.name + ': ' + info.message, source); } catch (_) {}
 
     const report = [
         '🚨 *MAHIRU ERROR REPORT*',

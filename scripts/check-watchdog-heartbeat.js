@@ -13,11 +13,14 @@ assert(!/https?:\/\//.test(lib), 'hardcoded URL thaka jabe na');
 assert(lib.includes('120000'), '2 minute interval nai');
 assert(lib.includes("__mahiruConnectionState !== 'open'"), 'connected check nai');
 // Ping/uptime/RAM payload.
-for (const k of ['bots', 'ping_ms', 'uptime', 'ram']) assert(lib.includes(k), k + ' nai');
+for (const k of ['bots', 'ping_ms', 'uptime', 'ram', 'ram_pct', 'ram_limit_mb', 'sendWatchdogError']) assert(lib.includes(k), k + ' nai');
+assert(index.includes('sendWatchdogError'), 'error hook nai');
 // index.js theke start hoy.
 assert(index.includes('startWatchdogHeartbeat'), 'index.js hook nai');
 
-const { fmtUptime } = require('../lib/watchdogHeartbeat');
+const { fmtUptime, ramInfo } = require('../lib/watchdogHeartbeat');
+const ri = ramInfo();
+assert(ri.ram.endsWith(' MB') && ri.ram_pct >= 0 && ri.ram_pct <= 100, 'ramInfo vul');
 assert.strictEqual(fmtUptime(90), '1m');
 assert.strictEqual(fmtUptime(3660), '1h 1m');
 assert.strictEqual(fmtUptime(90060), '1d 1h 1m');
