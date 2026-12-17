@@ -3699,7 +3699,10 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
                     remove: `➖ ${count}jon group থেকে remove/leave korlo`, leave: `➖ ${count}jon group leave korlo`,
                     promote: `⬆️ ${count}jon admin promote হলো`, demote: `⬇️ ${count}jon admin demote হলো`
                 };
-                if (labels[actionName] && tgExtra.getJoinLeaveLog()) {
+                // Join notice history result-soho jabe (Msk 2026-12-17):
+                // real join hole notice-ta history sesh howar pore pathano hoy.
+                const deferJoinNotice = (actionName === 'add' || actionName === 'invite') && joinInfo.realJoin;
+                if (labels[actionName] && tgExtra.getJoinLeaveLog() && !deferJoinNotice) {
                     require('./lib/telegramControl').notifyGroupActivity(
                         `${labels[actionName]}\n👥 ${gName}\n⏰ ${formatDhaka()}`, id, sock?.__mahiruSlot);
                 }
@@ -3964,6 +3967,21 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
                 require('./lib/groupHistory').sendHistoryToNewMembers(sock, id, joinInfo.joiners)
                     .catch(e => console.error('[GROUP HISTORY] join send failed:', e?.message || e)),
             ]);
+            // Join notice-er sathei history gelo kina (Msk 2026-12-17)
+            try {
+                if ((actionName === 'add' || actionName === 'invite') && source !== 'groups.upsert'
+                    && require('./lib/telegramExtra').getJoinLeaveLog()) {
+                    let gName = String(eventGroupName || '').trim();
+                    if (!gName) { try { gName = (await sock.groupMetadata(id))?.subject || 'Group'; } catch { gName = 'Group'; } }
+                    const hr = require('./lib/groupHistory').getLastHistoryResult(sock, id);
+                    const histLine = hr
+                        ? (hr.ok ? `📜 History: পাঠানো হইছে` : `📜 History: পাঠানো হয় নাই — ${hr.reason}`)
+                        : '📜 History: জানা যায় নাই';
+                    require('./lib/telegramControl').notifyGroupActivity(
+                        `➕ ${joinInfo.joiners.length}jon group-এ join korlo\n👥 ${gName}\n${histLine}\n⏰ ${formatDhaka()}`,
+                        id, sock?.__mahiruSlot);
+                }
+            } catch {}
         }
 
         if (actionName === 'remove' || actionName === 'leave') {
