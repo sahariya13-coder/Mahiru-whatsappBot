@@ -109,6 +109,22 @@ async function kickCommand(sock, chatId, senderId, mentionedJids, message) {
         return;
     }
 
+    // Owner/sudo bad (Msk 2026-12-17): list theke baad, baki
+    // target thakle tader kick ager motoi hobe.
+    const exemptCheck = require('../lib/ownerExempt');
+    const allowedKick = [];
+    for (const u of usersToKick) {
+        const part = participants.find(p => [p.id, p.lid, p.phoneNumber].filter(Boolean)
+            .some(id => String(id).split(':')[0] === String(u).split(':')[0]));
+        const extra = part ? [part.id, part.lid, part.phoneNumber].filter(Boolean) : [];
+        if (!(await exemptCheck.isExemptTarget(sock, u, chatId, extra))) allowedKick.push(u);
+    }
+    if (!allowedKick.length) {
+        await sock.sendMessage(chatId, { text: '👑 Owner/Sudo-কে kick করা যাবে না।' }, { quoted: message });
+        return;
+    }
+    usersToKick = allowedKick;
+
     try {
         await sock.groupParticipantsUpdate(chatId, usersToKick, "remove");
         

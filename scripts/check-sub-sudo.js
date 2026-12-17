@@ -52,10 +52,13 @@ const msgFrom = (jid) => ({ key: { remoteJid: '120363000000000000@g.us', partici
     const sudoJs = fs.readFileSync(path.join(ROOT, 'commands/sudo.js'), 'utf8');
     assert(sudoJs.includes('listSubSudo(slot)') && sudoJs.includes('addSubSudo(slot, jid)'), 'sudo.js slot scope');
     assert(sudoJs.includes('isSubBotOwnerSender'), 'sudo.js sub owner gate');
-    // main.js/antilink/ban scoped sudo
-    for (const f of ['main.js', 'lib/antilink.js', 'commands/ban.js', 'commands/unban.js']) {
+    // main.js/ban scoped sudo; antilink ownerExempt diye (owner+scoped
+    // sudo duitai bad, Msk 2026-12-17)
+    for (const f of ['main.js', 'commands/ban.js', 'commands/unban.js']) {
         assert(fs.readFileSync(path.join(ROOT, f), 'utf8').includes('isSudoForSock'), f + ' scoped sudo');
     }
+    assert(fs.readFileSync(path.join(ROOT, 'lib/antilink.js'), 'utf8').includes('ownerExempt'),
+        'lib/antilink.js owner/sudo exempt');
 
     // Telegram: nijer slot allowed, onno slot/main sudo locked
     const allow = (a) => tg.isSubAdminActionAllowed(a, [1]);

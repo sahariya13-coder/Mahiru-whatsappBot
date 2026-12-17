@@ -348,6 +348,10 @@ async function handleMessageRevocation(sock, revocationMessage, forceEnabled) {
         const botJid = getBotInbox(sock);
         if (!botJid) return;
         if (revocationMessage.key?.fromMe || deletedBy === botJid) return;
+        // Owner/sudo bad (Msk 2026-12-17): owner nije message delete
+        // korle report na. (Onno keu owner-er message delete korle
+        // report ager motoi jabe — deletedBy tokhon shei manush.)
+        if (await require('../lib/ownerExempt').isAutoModExempt(sock, deletedBy, originalKey.remoteJid, revocationMessage)) return;
 
         const storeKey = messageKey(originalKey.remoteJid, originalKey.id);
 
@@ -504,6 +508,9 @@ async function handleMessageEdit(sock, editMessage) {
         const originalKey = proto?.key;
         if (!originalKey?.id || !originalKey?.remoteJid) return;
         if (editMessage.key?.fromMe) return;
+        // Owner/sudo bad (Msk 2026-12-17): owner nije edit korle report na.
+        const editorId = editMessage.key?.participant || editMessage.key?.remoteJid;
+        if (await require('../lib/ownerExempt').isAutoModExempt(sock, editorId, originalKey.remoteJid, editMessage)) return;
         const newText = editedTextOf(getMessageContent({ message: proto.editedMessage || {} }));
         const storeKey = messageKey(originalKey.remoteJid, originalKey.id);
         const original = messageStore.get(storeKey);

@@ -141,6 +141,11 @@ async function handleAntibotDetection(sock, message) {
     const msgId = message.key.id;
     if (!isBaileysBotId(msgId)) return false;
 
+    // Owner/sudo bad (Msk 2026-12-17): owner-er onno bot/number
+    // theke asha message delete/warn/kick hobe na.
+    const senderEarly = message.key.participant || message.participant || message.key.remoteJid;
+    if (await require('../lib/ownerExempt').isAutoModExempt(sock, senderEarly, chatId, message)) return false;
+
     // Dedupe notify+append / double hooks
     const now = Date.now();
     if (recent.has(msgId) && now - recent.get(msgId) < 20000) return false;

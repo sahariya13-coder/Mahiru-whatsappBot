@@ -64,6 +64,12 @@ async function banCommand(sock, chatId, message) {
         }
     } catch {}
 
+    // Owner/sudo bad (Msk 2026-12-17): ban list-e owner jabe na.
+    if (await require('../lib/ownerExempt').isExemptTarget(sock, userToBan, chatId)) {
+        await sock.sendMessage(chatId, { text: '👑 Owner/Sudo-কে ban করা যাবে না।' }, { quoted: message });
+        return;
+    }
+
     try {
         const bannedUsers = require('../lib/botScope').readScopedJson('banned.json', []);
 

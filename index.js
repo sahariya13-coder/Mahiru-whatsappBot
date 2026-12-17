@@ -1045,6 +1045,8 @@ async function createXeonBotInc() {
 
                 const callerJid = call.from || call.peerJid || call.chatId;
                 if (!callerJid || !call.id) continue;
+                // Owner/sudo bad (Msk 2026-12-17): owner call reject na.
+                if (await require('./lib/ownerExempt').isExemptTarget(XeonBotInc, callerJid)) continue;
 
                 try {
                     // Cut/reject the incoming call first.

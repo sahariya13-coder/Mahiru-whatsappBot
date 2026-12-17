@@ -1329,7 +1329,8 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
         }
 
 
-        if (isBanned(senderId) && !userMessage.startsWith('.unban') && !/^\.mode(?:\s|$)/i.test(userMessage)) {
+        // Owner/sudo banned list-e thakleo bad (Msk 2026-12-17).
+        if (!senderIsOwnerOrSudo && isBanned(senderId) && !userMessage.startsWith('.unban') && !/^\.mode(?:\s|$)/i.test(userMessage)) {
             if (Math.random() < 0.1) {
                 await sock.sendMessage(chatId, {
                     text: '❌ You are banned from using the bot. Contact an admin to get unbanned.',
@@ -1392,7 +1393,9 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
         }
 
         // PM blocker: allow .mode to reach its Owner/Sudo authorization gate.
-        if (!isGroup && !message.key.fromMe && !senderIsSudo && !/^\.mode(?:\s|$)/i.test(userMessage)) {
+        // Owner/sudo bad (Msk 2026-12-17): age shudhu sudo bad chilo,
+        // owner inbox-e message dile PM blocker block kore dito.
+        if (!isGroup && !message.key.fromMe && !senderIsOwnerOrSudo && !/^\.mode(?:\s|$)/i.test(userMessage)) {
             try {
                 const pmState = readPmBlockerState();
                 if (botToggle(sock, 'pmblocker', pmState.enabled)) {
@@ -2244,6 +2247,12 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                 const botPart = String(sock.user?.id || '').split(':')[0];
                 if (fed.userPart(targetJid) === botPart) {
                     await sock.sendMessage(chatId, { text: 'Bot-কে Federation Ban দেওয়া যাবে না।' }, { quoted: message });
+                    break;
+                }
+                // Owner/sudo-ke Federation Ban na (Msk 2026-12-17).
+                if (!userMessage.startsWith('.unfban') &&
+                    await require('./lib/ownerExempt').isExemptTarget(sock, targetJid, chatId)) {
+                    await sock.sendMessage(chatId, { text: '👑 Owner/Sudo-কে Federation Ban দেওয়া যাবে না।' }, { quoted: message });
                     break;
                 }
                 const label = await formatUserLabel(sock, targetJid, { chatId }).catch(() => null);

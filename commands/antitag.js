@@ -81,6 +81,10 @@ async function handleTagDetection(sock, chatId, message, senderId) {
         const antitagSetting = await getAntitag(chatId, 'on');
         if (!antitagSetting || !antitagSetting.enabled) return;
 
+        // Owner/sudo bad (Msk 2026-12-17): age keu-i bad chilo na,
+        // owner tagall korleo delete/kick hoito.
+        if (await require('../lib/ownerExempt').isAutoModExempt(sock, senderId, chatId, message)) return;
+
         // Get mentioned JIDs from contextInfo (proper mentions)
         const mentionedJids = message.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
         

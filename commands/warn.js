@@ -77,6 +77,13 @@ async function warnCommand(sock, chatId, senderId, mentionedJids, message) {
             return;
         }
 
+        // Owner/sudo bad (Msk 2026-12-17): warn diye 3 bare kick
+        // porjonto jay, owner-ke warn-i dewa jabe na.
+        if (await require('../lib/ownerExempt').isExemptTarget(sock, userToWarn, chatId)) {
+            await sock.sendMessage(chatId, { text: '👑 Owner/Sudo-কে warn দেওয়া যাবে না।' }, { quoted: message });
+            return;
+        }
+
         // Add delay to avoid rate limiting
         await new Promise(resolve => setTimeout(resolve, 1000));
 
