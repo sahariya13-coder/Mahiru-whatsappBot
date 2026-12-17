@@ -31,6 +31,28 @@ try {
     const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
     for (const t of ['Bind / Full Transfer', 'Change Bind', 'Unbind', 'Full Transfer', 'subtransfer:set:', 'subbind:yes:'])
         assert.ok(src.includes(t), 'UI: ' + t);
+    // Display naam (Msk 2026-12-17): bind thakle sob jaygay Sub-Bot
+    // N-er bodle Telegram naam; bind na thakle ager Sub-Bot N.
+    subBind.clearBind(slot);
+    assert.strictEqual(tc.subLabel(slot), 'Sub-Bot ' + slot, 'bind nai -> Sub-Bot N');
+    assert.strictEqual(subBind.displayNameFor(null, null), null);
+    assert.strictEqual(subBind.displayNameFor({ telegramId: '123456789' }, null), '12•••89', 'naam nai -> masked ID');
+    assert.strictEqual(subBind.displayNameFor({ telegramId: '123456789', username: 'rahim_99' }, null), '@rahim_99');
+    assert.strictEqual(subBind.displayNameFor({ telegramId: '123456789', username: 'rahim_99' }, { name: 'Rahim Uddin' }), 'Rahim Uddin', 'naam username-er age');
+    subBind.setBind(slot, '123456789', 'bind', '999', { name: 'Rahim Uddin', username: 'rahim_99' });
+    assert.strictEqual(subBind.readBind(slot).name, 'Rahim Uddin', 'bind record-e naam save');
+    assert.strictEqual(tc.subLabel(slot), 'Rahim Uddin', 'label-e bind naam');
+    assert.ok(tc.subBotNumberLine({ slot, connected: true }).includes('Rahim Uddin'), 'status line-e naam');
+    assert.ok(!tc.subBotNumberLine({ slot, connected: true }).includes('Sub-Bot ' + slot), 'status line-e Sub-Bot N nai');
+    assert.ok(tc.buildSubStatusText({ slot }, '').includes('Rahim Uddin'), 'status header-e naam');
+    // Pore naam jana gele purano bind record-eo boshe
+    subBind.setBind(slot, '123456789', 'bind', '999');
+    assert.strictEqual(tc.subLabel(slot), '12•••89', 'purano bind naam nai -> masked');
+    assert.ok(subBind.updateBindName(slot, '123456789', { name: 'Rahim Uddin' }));
+    assert.strictEqual(tc.subLabel(slot), 'Rahim Uddin');
+    assert.ok(!subBind.updateBindName(slot, '123456789', { name: 'Rahim Uddin' }), 'ek-i naam abar write na');
+    subBind.clearBind(slot);
+    assert.strictEqual(tc.subLabel(slot), 'Sub-Bot ' + slot, 'unbind -> ager lekha');
     console.log('check-sub-bind-transfer: OK');
 } finally {
     subBind.clearBind(slot);

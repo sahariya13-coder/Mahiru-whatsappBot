@@ -25,7 +25,7 @@ assert.ok(sub.includes('requestCodeBounded'), 'code request bounded wait');
 assert.ok(tc.includes("ev.type === 'pairing-failed'"), 'pairing-failed notice ache');
 assert.ok(tc.includes("stopResendCountdown('sub:' + ev.slot)"), 'countdown keyboard flip bondho');
 assert.ok(tc.includes('আবার Pair করো'), 'retry button ache');
-assert.ok(tc.includes("const label = isMainChat ? `Sub-Bot ${slot}` : 'তোমার Bot'"), 'normal user internal Bot 1 label na');
+assert.ok(tc.includes("const label = isMainChat ? subLabel(slot) : 'তোমার Bot'"), 'normal user internal Bot 1 label na');
 assert.ok(tc.includes('pairing: !!code'), 'tracked pairing flag set');
 
 // needsFresh decision (pure, temp dirs under repo root session-sub99)

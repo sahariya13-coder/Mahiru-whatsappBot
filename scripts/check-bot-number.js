@@ -17,7 +17,7 @@ const tc = fs.readFileSync('lib/telegramControl.js', 'utf8');
 // status/details lists main + every sub; notices + screens wired
 assert.ok(tc.includes('allBotNumberLines(sock,'), 'status lines');
 assert.ok(tc.includes('Main Bot Number:'), 'main connect notice');
-assert.ok(tc.includes('Sub-Bot ${slot} Number:'), 'sub connect notice');
+assert.ok(tc.includes('${label} Number:'), 'sub connect notice (label = bind naam/Sub-Bot N)');
 assert.ok((tc.match(/subBotNumberLine\(b\)/g) || []).length >= 4, 'sub list/detail/menu lines');
 assert.ok(tc.includes("botLineForViewer('Main Bot', sock)"), 'pair/status main line viewer-gated');
 // Normal user / admin screen-e connected number na (Msk 2026-12-14):
