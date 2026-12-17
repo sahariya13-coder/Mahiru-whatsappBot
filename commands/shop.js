@@ -113,6 +113,12 @@ async function shopProofHandle(sock, chatId, message, senderId, text, senderCand
   const t = String(text || media?.caption || '').trim();
   // bKash/Nagad Copy button tap (Msk 2026-12-17): number-tai
   // alada message-e, proof hishebe dhora hobe na.
+  const copyBtnMatch = t.match(/^copybtn\s+(\S+)$/i);
+  if (copyBtnMatch && !media) {
+    const cb = shop.listCopyButtons().find(b => b.id === copyBtnMatch[1]);
+    if (cb) { await sock.sendMessage(chatId, { text: cb.copy }, { quoted: msg }); return true; }
+    return false;
+  }
   const copyMatch = t.match(/^copy\s+(bkash|nagad|rocket|upay|number)\s+number$/i);
   if (copyMatch && !media) {
     const entry = shop.payEntries().find(e =>
