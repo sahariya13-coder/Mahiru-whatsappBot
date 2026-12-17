@@ -224,6 +224,15 @@ function mockSock({ metadataFails = false } = {}) {
         assert.strictEqual(t2.stubJoinUpdate({ key: { remoteJid: G2 }, messageStubType: 31,
             messageTimestamp: nowSec - 3600, messageStubParameters: ['666666666666666@lid'] },
             { type: 'append' }), null, 'old invite stub ignored');
+        // Invite stub-e parameters khali, joiner sudhu author-e
+        // (Msk 2026-12-17 screenshot): author fallback join hobe.
+        const authorStub = t2.stubJoinUpdate(
+            { key: { remoteJid: G2, participant: '777777777777777@lid' },
+              messageStubType: 31, messageTimestamp: nowSec, messageStubParameters: [] },
+            { type: 'notify' });
+        assert.ok(authorStub && authorStub.action === 'invite' &&
+            authorStub.participants[0] === '777777777777777@lid',
+            'invite stub author fallback');
         const indexSrc = fs.readFileSync(path.join(ROOT, 'index.js'), 'utf8');
         const subSrc = fs.readFileSync(path.join(ROOT, 'lib', 'subBots.js'), 'utf8');
         assert.ok(indexSrc.includes('stubJoinUpdate') && indexSrc.includes('seedAllGroups'),

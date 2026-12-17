@@ -3618,8 +3618,14 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
                 return { joiners, realJoin: joiners.length > 0, fromSnapshot: true };
             }
             if (a === 'add' || a === 'invite') {
-                tracker.noteParticipants(sock, id, participants);
-                return { joiners: participants || [], realJoin: true, fromSnapshot: false };
+                // Invite-link join-e participants khali aste pare,
+                // joiner author-e thake (Msk 2026-12-17). Admin-add-e
+                // participants thakei, tai author fallback sudhu
+                // invite-e — admin-ke welcome/history jabe na.
+                const joiners = (participants && participants.length) ? participants
+                    : (a === 'invite' && update.author ? [update.author] : []);
+                tracker.noteParticipants(sock, id, joiners);
+                return { joiners, realJoin: joiners.length > 0, fromSnapshot: false };
             }
             if (a === 'remove' || a === 'leave') tracker.forgetParticipants(sock, id, participants);
             return { joiners: [], realJoin: false };
@@ -3926,10 +3932,15 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
             // skip kore). Silent is handled at the top (history
             // only, welcome off); Full OFF returned there too, so
             // this path is normal ON only.
-            try { await handleJoinEvent(sock, id, joinInfo.joiners); }
-            catch (e) { console.error('[WELCOME] join handler failed:', e?.message || e); }
-            try { await require('./lib/groupHistory').sendHistoryToNewMembers(sock, id, joinInfo.joiners); }
-            catch (e) { console.error('[GROUP HISTORY] join send failed:', e?.message || e); }
+            // History welcome-er pichone opekkha korbe na: welcome
+            // metadata retry-te atke thakle history-o deri hoto.
+            // Dutoi eksathe, ekta fail hole onnota cholbe.
+            await Promise.allSettled([
+                handleJoinEvent(sock, id, joinInfo.joiners)
+                    .catch(e => console.error('[WELCOME] join handler failed:', e?.message || e)),
+                require('./lib/groupHistory').sendHistoryToNewMembers(sock, id, joinInfo.joiners)
+                    .catch(e => console.error('[GROUP HISTORY] join send failed:', e?.message || e)),
+            ]);
         }
 
         if (actionName === 'remove' || actionName === 'leave') {

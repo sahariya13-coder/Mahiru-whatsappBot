@@ -184,7 +184,7 @@ const bundle = (receivers) => ({
     // 7. Transient media-upload failure retries and then succeeds
     //    (3b0ad20 behaviour kept).
     let flaky = 0;
-    const sockFlaky = {
+    const sockFlakyRetry = {
         user: { id: BOT },
         groupMetadata: async () => ({
             subject: 'Test Group', memberShareGroupHistoryMode: 'all_member_share',
@@ -195,7 +195,7 @@ const bundle = (receivers) => ({
             return bundle(receivers);
         },
     };
-    assert.strictEqual(await gh.sendHistoryToNewMembers(sockFlaky, G, [{ lid: NEW }],
+    assert.strictEqual(await gh.sendHistoryToNewMembers(sockFlakyRetry, G, [{ lid: NEW }],
         { sleep: noSleep, backoffDelays: [0, 0] }), true);
     assert.strictEqual(flaky, 2);
 
@@ -358,5 +358,41 @@ const bundle = (receivers) => ({
         { key: { remoteJid: G, id: 'S4' }, message: { conversation: 'purano' }, messageTimestamp: Math.floor(Date.now()/1000) - 20*24*3600 },
     ]);
     assert.deepStrictEqual(shareable.map(m => m.key.id), ['S1'], 'shareable bachai nai');
+    // 13. Invite-link join, PN-addressed group: participant-e lid+pn
+    //     dutai, roster id PN — receiver PN form-ei jabe (LID na).
+    gh._historySentAt.clear();
+    let pnReceivers = null;
+    const PN = '8801000000003@s.whatsapp.net';
+    const sockPn = {
+        user: { id: BOT },
+        groupMetadata: async () => ({
+            subject: 'PN Group', memberShareGroupHistoryMode: 'all_member_share',
+            participants: [{ id: BOT }, { id: PN, lid: NEW }],
+        }),
+        sendGroupHistory: async (jid, receivers) => { pnReceivers = receivers; return bundle(receivers); },
+    };
+    assert.strictEqual(await gh.sendHistoryToNewMembers(
+        sockPn, G, [{ lid: NEW, pn: PN }], { sleep: noSleep }), true);
+    assert.deepStrictEqual(pnReceivers, [PN], 'roster addressing form receiver');
+
+    // 14. First attempt fail -> delayed retry nije thekei jay.
+    gh._historySentAt.clear();
+    let tries = 0;
+    const NEW2 = '999888777666555@lid';
+    const sockRetryOnce = {
+        user: { id: BOT },
+        groupMetadata: async () => ({
+            subject: 'Flaky', memberShareGroupHistoryMode: 'all_member_share',
+            participants: [{ id: BOT }, { lid: NEW2 }],
+        }),
+        sendGroupHistory: async (jid, receivers) => {
+            if (++tries === 1) throw new Error('boom once');
+            return bundle(receivers);
+        },
+    };
+    assert.strictEqual(await gh.sendHistoryToNewMembers(sockRetryOnce, G, [{ lid: NEW2 }],
+        { sleep: noSleep, retryDelayMs: 20, notifyImpl: async () => {} }), false);
+    await new Promise(r => setTimeout(r, 120));
+    assert.strictEqual(tries, 2, 'failed history retried once automatically');
     console.log('check-group-history: OK');
 })().catch((e) => { console.error(e); process.exit(1); });
