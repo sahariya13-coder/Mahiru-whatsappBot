@@ -53,6 +53,22 @@ try {
     assert.ok(!subBind.updateBindName(slot, '123456789', { name: 'Rahim Uddin' }), 'ek-i naam abar write na');
     subBind.clearBind(slot);
     assert.strictEqual(tc.subLabel(slot), 'Sub-Bot ' + slot, 'unbind -> ager lekha');
+        // Live regression (2026-12-17): subtransfer:set:<slot> /
+    // subtransfer:yes:<slot>:<id> callback-e slot parse NaN hoye
+    // bind sub-NaN-e jeto — notice jeto, notun owner control peto na.
+    assert.ok(!src.includes("const slot = Number(action.split(':')[1]);\n                const current = (deps.subAdmins"),
+        'bind/transfer handler-e NaN slot parse nai');
+    assert.ok(src.includes("action.split(':').find(x => /^\\d+$/.test(x))"), 'numeric part thekei slot');
+    // Transfer-er por notun ID authorized + nijer slot pay;
+    // NaN key thakleo slot resolve hobe na (purano bhanga record).
+    const dm = (id) => ({ message: { chat: { id: Number(id), type: 'private' }, from: { id: Number(id) }, text: '/start' } });
+    const cfg = { chatId: '999999999', adminIds: ['999999999'] };
+    const authNew = tc.isAuthorizedTelegramUpdate(dm('333333333'), cfg, { [slot]: '333333333' }, [], []);
+    assert.strictEqual(authNew.role, 'sub', 'notun owner sub role');
+    assert.strictEqual(authNew.slot, slot, 'notun owner nijer slot');
+    const authOld = tc.isAuthorizedTelegramUpdate(dm('111111111'), cfg, { [slot]: '333333333' }, [], []);
+    assert.strictEqual(authOld.role, 'guest', 'purano binder control pay na');
+    assert.deepStrictEqual(tc.slotsForSubAdmin('333333333', { NaN: '333333333' }), [], 'NaN key slot na');
     console.log('check-sub-bind-transfer: OK');
 } finally {
     subBind.clearBind(slot);
