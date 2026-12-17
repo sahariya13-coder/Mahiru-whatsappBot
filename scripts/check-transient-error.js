@@ -3,6 +3,7 @@ const { isTransientError, errorFingerprint, withRateBackoff } = require('../lib/
 assert(isTransientError('rate-overlimit'));
 assert(isTransientError('Error: rate-overlimit at generic-utils.js:57'));
 assert(isTransientError('Media upload failed on all hosts'));
+assert(isTransientError('Cannot derive from empty media key'));
 assert(!isTransientError('logged out 401'));
 assert(!isTransientError('TypeError: x is not a function'));
 assert.strictEqual(errorFingerprint('Error','rate-overlimit'), errorFingerprint('Error',' rate-overlimit '));

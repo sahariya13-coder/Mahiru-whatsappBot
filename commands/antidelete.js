@@ -286,7 +286,10 @@ async function storeMessage(sock, message) {
         persistMessageStore();
 
         // Download media in the background and update the saved record later.
-        if (media) {
+        // mediaKey khali thakle download hobe na (Baileys 'Cannot derive
+        // from empty media key' error dey) — chesta-i bad, record thakbe.
+        const mediaKeyEmpty = media && media.message?.mediaKey != null && !media.message.mediaKey.length;
+        if (media && !mediaKeyEmpty) {
             const downloadTask = (async () => {
                 try {
                     // downloadMediaMessage (not downloadContentFromMessage)
