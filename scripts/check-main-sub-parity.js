@@ -12,7 +12,19 @@ const inbox = require('../lib/telegramInbox');
 const pair = require('../lib/subPairCommand');
 
 // Home keyboard: own sub home-e joruri screen gula ache
-const own = tg.subHomeKeyboard(3, true).inline_keyboard.flat().map(b => b.callback_data);
+// Sub home main-er moto category sajano (Msk 2026-12-17): home-e
+// category row, feature gula category-r bhitore 2ta kore button.
+const ownHome = tg.subHomeKeyboard(3, true).inline_keyboard;
+assert.strictEqual(ownHome.length, 5, 'sub home 4 category + Help');
+assert(ownHome[0][0].text.includes('Status & Info') && ownHome[1][0].text.includes('WhatsApp')
+    && ownHome[2][0].text.includes('Control') && ownHome[3][0].text.includes('Bots & Backup')
+    && ownHome[4][0].callback_data === 'help', 'main-er moto category order');
+const own = tg.subHomeCats(3, true).flatMap(c => c[2].map(([, a]) => a));
+const waCat = tg.subCatKeyboard(3, true, 'whatsapp');
+assert(waCat.keyboard.inline_keyboard[0].length === 2, 'category-te 2ta kore button');
+assert(waCat.keyboard.inline_keyboard.at(-1)[0].callback_data === 'subctx:3:menu', 'Back sub home-e');
+assert(tg.isSubAdminActionAllowed('subctx:3:cat-whatsapp', [3])
+    && !tg.isSubAdminActionAllowed('subctx:4:cat-whatsapp', [3]), 'cat nijer slot-ei');
 for (const t of ['inbox', 'groups', 'wa', 'broadcast', 'profile', 'toggles', 'mode', 'extra']) {
     assert(own.includes(`subctx:3:${t}`), 'own home missing ' + t);
 }

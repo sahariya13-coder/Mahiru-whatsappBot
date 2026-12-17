@@ -28,8 +28,11 @@ const editFor = (chatId, messageId) => sent.find(c =>
     try {
         const tc = require('../lib/telegramControl');
         // Home keyboards: subctx menu + pairing-connect ek helper-i.
-        assert.ok(callbacks({ body: { reply_markup: tc.subHomeKeyboard(7, true) } }).includes('mybackup:7'), 'own Bot home');
-        assert.ok(callbacks({ body: { reply_markup: tc.subHomeKeyboard(7, false) } }).includes('subctx:7:inbox'), 'sub home');
+        // Sub home main-er moto category (Msk 2026-12-17): home-e
+        // category row, feature category-r bhitore.
+        assert.ok(callbacks({ body: { reply_markup: tc.subHomeKeyboard(7, true) } }).includes('subctx:7:cat-bots'), 'own Bot home category');
+        assert.ok(callbacks({ body: { reply_markup: tc.subCatKeyboard(7, true, 'bots').keyboard } }).includes('mybackup:7'), 'own backup category-te');
+        assert.ok(callbacks({ body: { reply_markup: tc.subCatKeyboard(7, false, 'whatsapp').keyboard } }).includes('subctx:7:inbox'), 'sub whatsapp category');
         assert.ok(callbacks({ body: { reply_markup: tc.mainHomeKeyboard() } }).includes('mcat:'), 'main home categories');
 
         // 1. Main pairing connect: pairing message edit -> Main Menu home, alada card na.
@@ -55,7 +58,7 @@ const editFor = (chatId, messageId) => sent.find(c =>
         await tc.notifySubBotEvent({ type: 'connected', slot: 7, number: '8801700000001', name: 'Fake' });
         const subEdit = editFor('111', 43);
         assert.ok(subEdit, 'sub pairing message edit hoise');
-        assert.ok(callbacks(subEdit).includes('subctx:7:wa') && callbacks(subEdit).includes('"menu"'), 'sub home inline button');
+        assert.ok(callbacks(subEdit).includes('subctx:7:cat-whatsapp') && callbacks(subEdit).includes('"menu"'), 'sub home inline button');
         assert.ok(!callbacks(subEdit).includes('subresend'), 'home-e Resend na');
 
         // 3. Normal user nijer Bot connect: oi message edit -> nijer Bot home, slot label na.
@@ -63,7 +66,7 @@ const editFor = (chatId, messageId) => sent.find(c =>
         await tc.notifySubBotEvent({ type: 'connected', slot: 8, number: '8801700000002', name: 'Fake' });
         const ownEdit = editFor('222', 44);
         assert.ok(ownEdit, 'normal user pairing message edit hoise');
-        assert.ok(callbacks(ownEdit).includes('mybackup:8') && callbacks(ownEdit).includes('subctx:8:groups'), 'nijer Bot home inline button');
+        assert.ok(callbacks(ownEdit).includes('subctx:8:cat-bots') && callbacks(ownEdit).includes('subctx:8:cat-whatsapp'), 'nijer Bot home inline button');
         assert.ok(!bodyText(ownEdit).includes('Sub-Bot 8'), 'normal user slot label na');
 
         // 4. Pairing fail: error + Resend oi message-ei.
