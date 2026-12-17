@@ -21,3 +21,9 @@ function pairLoadingText(pct, label) {
 }
 module.exports = pairCommand;
 module.exports.pairLoadingText = pairLoadingText;
+// Connect loading (Msk 2026-12-17 23:04): code dewar por connect
+// howa porjonto eki message-e loading barbe, code upore sposto thakbe.
+function pairConnectText(codeBody, pct, label) {
+    return String(codeBody || '') + '\n\n' + pairLoadingText(pct, label || 'connect হওয়ার অপেক্ষা...');
+}
+module.exports.pairConnectText = pairConnectText;

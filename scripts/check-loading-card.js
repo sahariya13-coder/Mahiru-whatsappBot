@@ -120,6 +120,9 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     for (const f of ['lib/waPairSystem.js', 'lib/subPairCommand.js', 'lib/telegramControl.js']) {
         const src = fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
         assert.ok(src.includes('pairLoadingText('), f + ' pair loading nai');
+        // Connect loading (Msk 2026-12-17 23:04): code-er por connect
+        // howa porjonto 70 -> 85 -> 100 eki message-e
+        assert.ok(src.includes('pairConnectText(') || src.includes('startPairConnectWatcher('), f + ' pair connect loading nai');
     }
     const rest = all.filter(f => !LOADING.includes(f));
     assert.strictEqual(LOADING.length + rest.length, all.length, 'audit hisab mile na');
