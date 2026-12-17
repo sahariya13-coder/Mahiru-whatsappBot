@@ -1019,8 +1019,6 @@ async function createXeonBotInc() {
 
     // Pairing code: ONLY via Telegram explicit flow (lib/pairingGate.js).
     // Reject incoming calls and notify the caller with a message.
-    const antiCallNotified = new Set();
-
     XeonBotInc.ev.on('call', async (calls) => {
         try { if (require('./lib/mainBotPower').getMode() !== 'on') return; } catch (_) {}
         try {
@@ -1055,9 +1053,9 @@ async function createXeonBotInc() {
                     console.error('[ANTICALL] Could not reject call:', error?.message || error);
                 }
 
-                if (antiCallNotified.has(callerJid)) continue;
-                antiCallNotified.add(callerJid);
-                setTimeout(() => antiCallNotified.delete(callerJid), 60000);
+                // 1 ghontay ekbar message (Msk 2026-12-17);
+                // reject protibar-i hobe.
+                if (!require('./lib/anticallCooldown').claimAnticallNotice('main', callerJid)) continue;
 
                 try {
                     await XeonBotInc.sendMessage(callerJid, {
@@ -1065,7 +1063,7 @@ async function createXeonBotInc() {
                     });
                 } catch (error) {
                     console.error('[ANTICALL] Could not send caller message:', error?.message || error);
-                    antiCallNotified.delete(callerJid);
+                    require('./lib/anticallCooldown').releaseAnticallNotice('main', callerJid);
                 }
             }
         } catch (error) {
