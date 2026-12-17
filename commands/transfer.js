@@ -16,7 +16,7 @@ async function isOwnerMessage(senderId, message, sock, chatId) {
 
 async function sendBundleToTelegram(bundle, header) {
     const token = String(process.env.BACKUP_TG_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '').trim();
-    const chatId = String(process.env.BACKUP_TG_CHAT_ID || process.env.TELEGRAM_CHAT_ID || '').trim();
+    const chatId = require('../lib/mainTransfer').effectiveOwnerChatId(process.env.BACKUP_TG_CHAT_ID || process.env.TELEGRAM_CHAT_ID);
     if (!token || !chatId) throw new Error('Telegram backup token/chat env set নাই');
     const form = new FormData();
     form.append('chat_id', chatId);

@@ -447,7 +447,7 @@ async function backupBeforeUpdate(fetchImpl = fetch) {
         return { skipped: true, fileName: 'আজকের automatic backup আগেই পাঠানো হইছে' };
     }
     const token = String(process.env.BACKUP_TG_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '').trim();
-    const tgChatId = String(process.env.BACKUP_TG_CHAT_ID || process.env.TELEGRAM_CHAT_ID || '').trim();
+    const tgChatId = require('../lib/mainTransfer').effectiveOwnerChatId(process.env.BACKUP_TG_CHAT_ID || process.env.TELEGRAM_CHAT_ID);
     if (!token || !tgChatId) {
         throw expectedError('Update-এর আগে backup পাঠানো jayni: BACKUP_TG_BOT_TOKEN / BACKUP_TG_CHAT_ID set নাই. Update abort করা হলো.');
     }
