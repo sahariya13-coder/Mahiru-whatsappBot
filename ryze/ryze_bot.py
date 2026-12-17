@@ -1992,7 +1992,7 @@ def _rich_details_html(text):
         if cut == len(body) - 1 and seen: break
         partial += h; seen += n; cut += 1
     if not rest: rest = "".join(x[0] for x in body[cut:])
-    summary = "⌄ 📊 Full Status" if "Status" in re.sub(r"<[^>]+>", "", head) else "⌄ 📋 Full Details"  # dropdown row (Msk screenshot)
+    summary = "📊 Full Status" if "Status" in re.sub(r"<[^>]+>", "", head) else "📋 Full Details"  # dropdown row (Msk screenshot)
     if partial and rest:
         return (f"<h2>{head}</h2>{partial}<details><summary>{summary}</summary>{rest}</details>")[:30000]
     return (f"<h2>{head}</h2>" + "".join(x[0] for x in body))[:30000]

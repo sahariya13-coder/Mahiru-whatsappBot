@@ -3,7 +3,7 @@
 Next time সব command/screen এমন করেই বানানো হবে (TelebotCreator video style):
 
 1. **Heading** — বড় heading, তারপর category heading
-2. **⌄ Dropdown row** — প্রত্যেক item ⌄ row, click-এ expand, আবার click-এ বন্ধ; **একটা খুললে বাকি বন্ধ** (accordion, `<details name="...">` group)
+2. **Dropdown row** — প্রত্যেক item dropdown row, click-এ expand, আবার click-এ বন্ধ; **একটা খুললে বাকি বন্ধ** (accordion, `<details name="...">` group); summary-তে বাড়তি ⌄ চিহ্ন নয়, শুধু Telegram-এর নিজের arrow (Msk 2026-12-17)
 3. **📋 Copy pill button** — যেখানে copy করার কিছু আছে, pill button, tap-এই copy (Help-e Copy Help nai; Help-e KONO button nai — category button-o na, Next/Prev-o na, shudhu ⌄ dropdown row, **এক message-এই সব** — আলাদা আলাদা chunk message না, sheshe Back/Main Menu footer)
 4. **Rich card** — heading, bold, bullets, links, file/media এক card-এ, footer
 5. Ephemeral edit-in-place inline flow (step, button grid, chips, Back, result, Revert) আগের মতোই

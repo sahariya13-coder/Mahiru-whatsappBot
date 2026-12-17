@@ -185,8 +185,8 @@ assert.ok(ryze.includes('"copy_text"'), 'Ryze markup-e copy_text nai');
 assert.ok(ryze.includes('rich_card(text)') && ryze.includes('_gridify') && ryze.includes('nav_back'), 'Ryze 2 style nai');
 console.log('check-copy-button ryze ok');
 // Dropdown step-click expand (Msk screenshot): heading + ⌄ row
-assert.ok(tg.includes("'⌄ 📋 Full Details'") && tg.includes('<details'));
-assert.ok(ryze.includes('"⌄ 📋 Full Details"') && ryze.includes('<details><summary>'));
+assert.ok(tg.includes("'📋 Full Details'") && tg.includes('<details'));
+assert.ok(ryze.includes('"📋 Full Details"') && ryze.includes('<details><summary>'));
 console.log('check-copy-button dropdown ok');
 // Help TelebotCreator style (Msk video 2026-12-16): heading +
 // category heading + ⌄ dropdown (ekta khulle baki bondho) +
@@ -197,7 +197,7 @@ const help = require('../lib/telegramHelp');
 const rp = help.helpRichPages('owner', [{ title: '🏠 Main', items: [['📊 Status', 'status'], ['💾 Backup', 'backup']] }]);
 assert.ok(rp[0].html.includes('<h2>❓ Help'), 'Help heading nai');
 assert.ok(rp[0].html.includes('<h3>🏠 Main</h3>'), 'category heading nai');
-assert.ok(rp[0].html.includes('<details name="mahiru-help"><summary>⌄ 📊 Status</summary>'),
+assert.ok(rp[0].html.includes('<details name="mahiru-help"><summary>📊 Status</summary>'),
     'dropdown row nai');
 assert.ok((rp[0].html.match(/name="mahiru-help"/g) || []).length >= 2,
     'accordion group nai (ekta khulle baki bondho)');
@@ -236,7 +236,7 @@ console.log('check-copy-button help-style ok');
         assert.ok(!/Next ➡|⬅️ Prev/.test(ch.html + ch.text), role + ' help-e Next/Prev');
         assert.deepStrictEqual(ch.buttons, [], role + ' help-e button ache');
         assert.ok(ch.html.includes('<h2>❓ Help'), role + ' help heading nai');
-        assert.ok(ch.html.includes('<details name="mahiru-help"><summary>⌄ '), role + ' help dropdown nai');
+        assert.ok(ch.html.includes('<details name="mahiru-help"><summary>'), role + ' help dropdown nai');
         // Full screen dropdown age, tarpor Show more (Msk 2026-12-16):
         // prothom dropdown heading-er thik porei, html chhoto budget-e.
         assert.ok(ch.html.indexOf('<summary>') < 300, role + ' help dropdown prothome nai');
