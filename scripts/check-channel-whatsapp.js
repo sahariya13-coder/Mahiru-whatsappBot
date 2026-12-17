@@ -586,5 +586,30 @@ const cw = require('../lib/channelToWhatsApp');
     rp = await cw.processChannelPost(failUpd, failDeps);
     assert(rp.results[0].sent, 'fail-er por claim release, retry jabe: ' + JSON.stringify(rp));
 
+    // Subbot chanwa (Msk 2026-12-17): prottek sub-er data alada
+    // file-e (data/sub-<slot>/channelToWhatsApp.json), main file-e
+    // haat na; scoped default-o oi file-i.
+    {
+        const botScope = require('../lib/botScope');
+        assert(cw.fileForScope('main').endsWith(path.join('data', 'channelToWhatsApp.json')));
+        assert(cw.fileForScope('sub:7').endsWith(path.join('data', 'sub-7', 'channelToWhatsApp.json')));
+        const slot = 987654;
+        const subFile = cw.fileForScope('sub:' + slot);
+        try {
+            const mainBefore = fs.existsSync(cw.FILE) ? fs.readFileSync(cw.FILE, 'utf8') : null;
+            botScope.runWithScope('sub:' + slot, () => {
+                assert.strictEqual(cw.scopedFile(), subFile);
+                const r = cw.addMapping({ channelUsername: 'subchan', groupJid: '999@g.us', groupName: 'Sub Group' });
+                assert(r.ok, JSON.stringify(r));
+                assert.strictEqual(cw.listMappings().length, 1);
+            });
+            assert(fs.existsSync(subFile), 'sub file alada toiri hobe');
+            assert(!cw.listMappings().some(m => m.channelUsername === 'subchan'),
+                'main mapping-e sub-er ta asbe na');
+            const mainAfter = fs.existsSync(cw.FILE) ? fs.readFileSync(cw.FILE, 'utf8') : null;
+            assert.strictEqual(mainAfter, mainBefore, 'main data file-e haat porbe na');
+        } finally { fs.rmSync(path.dirname(subFile), { recursive: true, force: true }); }
+    }
+
     console.log('check-channel-whatsapp PASS');
 })().catch(e => { console.error(e); process.exit(1); });
