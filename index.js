@@ -880,15 +880,27 @@ async function createXeonBotInc() {
                 const rn = require('./lib/restartNotice');
                 const notice = rn.readRestartNotice(Date.now(), 'whatsapp');
                 if (notice?.chatId && notice?.messageId) {
-                    await XeonBotInc.sendMessage(notice.chatId, {
-                        text: notice.kind === 'update'
-                            ? '✅ আপডেট সম্পন্ন, Restart সম্পন্ন, Bot Connected!'
-                            : '✅ Restart সম্পন্ন, Bot Connected!',
-                        edit: { remoteJid: notice.chatId, fromMe: true, id: notice.messageId },
-                    });
+                    const text = notice.kind === 'update'
+                        ? '✅ আপডেট সম্পন্ন, Restart সম্পন্ন, Bot Connected!'
+                        : '✅ Restart সম্পন্ন, Bot Connected!';
+                    // Invalid chatId (jidDecode undefined) hole edit
+                    // Baileys-e bhenge error report pathay — age
+                    // validate, na mille fresh confirm pathao.
+                    if (/^\d+@(s\.whatsapp\.net|lid|g\.us)$/.test(String(notice.chatId))) {
+                        await XeonBotInc.sendMessage(notice.chatId, {
+                            text,
+                            edit: { remoteJid: notice.chatId, fromMe: true, id: notice.messageId },
+                        });
+                    } else {
+                        console.log('[restart-notice] invalid chatId, fresh confirm');
+                        await sendToBotInboxAndOwner(XeonBotInc, { text });
+                    }
                     rn.clearRestartNotice();
                 }
-            } catch (e) { console.error('[restart-notice] edit failed:', e?.message || e); }
+            } catch (e) {
+                console.log('[restart-notice] edit failed, fresh confirm:', e?.message || e);
+                try { require('./lib/restartNotice').clearRestartNotice(); } catch {}
+            }
             bootLog('WhatsApp connected (open)');
             console.log(chalk.yellow(`\n\n                  ${chalk.bold.blue(`[ ${global.botname || 'MAHIRU'} ]`)}\n\n`))
             console.log(chalk.cyan(`< ================================================== >`))
