@@ -21,6 +21,10 @@ const sock = { user: { id: '111@s.whatsapp.net', name: 'Mahiru Shiina' }, authSt
     sendMessage: async () => ({ key: { id: 'out1' } }) };
 const deps = { config: { token: 'test-token', chatId: '111', adminIds: ['111'] }, fetchImpl, getSock: () => sock };
 const cb = (data) => ({ callback_query: { id: 'cb1', from: { id: 111 }, data, message: { message_id: 5, chat: { id: 111, type: 'private' } } } });
+const msg = (text) => ({ message: { message_id: 6, from: { id: 111 }, chat: { id: 111, type: 'private' }, text } });
+const shopFile = path.join(__dirname, '..', 'data', 'shop.json');
+const hadShop = fs.existsSync(shopFile);
+const oldShop = hadShop ? fs.readFileSync(shopFile, 'utf8') : null;
 const lastText = () => String(sent[sent.length - 1]?.body?.text || sent[sent.length - 1]?.body?.rich_message?.html || '').replace(/&amp;/g, '&');
 
 (async () => {
@@ -50,8 +54,24 @@ const lastText = () => String(sent[sent.length - 1]?.body?.text || sent[sent.len
         assert.ok(lastText().includes('Control') && !lastText().includes('All On/Off'), 'back to Control: ' + lastText());
         r = await tc.handleTelegramUpdate(cb('nav:back'), deps);
         assert.ok(JSON.stringify(sent[sent.length - 1].body.reply_markup).includes('mcat:'), 'back to Main Menu');
+        // Add flow complete -> ONE Back = item list, prompt na,
+        // main list-eo na (Msk 2026-12-17 back audit).
+        r = await tc.handleTelegramUpdate(cb('shop'), deps);
+        r = await tc.handleTelegramUpdate(cb('shop:items'), deps);
+        assert.ok(lastText().includes('Catalog Item'), 'items list: ' + lastText());
+        r = await tc.handleTelegramUpdate(cb('shop:item:add'), deps);
+        r = await tc.handleTelegramUpdate(msg('Back Test Item'), deps);
+        r = await tc.handleTelegramUpdate(msg('50'), deps);
+        r = await tc.handleTelegramUpdate(cb('shop:item:skiptime'), deps);
+        r = await tc.handleTelegramUpdate(cb('shop:item:skipdesc'), deps);
+        assert.ok(lastText().includes('add হইছে'), 'add complete: ' + lastText());
+        r = await tc.handleTelegramUpdate(cb('nav:back'), deps);
+        assert.strictEqual(r.action, 'shop-items');
+        assert.ok(lastText().includes('Catalog Item') && lastText().includes('Back Test Item')
+            && !lastText().includes('ধাপ'), 'one Back = item list, got: ' + lastText());
         console.log('check-nav-back: OK');
     } finally {
         if (had) fs.writeFileSync(file, old); else { try { fs.unlinkSync(file); } catch {} }
+        if (hadShop) fs.writeFileSync(shopFile, oldShop); else { try { fs.unlinkSync(shopFile); } catch {} }
     }
 })().catch((e) => { console.error(e); process.exit(1); });
