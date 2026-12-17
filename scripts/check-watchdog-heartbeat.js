@@ -13,7 +13,7 @@ assert(!/https?:\/\//.test(lib), 'hardcoded URL thaka jabe na');
 assert(lib.includes('120000'), '2 minute interval nai');
 assert(lib.includes("__mahiruConnectionState !== 'open'"), 'connected check nai');
 // Ping/uptime/RAM payload.
-for (const k of ['bots', 'ping_ms', 'uptime', 'ram', 'ram_pct', 'ram_limit_mb', 'cpu_pct', 'disk_pct', 'disk_free_gb', 'disk_total_gb', 'disk_used_gb', 'ram_used_mb', 'ram_free_mb', 'round1', 'noteWatchdogResult', 'sendWatchdogError']) assert(lib.includes(k), k + ' nai');
+for (const k of ['bots', 'ping_ms', 'uptime', 'ram', 'ram_pct', 'ram_limit_mb', 'cpu_pct', 'disk_pct', 'disk_free_gb', 'disk_total_gb', 'disk_used_gb', 'ram_used_mb', 'ram_free_mb', 'disk_used_mb', 'hostingResources', 'panel-env', 'round1', 'noteWatchdogResult', 'sendWatchdogError']) assert(lib.includes(k), k + ' nai');
 assert(index.includes('sendWatchdogError'), 'error hook nai');
 assert(lib.includes('sendWatchdogLogout') && index.includes('sendWatchdogLogout'), 'logout hook nai');
 assert(fs.readFileSync(path.join(__dirname, '..', 'lib', 'subBots.js'), 'utf8').includes('sendWatchdogLogout'), 'sub logout hook nai');
@@ -31,7 +31,7 @@ const di = diskInfo();
 assert(di.disk_pct === null || (di.disk_pct >= 0 && di.disk_pct <= 100), 'diskInfo vul');
 if (di.disk_pct !== null) {
   assert(Math.round(di.disk_pct * 10) === di.disk_pct * 10, 'disk_pct doshomik vul');
-  assert(di.disk_total_gb > 0 && di.disk_used_gb >= 0 && di.disk_free_gb >= 0, 'disk GB vul');
+  assert(di.disk_total_gb > 0 && di.disk_used_gb >= 0 && di.disk_free_gb >= 0 && di.disk_used_mb >= 0, 'disk GB vul');
   assert(Math.abs(di.disk_used_gb + di.disk_free_gb - di.disk_total_gb) <= 0.2, 'disk used+free != total');
 }
 assert.strictEqual(fmtUptime(90), '1m');
