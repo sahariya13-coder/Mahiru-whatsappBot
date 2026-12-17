@@ -345,7 +345,7 @@ async function updateViaZip(sock, chatId, message, zipOverride) {
     // Private repo theke update (Msk 2026-12-17): control bot-e
     // Private button / .update private. Token Altare env-e thake
     // (PRIVATE_REPO_TOKEN), repo-te na.
-    const isPrivate = zipOverride === 'private';
+    const isPrivate = zipOverride === 'private' || !zipOverride; // default private repo (Msk 2026-12-17), public shudhu .update public dile
     const zipUrl = (isPrivate ? PRIVATE_ZIP_URL : (zipOverride || settings.updateZipUrl || process.env.UPDATE_ZIP_URL || '')).trim();
     const privateToken = String(process.env.PRIVATE_REPO_TOKEN || '').trim();
     if (isPrivate && !privateToken) {
@@ -518,7 +518,7 @@ async function updateCommand(sock, chatId, message, zipOverride) {
         await stage(preBackup.skipped
             ? '✅ আজকের automatic backup file আগেই পাঠানো হইছে — আবার পাঠানো হলো না। 🔄 বট আপডেট হচ্ছে, অপেক্ষা করুন…'
             : `✅ Pre-update backup Telegram-এ পাঠানো হইছে (${preBackup.fileName})। 🔄 বট আপডেট হচ্ছে, অপেক্ষা করুন…`);
-        if (zipOverride !== 'private' && await hasGitRepo()) {
+        if (zipOverride === 'public' && await hasGitRepo()) {
             const { oldRev, newRev, alreadyUpToDate, commits, files, localBackup } = await updateViaGit();
             if (localBackup) {
                 await stage(
