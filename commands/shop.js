@@ -320,7 +320,7 @@ async function sendCatalog(sock, chatId, message, senderId, senderCands) {
           title: '🛒 Catalog Item',
           rows: items.slice(0, 10).map((i, n) => ({
             header: '', title: `আমি এটা নিবো: ${n + 1}. ${i.name}`,
-            description: `${i.price ? i.price + ' টাকা' : ''}${i.duration ? ' • ⏰ ' + i.duration : ''}${i.desc ? ' • ' + i.desc : ''}`,
+            description: '',
             id: String(n + 1) })) }] }],
         quoted: message });
     } catch (e) { console.error('[SHOP] catalog list fail, plain:', e?.message || e); sent = null; }
