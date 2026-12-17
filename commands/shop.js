@@ -303,21 +303,27 @@ function bizResultsText(results) {
 
 async function sendCatalog(sock, chatId, message, senderId, senderCands) {
   shop.setPendingSel(senderId, chatId, senderCands);
-  // Catalog card-e 1,2,3,4 select button (Msk 2026-12-17): joto
-  // item, toto number button (max 6), tap-e number-tai reply.
+  // Catalog list select (Msk 2026-12-17 screenshot: menu-r moto
+  // radio list, button na): Select chaple item list, select
+  // korlei number reply -> order card.
   let sent = null;
   const items = shop.listItems(true);
-  if (items.length && sock?.relayMessage) {
+  if (items.length) {
     try {
-      const cw = require('../lib/channelToWhatsApp');
-      const buttons = items.slice(0, 6).map((i, n) => ({
-        type: 'reply', text: `${n + 1}. ${i.name}`.slice(0, 40), id: String(n + 1) }));
-      const quotedContext = message?.key ? { stanzaId: message.key.id,
-        participant: message.key.participant || message.key.remoteJid,
-        quotedMessage: message.message } : {};
-      const interactive = cw.buildInteractiveMessage(shop.catalogText(), buttons, [], null, { quotedContext });
-      sent = await cw.sendInteractiveButtons(sock, chatId, interactive);
-    } catch (e) { console.error('[SHOP] catalog card fail, plain:', e?.message || e); sent = null; }
+      const { sendInteractiveCard } = require('../lib/buttonEngine');
+      sent = await sendInteractiveCard(sock, chatId, {
+        body: shop.catalogText(),
+        footer: 'Mahiru Shiina • MSK',
+        headerTitle: '🛒 Catalog',
+        headerSubtitle: 'Item select করুন',
+        buttons: [{ text: '📋 Item বাছুন', type: 'single_select', sections: [{
+          title: '🛒 Catalog Item',
+          rows: items.slice(0, 10).map((i, n) => ({
+            header: '', title: `${n + 1}. ${i.name}`,
+            description: `${i.price ? i.price + ' টাকা' : ''}${i.duration ? ' • ⏰ ' + i.duration : ''}${i.desc ? ' • ' + i.desc : ''}`,
+            id: String(n + 1) })) }] }],
+        quoted: message });
+    } catch (e) { console.error('[SHOP] catalog list fail, plain:', e?.message || e); sent = null; }
   }
   if (!sent) sent = await sock.sendMessage(chatId, { text: shop.catalogText() }, { quoted: message });
   // Bot-er nijer catalog message-e item name (Paid File) thake —
