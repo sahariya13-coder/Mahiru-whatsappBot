@@ -212,64 +212,48 @@ for (const lb of ['Work — কী কাজ করে', 'Path — কিভা�
     assert.ok(rp[0].html.includes(`<td>${lb}</td>`), 'Help EN/BN label ghor nai: ' + lb);
 assert.ok(fs.readFileSync('STYLE.md', 'utf8').includes('একটা খুললে বাকি বন্ধ'), 'STYLE note nai');
 assert.ok(fs.readFileSync('STYLE.md', 'utf8').includes('ঘর/table'), 'STYLE table note nai');
-// Help paging (Msk 2026-12-17 full-screen nirdesh): prothom
-// screen-e full screen row, tarpor nijer Show more button;
-// page edit-in-place, Back ager page-e.
-assert.ok(tg.includes('richHtml: chunk.html'), 'Help page send nai');
-assert.ok(tg.includes("'help:p:' + (page - 1)"), 'Help Back ager page-e jay na');
-assert.ok(tg.includes('helpChunks'), 'Help paging chunk nai');
+// Help ek message dropdown row (Msk 2026-12-17 22:54): nijer
+// Show more inline button/paging NA, Show more card-er vitore
+// Telegram-er nijer-tai; shudhu Back/Main Menu footer.
+assert.ok(tg.includes('richHtml: chunk.html'), 'Help send nai');
+assert.ok(!tg.includes("callback_data: 'help:p:'"), 'Help-e nijer Show more/paging button thakbe na');
+assert.ok(!tg.includes("text: 'Show more'"), 'Help-e Show more inline button thakbe na');
+assert.ok(tg.includes('helpChunks'), 'Help chunk nai');
 assert.ok(tg.includes('opts.noNavFooter ? keyboard : withNavFooter(keyboard)'), 'send noNavFooter mane na');
 console.log('check-copy-button help-style ok');
 
-// Help paging, full screen age tarpor Show more (Msk
-// 2026-12-17 screenshot: ek lomba message Telegram nije
-// collapse kore ~3 row dekhaito, full screen vore na — tai
-// ager "ek message" assert bodle nijer paging): sob role-e
-// prothom page-e full-screen poriman row, page html budget-e,
-// sob item sob page miliye ache, Show more button ache,
-// summary-te barati ⌄ nai, ghor/table-e puro text.
+// Help ek message-e dropdown row, full screen age tarpor
+// Telegram-er Show more (Msk 2026-12-17 22:54: nijer Show
+// more button/paging bad, row button ager motoi, Show more
+// card-er vitorei): sob role-e ek chunk, button khali, row
+// full-screen poriman, html budget-e, compact heading-er
+// porei prothom row, sob item ache, summary-te barati
+// \u2304 nai, ghor/table-e Work/Path/Who.
 {
     const tc2 = require('../lib/telegramControl');
     for (const role of ['owner', 'admin', 'sub', 'guest', 'subadmin']) {
         const chunks = help.helpChunks(role, tc2.helpTgCats());
-        assert.ok(chunks.length > 1, role + ' help paging nai');
-        const first = chunks[0];
-        assert.ok(first.rows >= 9 && first.rows <= 12,
-            role + ' help prothom page full-screen row na: ' + first.rows);
-        assert.deepStrictEqual(first.buttons,
-            [{ text: 'Show more', callback_data: 'help:p:1', style: 'primary' }],
-            role + ' help Show more button nai');
-        assert.deepStrictEqual(chunks[chunks.length - 1].buttons, [],
-            role + ' help shesh page-e Show more thakbe na');
-        const allHtml = chunks.map(c => c.html).join('');
-        for (const [i, ch] of chunks.entries()) {
-            assert.ok(ch.html.length <= help.HELP_PAGE_BUDGET + 200,
-                role + ' help page ' + i + ' html budget-er baire: ' + ch.html.length);
-            assert.ok(ch.rows <= help.HELP_PAGE_ROWS, role + ' help page row beshi');
-            assert.ok(ch.text.length < 4096, role + ' help text boro');
-            assert.ok(ch.html.includes('<details name="mahiru-help"><summary>'),
-                role + ' help dropdown nai');
-            assert.ok(!/<summary>[^<]*⌄/.test(ch.html), role + ' help summary-te barati ⌄');
-            for (const b of ch.buttons)
-                assert.ok(Buffer.byteLength(b.callback_data) <= 64, 'callback 64 byte-er boro');
-        }
-        assert.ok(first.html.indexOf('<summary>') < 300, role + ' help dropdown prothome nai');
-        assert.ok(!/\.twitter|\.savestatus|PRO SHORTCUTS/.test(allHtml), role + ' help-e WhatsApp command');
+        assert.strictEqual(chunks.length, 1, role + ' help ek message-e na');
+        const ch = chunks[0];
+        assert.deepStrictEqual(ch.buttons, [], role + ' help-e nijer button ache');
+        assert.ok(ch.rows >= 8, role + ' help row full-screen poriman na: ' + ch.rows);
+        assert.ok(ch.html.length <= help.HELP_RICH_BUDGET,
+            role + ' help html budget-er baire: ' + ch.html.length);
+        assert.ok(ch.text.length < 4096, role + ' help text boro');
+        assert.ok(ch.html.indexOf('<summary>') < 200, role + ' help dropdown prothome nai');
+        assert.ok(!/<summary>[^<]*\u2304/.test(ch.html), role + ' help summary-te barati \u2304');
+        assert.ok(!/\.twitter|\.savestatus|PRO SHORTCUTS/.test(ch.html), role + ' help-e WhatsApp command');
         const tree = help.helpTree(role, tc2.helpTgCats());
         const names = [];
         const walk = (ns) => ns.forEach(n => n.items.forEach(it => { names.push(it.name); walk(it.children || []); }));
         walk(tree);
         assert.strictEqual(names.length, help.helpCounts(role, tc2.helpTgCats()).items);
-        assert.strictEqual(chunks.reduce((n, c) => n + c.rows, 0), names.length,
-            role + ' help sob page miliye row kom/beshi');
         const escH = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         for (const n of names)
-            assert.ok(allHtml.includes(escH(n)), role + ' help-e item nai: ' + n);
-        assert.ok(allHtml.includes('<table'), role + ' help-e ghor/table nai');
-        assert.ok(!allHtml.includes('…'), role + ' help-e truncate … ache');
-        for (const sec of help.helpCategories(role, tc2.helpTgCats()))
-            for (const it of sec.items)
-                assert.ok(allHtml.includes(escH(it.work)), role + ' help-e puro work nai: ' + it.name);
+            assert.ok(ch.html.includes(escH(n)), role + ' help-e item nai: ' + n);
+        assert.ok(ch.html.includes('<table'), role + ' help-e ghor/table nai');
+        assert.ok(ch.html.includes('Work — কী কাজ করে'), role + ' help-e Work label nai');
+        assert.ok(!ch.html.includes('…'), role + ' help-e truncate … ache');
     }
     // Version sob jaygay ek (Msk 2026-12-16: 3.0.10 -> porerta)
     const settings = require('../settings');
@@ -278,7 +262,7 @@ console.log('check-copy-button help-style ok');
         'commands/rules.js', 'commands/settings.js', 'commands/anime.js',
         'lib/buttonEngine.js', 'lib/aiOrchestrator.js'])
         assert.ok(!fs.readFileSync(f, 'utf8').includes('3.0.10'), f + '-e purano version');
-    console.log('check-copy-button help-paging + version ok');
+    console.log('check-copy-button help-row + version ok');
 }
 
 // Order Button customize (Msk 2026-12-16 7:36 PM): manual
