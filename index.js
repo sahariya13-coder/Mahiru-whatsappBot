@@ -873,7 +873,7 @@ async function createXeonBotInc() {
 
             // Fill join baseline for groups missing one, so the
             // first join after restart/.update is not seed-swallowed.
-            if (waRegistered) require('./lib/joinTracker').seedAllGroups(XeonBotInc).catch(() => {});
+            if (waRegistered) { require('./lib/joinTracker').seedAllGroups(XeonBotInc).catch(() => {}); require('./lib/groupHistory').resumePendingHistory(XeonBotInc).catch(() => {}); }
             // Update/restart confirm edit (Msk 2026-12-17): সম্পন্ন
             // message-tai edit hoye connected dekhabe.
             try {

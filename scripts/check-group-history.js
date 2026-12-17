@@ -105,11 +105,12 @@ const bundle = (receivers) => ({
             return { bundle: bundle([NEW]), sharedMessageKeys: [{ id: 'A1' }] };
         },
     };
-    const opts = { sleep: noSleep, now: 1765700000000, notifyImpl: async (t) => notices.push(t) };
+    const opts = { sleep: noSleep, now: Date.now(), notifyImpl: async (t) => notices.push(t) };
     assert.strictEqual(await gh.sendHistoryToNewMembers(sockNoPerm, G, [{ lid: NEW }], opts), true,
         'admin_share non-admin: official bundle attempted, server ack = sent');
     assert.strictEqual(sendCalls, 1, 'send attempted without admin');
-    assert.strictEqual(notices.length, 0, 'no failure notice when server accepts');
+    assert.ok(notices.length === 1 && notices[0].includes('✅'), 'success proof notice, failure notice na');
+    notices = [];
 
     gh._historySentAt.clear();
     // 4b. admin_share + bot NOT admin + server rejects (403 error ack):
@@ -176,7 +177,7 @@ const bundle = (receivers) => ({
         sendGroupHistory: async () => { emptyCalls++; return bundle([]); },
     };
     assert.strictEqual(await gh.sendHistoryToNewMembers(sockEmpty, G, [{ lid: NEW }],
-        { sleep: noSleep, now: 1765701000000, notifyImpl: async (t) => notices.push(t) }), false);
+        { sleep: noSleep, now: Date.now(), notifyImpl: async (t) => notices.push(t) }), false);
     assert.strictEqual(emptyCalls, 4, 'retried before giving up');
     assert.strictEqual(notices.length, 1);
 
@@ -209,7 +210,7 @@ const bundle = (receivers) => ({
     };
     assert.strictEqual(await gh.sendHistoryToNewMembers(
         sockNoStore, '120363000000000099@g.us', [{ lid: NEW }],
-        { sleep: noSleep, now: 1765702000000, notifyImpl: async (t) => notices.push(t) }), false);
+        { sleep: noSleep, now: Date.now(), notifyImpl: async (t) => notices.push(t) }), false);
     assert.strictEqual(notices.length, 1);
     assert.ok(notices[0].includes('Empty Group') && notices[0].includes('share করার মতো'),
         'no-store notice names group + reason');
@@ -217,7 +218,7 @@ const bundle = (receivers) => ({
     notices = [];
     assert.strictEqual(await gh.sendHistoryToNewMembers(
         sockOk, G, [{ unknownField: 'x' }],
-        { sleep: noSleep, now: 1765702000000, notifyImpl: async (t) => notices.push(t) }), false);
+        { sleep: noSleep, now: Date.now(), notifyImpl: async (t) => notices.push(t) }), false);
     assert.strictEqual(notices.length, 1);
     assert.ok(notices[0].includes('পরিচয়'), 'no-receiver notice explains');
 
@@ -225,7 +226,7 @@ const bundle = (receivers) => ({
     gh._historySentAt.clear();
     assert.strictEqual(await gh.sendHistoryToNewMembers(
         { user: { id: BOT } }, G, [{ lid: NEW }],
-        { sleep: noSleep, now: 1765702000000, notifyImpl: async (t) => notices.push(t) }), false);
+        { sleep: noSleep, now: Date.now(), notifyImpl: async (t) => notices.push(t) }), false);
     assert.strictEqual(notices.length, 1);
     assert.ok(notices[0].includes('sendGroupHistory'), 'unavailable notice explains');
 
@@ -346,7 +347,7 @@ const bundle = (receivers) => ({
         sendGroupHistory: async () => { throw new Error('must not send without messages'); },
     };
     assert.strictEqual(await gh.sendHistoryToNewMembers(sockFetchEmpty, G3, [{ lid: NEW }],
-        { sleep: noSleep, historyWaitMs: 10, now: 1765703000000, notifyImpl: async (t) => notices.push(t) }), false);
+        { sleep: noSleep, historyWaitMs: 10, now: Date.now(), notifyImpl: async (t) => notices.push(t) }), false);
     assert.strictEqual(notices.length, 1);
     assert.ok(notices[0].includes('phone'), 'notice says phone fetch was tried');
 
@@ -355,7 +356,9 @@ const bundle = (receivers) => ({
         msg('S1', 'hello shareable'),
         { key: { remoteJid: G, id: 'S2' }, message: { reactionMessage: {} }, messageTimestamp: Math.floor(Date.now()/1000) },
         { key: { remoteJid: G, id: 'S3' }, message: { viewOnceMessage: { message: { interactiveMessage: {} } } }, messageTimestamp: Math.floor(Date.now()/1000) },
-        { key: { remoteJid: G, id: 'S4' }, message: { conversation: 'purano' }, messageTimestamp: Math.floor(Date.now()/1000) - 20*24*3600 },
+        { key: { remoteJid: G, id: 'S4' }, message: { conversation: 'purano' }, messageTimestamp: Math.floor(Date.now()/1000) - 40*24*3600 },
+        { key: { remoteJid: G, id: 'S5' }, message: { conversation: 'error status' }, status: 0, messageTimestamp: Math.floor(Date.now()/1000) },
+        { key: { remoteJid: G, id: 'S6' }, message: { viewOnceMessage: { message: { imageMessage: {} } } }, messageTimestamp: Math.floor(Date.now()/1000) },
     ]);
     assert.deepStrictEqual(shareable.map(m => m.key.id), ['S1'], 'shareable bachai nai');
     // 13. Invite-link join, PN-addressed group: participant-e lid+pn
@@ -394,5 +397,7 @@ const bundle = (receivers) => ({
         { sleep: noSleep, retryDelayMs: 20, notifyImpl: async () => {} }), false);
     await new Promise(r => setTimeout(r, 120));
     assert.strictEqual(tries, 2, 'failed history retried once automatically');
+    // Pending retry file-e thake, success-e muche jay (restart resume).
+    assert.ok(!gh.readPending('main').some(e => e.receivers.includes(NEW2)), 'pending cleared after retry success');
     console.log('check-group-history: OK');
 })().catch((e) => { console.error(e); process.exit(1); });
