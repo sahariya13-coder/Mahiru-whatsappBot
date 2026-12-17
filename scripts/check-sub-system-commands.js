@@ -88,3 +88,6 @@ assert(mainJs.includes("sock?.__mahiruBotKind !== 'sub'"), 'owner-agent sub guar
 assert(fs.readFileSync(path.join(ROOT, 'commands/help.js'), 'utf8')
     .includes("sock?.__mahiruBotKind === 'sub') return false"), 'menu owner cat sub-e hide');
 console.log('check-sub-system-commands follow-up: OK');
+// .update sub-bot-e puropuri nirob — kono response jabe na (Msk 2026-12-17)
+assert((mainJs.match(/commandNameOf\(userMessage\) !== 'update'/g) || []).length === 3, 'sub .update silent gate 3 jaygay nai');
+console.log('check-sub-system-commands silent-update: OK');

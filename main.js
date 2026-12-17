@@ -604,9 +604,13 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
         // Main bot-e Bot Owner ager motoi parbe. Sob intercept-er
         // age (pair/backup/transfer shoho) ekhanei gate.
         if (!privateBlocked && require('./lib/systemCommands').blockedOnSub(sock, userMessage)) {
-            await sock.sendMessage(chatId, {
-                text: '🔒 এই system command sub-bot-এ চলবে না। শুধু main Bot-এ Bot Owner use করতে পারবে।'
-            }, { quoted: message });
+            // .update sub-bot-e puropuri nirob (Msk 2026-12-17):
+            // kono response-i jabe na, mone hobe command-tai nai.
+            if (require('./lib/systemCommands').commandNameOf(userMessage) !== 'update') {
+                await sock.sendMessage(chatId, {
+                    text: '🔒 এই system command sub-bot-এ চলবে না। শুধু main Bot-এ Bot Owner use করতে পারবে।'
+                }, { quoted: message });
+            }
             return;
         }
 
@@ -1131,9 +1135,13 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
         // System gate abar (voice transcription-e command ashle-o):
         // sub-bot-e backup/transfer/system intercept cholbe na.
         if (require('./lib/systemCommands').blockedOnSub(sock, userMessage)) {
-            await sock.sendMessage(chatId, {
-                text: '🔒 এই system command sub-bot-এ চলবে না। শুধু main Bot-এ Bot Owner use করতে পারবে।'
-            }, { quoted: message });
+            // .update sub-bot-e puropuri nirob (Msk 2026-12-17):
+            // kono response-i jabe na, mone hobe command-tai nai.
+            if (require('./lib/systemCommands').commandNameOf(userMessage) !== 'update') {
+                await sock.sendMessage(chatId, {
+                    text: '🔒 এই system command sub-bot-এ চলবে না। শুধু main Bot-এ Bot Owner use করতে পারবে।'
+                }, { quoted: message });
+            }
             return;
         }
         // Owner-only backup and restore flow (also intercepts the requested backup document).
@@ -1178,9 +1186,13 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
         // command transcription-e rewrite hoy, tai ekhane abar gate —
         // na hole sub-bot-e voice diye system command chole jeto.
         if (require('./lib/systemCommands').blockedOnSub(sock, userMessage)) {
-            await sock.sendMessage(chatId, {
-                text: '🔒 এই system command sub-bot-এ চলবে না। শুধু main Bot-এ Bot Owner use করতে পারবে।'
-            }, { quoted: message });
+            // .update sub-bot-e puropuri nirob (Msk 2026-12-17):
+            // kono response-i jabe na, mone hobe command-tai nai.
+            if (require('./lib/systemCommands').commandNameOf(userMessage) !== 'update') {
+                await sock.sendMessage(chatId, {
+                    text: '🔒 এই system command sub-bot-এ চলবে না। শুধু main Bot-এ Bot Owner use করতে পারবে।'
+                }, { quoted: message });
+            }
             return;
         }
 
