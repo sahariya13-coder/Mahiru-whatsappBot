@@ -135,12 +135,12 @@ async function shopProofHandle(sock, chatId, message, senderId, text, senderCand
     }
     return false;
   }
-  // Payment Receipt button tap (Msk 2026-12-17): payment-er
+  // Payment Done button tap (Msk 2026-12-17 correction): payment-er
   // screenshot chaibo.
-  if (/^payment (approved )?receipt$/i.test(t) && !media) {
+  if (/^(payment done|payment korechi)$/i.test(t) && !media) {
     const mine1 = shop.findPendingOrderByBuyer(senderId, senderCands, chatId);
     if (mine1) {
-      await sock.sendMessage(chatId, { text: '🧾 Payment-এর screenshot পাঠান, তাহলেই receipt তৈরি হবে।' }, { quoted: msg });
+      await sock.sendMessage(chatId, { text: '✅ Payment-এর screenshot পাঠান, তাহলেই order confirm হবে।' }, { quoted: msg });
       return true;
     }
     return false;

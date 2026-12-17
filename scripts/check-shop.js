@@ -174,7 +174,7 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     // Default Order Buttons seed (Msk 2026-12-16 7:40 PM)
     const seedBtns = shop.listOrderButtons();
     assert(seedBtns.length === 3 && seedBtns.every(b => b.on !== false), 'default order button seed nai');
-    assert(!seedBtns.some(b => /Payment Done/.test(b.text)) && seedBtns.some(b => b.text === '🧾 Payment Receipt') && seedBtns.some(b => b.text === '❌ Cancel Order') && seedBtns.some(b => b.type === 'link' && b.value === 'https://t.me/MSKnet0'), 'seed button milse na');
+    assert(!seedBtns.some(b => /Receipt/.test(b.text)) && seedBtns.some(b => b.text === '✅ Payment Done') && seedBtns.some(b => b.text === '❌ Cancel Order') && seedBtns.some(b => b.type === 'link' && b.value === 'https://t.me/MSKnet0'), 'seed button milse na');
     while (shop.listOrderButtons().length) shop.deleteOrderButton(0);
     assert.strictEqual(shop.listOrderButtons().length, 0, 'seed delete-er por abar seed hoise');
     // Tin nombor: sob ek card-e, Payment Information bhitore,
