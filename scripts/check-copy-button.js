@@ -42,6 +42,13 @@ assert.ok(shopCmdSrc.includes('shop.activeOrderButtons()') &&
     'shop ek card + Order Button nai / cta_copy roye geche');
 assert.ok(!shopCmdSrc.includes('plain number alada message-e fallback'),
     'shop-e alada plain number fallback roye geche');
+// bKash/Nagad Copy reply button (Msk 2026-12-17): card-e button,
+// tap-e number alada message-e, proof na.
+assert.ok(shopCmdSrc.includes('shop.payCopyButtons()') &&
+    shopCmdSrc.includes('copy\\s+(bkash|nagad|rocket|upay|number)\\s+number'),
+    'bKash/Nagad copy button nai');
+assert.ok(fs.readFileSync('lib/shop.js', 'utf8').includes('payCopyButtons'),
+    'lib payCopyButtons nai');
 // Sob path compare (Msk 2026-12-16 1:53 PM): group shape DM-e
 // live fail, tai private all-cta_copy research combo — biz
 // v9/mixed + bot biz_bot=1 + messageVersion 1 + CTA cap 3.

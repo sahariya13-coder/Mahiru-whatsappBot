@@ -186,14 +186,17 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
       sendMessage: async (jid, c) => { sentMsgs.push(c); return { key: { id: 'CARD3', remoteJid: jid } }; },
       relayMessage: async (jid, m, o) => { relays.push([jid, m, o]); } };
     await require('../commands/shop').sendOrderCard(sockCard, '111@s.whatsapp.net', null, o3);
-    assert.strictEqual(sentMsgs.length, 1, 'ek card-e sob gelo na, alada message geche');
-    assert.strictEqual(relays.length, 0, 'relay gelo');
-    const card = sentMsgs[0].text;
+    // bKash/Nagad Copy reply button (Msk 2026-12-17): ek card-ei
+    // interactive relay, alada plain message na.
+    assert.strictEqual(sentMsgs.length, 0, 'alada plain message geche');
+    assert.strictEqual(relays.length, 1, 'copy button card relay gelo na');
+    const card = shop.orderCardText(o3);
     assert(card.includes('*Order*') && !card.includes(o3.id), 'order card na / proof-er age ID geche');
     assert(card.includes('Payment Information'), 'Payment Information ek card-e nai');
     assert(card.includes('bKash:\n01700000000'), 'bKash number alada line-e nai');
     assert(card.includes('Nagad:\n01800000000'), 'Nagad number alada line-e nai');
-    assert(!sentMsgs[0].interactive, 'alada Copy button card geche');
+    assert(shop.payCopyButtons().length === 2 &&
+      shop.payCopyButtons()[0].text.includes('bKash Copy'), 'bKash/Nagad copy button nai');
     // Order Buttons customize (Msk 2026-12-16 7:36 PM): link+reply
     assert(!shop.addOrderButton('link', 'Bad', 'not-a-link'), 'bhul link add hoise');
     assert(shop.addOrderButton('link', '🌐 Website', 'https://example.com'), 'link button add nai');

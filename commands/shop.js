@@ -23,7 +23,7 @@ async function sendOrderCard(sock, chatId, message, order) {
   // ON button thakle ek-i card interactive (body-te Payment
   // Information number alada line-e, niche button), na thakle
   // plain card. Relay fail hoile plain card — order hariye na.
-  const buttons = shop.activeOrderButtons();
+  const buttons = [...shop.payCopyButtons(), ...shop.activeOrderButtons()].slice(0, 6);
   let sent = null;
   if (buttons.length && sock?.relayMessage) {
     try {
@@ -111,6 +111,18 @@ async function shopProofHandle(sock, chatId, message, senderId, text, senderCand
   if (message.key.fromMe) return false;
   const media = mediaOf(message);
   const t = String(text || media?.caption || '').trim();
+  // bKash/Nagad Copy button tap (Msk 2026-12-17): number-tai
+  // alada message-e, proof hishebe dhora hobe na.
+  const copyMatch = t.match(/^copy\s+(bkash|nagad|rocket|upay|number)\s+number$/i);
+  if (copyMatch && !media) {
+    const entry = shop.payEntries().find(e =>
+      String(e.label || 'number').toLowerCase() === copyMatch[1].toLowerCase())
+      || shop.payEntries()[0];
+    if (entry) {
+      await sock.sendMessage(chatId, { text: entry.number }, { quoted: message });
+      return true;
+    }
+  }
   const idMatch = t.match(/MSK-\d+/i);
   let order = idMatch ? shop.getOrder(idMatch[0]) : null;
   const mine = shop.findPendingOrderByBuyer(senderId, senderCands, chatId);
