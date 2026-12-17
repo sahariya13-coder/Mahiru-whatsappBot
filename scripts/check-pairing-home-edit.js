@@ -46,7 +46,8 @@ const editFor = (chatId, messageId) => sent.find(c =>
             subPairMessages: {
                 7: { messageId: 43, number: '8801700000001', name: 'Fake', chatId: '111', pairing: true },
                 8: { messageId: 44, number: '8801700000002', name: 'Fake', chatId: '222', pairing: true },
-                9: { messageId: 45, number: '8801700000003', name: 'Fake', chatId: '222', pairing: true }
+                9: { messageId: 45, number: '8801700000003', name: 'Fake', chatId: '222', pairing: true },
+                10: { messageId: 46, number: '8801700000004', name: 'Fake', chatId: '111', pairing: true }
             },
             subAdmins: { 7: '111', 8: '222', 9: '222' }
         }));
@@ -72,6 +73,14 @@ const editFor = (chatId, messageId) => sent.find(c =>
         assert.ok(failEdit, 'fail pairing message-ei edit');
         assert.ok(callbacks(failEdit).includes('subresend:9') && callbacks(failEdit).includes('subedit:9'), 'fail-e Resend + Edit Number');
         assert.ok(bodyText(failEdit).includes('pairing'), 'fail error text ache');
+
+        // 5. Bot Owner nije subbot pair (subAdmin entry nai): pairing
+        // message edit hoye Connected lekha asbe (Msk 2026-12-17).
+        sent.length = 0;
+        await tc.notifySubBotEvent({ type: 'connected', slot: 10, number: '8801700000004', name: 'Fake' });
+        const ownerEdit = editFor('111', 46);
+        assert.ok(ownerEdit, 'owner subbot pairing message edit hoise');
+        assert.ok(bodyText(ownerEdit).includes('Connected'), 'Connected lekha ache');
 
         console.log('check-pairing-home-edit OK');
     } finally {
