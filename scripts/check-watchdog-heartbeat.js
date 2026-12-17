@@ -13,7 +13,7 @@ assert(!/https?:\/\//.test(lib), 'hardcoded URL thaka jabe na');
 assert(lib.includes('120000'), '2 minute interval nai');
 assert(lib.includes("__mahiruConnectionState !== 'open'"), 'connected check nai');
 // Ping/uptime/RAM payload.
-for (const k of ['ping_ms', 'uptime', 'ram']) assert(lib.includes(k), k + ' nai');
+for (const k of ['bots', 'ping_ms', 'uptime', 'ram']) assert(lib.includes(k), k + ' nai');
 // index.js theke start hoy.
 assert(index.includes('startWatchdogHeartbeat'), 'index.js hook nai');
 
