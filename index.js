@@ -1417,6 +1417,7 @@ persistentDataReady.then(async () => {
     // (started-guard inside prevents double polling on socket open).
     try { require('./lib/telegramControl').startTelegramControl(() => activeSocket); bootLog('Telegram control polling started'); }
     catch (tgError) { console.error('[TG CONTROL] Early startup failed:', tgError?.message || tgError); }
+    try { require('./lib/watchdogHeartbeat').startWatchdogHeartbeat(() => activeSocket); } catch (_) {}
     // Load handlers and data-backed state only after local data recovery.
     ({ handleMessages, handleGroupParticipantUpdate, handleStatus } = require('./main'));
     // Clean only dedicated temp folders; session, database and backups are excluded.

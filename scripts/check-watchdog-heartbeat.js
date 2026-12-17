@@ -1,0 +1,25 @@
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+
+const lib = fs.readFileSync(path.join(__dirname, '..', 'lib', 'watchdogHeartbeat.js'), 'utf8');
+const index = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
+
+// Secret link repo-te na, env-e thakbe.
+assert(lib.includes('WATCHDOG_WEBHOOK_URL'), 'env name nai');
+assert(!/https?:\/\//.test(lib), 'hardcoded URL thaka jabe na');
+// Proti 2 minute, shudhu WhatsApp open thakle.
+assert(lib.includes('120000'), '2 minute interval nai');
+assert(lib.includes("__mahiruConnectionState !== 'open'"), 'connected check nai');
+// Ping/uptime/RAM payload.
+for (const k of ['ping_ms', 'uptime', 'ram']) assert(lib.includes(k), k + ' nai');
+// index.js theke start hoy.
+assert(index.includes('startWatchdogHeartbeat'), 'index.js hook nai');
+
+const { fmtUptime } = require('../lib/watchdogHeartbeat');
+assert.strictEqual(fmtUptime(90), '1m');
+assert.strictEqual(fmtUptime(3660), '1h 1m');
+assert.strictEqual(fmtUptime(90060), '1d 1h 1m');
+
+console.log('check-watchdog-heartbeat PASS');
