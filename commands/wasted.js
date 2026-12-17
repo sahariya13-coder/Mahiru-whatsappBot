@@ -1,4 +1,5 @@
 const axios = require('axios');
+const { startLoading } = require('../lib/loadingCard');
 const { channelInfo } = require('../lib/messageConfig');
 const { formatUserLabel } = require('../lib/displayName');
 
@@ -22,8 +23,10 @@ async function wastedCommand(sock, chatId, message) {
         return;
     }
 
+    let loading = null;
     try {
-        // Get user's profile picture
+        loading = await startLoading(sock, chatId, { kind: 'Wasted Image', icon: '🎨', quoted: message });
+        await loading.set(20);
         let profilePic;
         try {
             profilePic = await sock.profilePictureUrl(userToWaste, 'image');
@@ -41,16 +44,17 @@ async function wastedCommand(sock, chatId, message) {
         // private-chat flow keeps its original display.
         const targetInfo = await formatUserLabel(sock, userToWaste, { chatId });
 
-        // Send the wasted image
+        await loading.complete();
         await sock.sendMessage(chatId, {
             image: Buffer.from(wastedResponse.data),
             caption: `⚰️ *Wasted* : ${targetInfo ? targetInfo.tag : '@user'} 💀\n\nচিরশান্তিতে থাকুন!`,
             mentions: targetInfo?.mentions?.length ? targetInfo.mentions : [userToWaste],
             ...channelInfo
         });
-
+        await loading.remove();
     } catch (error) {
         console.error('Error in wasted command:', error);
+        if (loading && await loading.fail('Wasted ছবি তৈরি করা যায়নি! পরে আবার চেষ্টা করুন।')) return;
         await sock.sendMessage(chatId, { 
             text: 'Wasted ছবি তৈরি করা যায়নি! পরে আবার চেষ্টা করুন।',
             ...channelInfo 

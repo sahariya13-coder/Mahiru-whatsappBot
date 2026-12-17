@@ -39,8 +39,10 @@ const firstDone = (async () => {
     for (const type of TYPES) {
         const sent = [];
         await animu.animeCommand(mockSock(sent), '120363@g.us', msg(), [type]);
-        assert.strictEqual(sent.length, 1, `${type}: exactly one send`);
-        const p = sent[0].payload;
+        // Loading card (Msk 2026-12-17) alada send/edit/delete — content ekta-i
+        const content = sent.filter(s => !String(s.payload.text || '').includes('Loading') && !s.payload.edit && !s.payload.delete);
+        assert.strictEqual(content.length, 1, `${type}: exactly one content send`);
+        const p = content[0].payload;
         if (type === 'quote') {
             assert.ok(/[\u0980-\u09FF]/.test(p.text) && !p.text.includes('Test quote'), 'bangla quote only');
         } else {
@@ -58,7 +60,7 @@ const firstDone = (async () => {
         const sent = [];
         const m = msg({ contextInfo: { mentionedJid: ['222222222222222@lid'] } });
         await animu.animeCommand(mockSock(sent), '120363@g.us', m, ['hug']);
-        const p = sent[0].payload;
+        const p = sent.find(s => s.payload.video).payload;
         assert.ok(p.caption.includes('@111111111111111') && p.caption.includes('@222222222222222'), 'both tags: ' + p.caption);
         assert.ok(p.mentions.includes('222222222222222@lid'), 'target in mentions');
     }
@@ -67,7 +69,7 @@ const firstDone = (async () => {
         const sent = [];
         const m = msg({ contextInfo: { participant: '333333333333333@lid', stanzaId: 'x' } });
         await animu.animeCommand(mockSock(sent), '120363@g.us', m, ['pat']);
-        assert.ok(sent[0].payload.caption.includes('@333333333333333'), 'reply target tag');
+        assert.ok(sent.find(s => s.payload.video).payload.caption.includes('@333333333333333'), 'reply target tag');
     }
 
     // No type / invalid type -> exact usage.
@@ -85,7 +87,7 @@ const firstDone = (async () => {
     {
         const sent = [];
         await animu.animeCommand(mockSock(sent), '120363@g.us', msg(), ['hug']);
-        assert.ok(sent[0].payload.text.includes('সমস্যা হয়েছে'), 'gif API failure Bangla error');
+        assert.ok(sent.some(s => String(s.payload.text || '').includes('সমস্যা হয়েছে')), 'gif API failure Bangla error');
     }
     {
         const sent = [];
@@ -160,8 +162,9 @@ const firstDone = (async () => {
     assert.ok(JSON.stringify(lastKb()).includes('Bot test'), 'picker real group name');
     r = await tc.handleTelegramUpdate(cb('x:chat:animurun:0'), deps);
     assert.strictEqual(r.action, 'x-animu-ok');
-    assert.strictEqual(waSent.length, 1, 'one WhatsApp send');
-    assert.ok(waSent[0].payload.gifPlayback && waSent[0].chatId === '120363@g.us', 'gif to selected chat');
+    const waContent = waSent.filter(s => s.payload.gifPlayback);
+    assert.strictEqual(waContent.length, 1, 'one WhatsApp content send (loading alada)');
+    assert.ok(waContent[0].chatId === '120363@g.us', 'gif to selected chat');
     assert.ok(tgSent.some(m => String(m.body.text || m.body.rich_message?.html || '').includes('পাঠানো হচ্ছে')), 'pending shown before confirm');
     // ✅ may be wrapped in a premium <tg-emoji> tag, so check parts.
     assert.ok(lastText().includes('✅') && lastText().includes('WhatsApp confirm'), 'confirm after ack: ' + lastText());
@@ -169,7 +172,7 @@ const firstDone = (async () => {
     // Chat context retained -> next type sends directly, no picker.
     r = await tc.handleTelegramUpdate(cb('x:animu:kiss'), deps);
     assert.strictEqual(r.action, 'x-animu-ok');
-    assert.strictEqual(waSent.length, 2, 'direct send with selected chat');
+    assert.strictEqual(waSent.filter(s => s.payload.gifPlayback).length, 2, 'direct send with selected chat');
 
     console.log('check-animu telegram: OK (40 type buttons paginated + picker + ack confirm)');
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -1,7 +1,9 @@
 const axios = require('axios');
+const { startLoading } = require('../lib/loadingCard');
 const { fetchBuffer } = require('../lib/myfunc');
 
 async function imagineCommand(sock, chatId, message) {
+    let loading = null;
     try {
         // Get the prompt from the message
         const prompt = message.message?.conversation?.trim() || 
@@ -19,12 +21,8 @@ async function imagineCommand(sock, chatId, message) {
             return;
         }
 
-        // Send processing message
-        await sock.sendMessage(chatId, {
-            text: '🎨 আপনার ছবি তৈরি হচ্ছে... অপেক্ষা করুন।'
-        }, {
-            quoted: message
-        });
+        loading = await startLoading(sock, chatId, { kind: 'AI Image', icon: '🎨', quoted: message });
+        await loading.set(20);
 
         // Enhance the prompt with quality keywords
         const enhancedPrompt = enhancePrompt(imagePrompt);
@@ -37,16 +35,17 @@ async function imagineCommand(sock, chatId, message) {
         // Convert response to buffer
         const imageBuffer = Buffer.from(response.data);
 
-        // Send the generated image
+        await loading.complete();
         await sock.sendMessage(chatId, {
             image: imageBuffer,
             caption: `🎨 আপনার বর্ণনা অনুযায়ী তৈরি ছবি: "${imagePrompt}"`
         }, {
             quoted: message
         });
-
+        await loading.remove();
     } catch (error) {
         console.error('Error in imagine command:', error);
+        if (loading && await loading.fail('ছবি তৈরি করা যায়নি। পরে আবার চেষ্টা করুন।')) return;
         await sock.sendMessage(chatId, {
             text: '❌ ছবি তৈরি করা যায়নি। পরে আবার চেষ্টা করুন।'
         }, {

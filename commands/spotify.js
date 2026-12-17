@@ -1,6 +1,8 @@
 const axios = require('axios');
+const { startLoading } = require('../lib/loadingCard');
 
 async function spotifyCommand(sock, chatId, message) {
+    let loading = null;
     try {
         const rawText = message.message?.conversation?.trim() ||
             message.message?.extendedTextMessage?.text?.trim() ||
@@ -16,6 +18,8 @@ async function spotifyCommand(sock, chatId, message) {
             return;
         }
 
+        loading = await startLoading(sock, chatId, { kind: 'Spotify Audio', icon: '🎵', info: '🎵 *' + query + '*', quoted: message });
+        await loading.set(20);
         const apiUrl = `https://okatsu-rolezapiiz.vercel.app/search/spotify?q=${encodeURIComponent(query)}`;
         const { data } = await axios.get(apiUrl, { timeout: 20000, headers: { 'user-agent': 'Mozilla/5.0' } });
 
@@ -26,28 +30,22 @@ async function spotifyCommand(sock, chatId, message) {
         const r = data.result;
         const audioUrl = r.audio;
         if (!audioUrl) {
-            await sock.sendMessage(chatId, { text: 'এই অনুসন্ধানে ডাউনলোডযোগ্য অডিও পাওয়া যায়নি।' }, { quoted: message });
+            await loading.fail('এই অনুসন্ধানে ডাউনলোডযোগ্য অডিও পাওয়া যায়নি।');
             return;
         }
 
         const caption = `🎵 ${r.title || r.name || 'Unknown Title'}\n👤 ${r.artist || ''}\n⏱ ${r.duration || ''}\n🔗 ${r.url || ''}`.trim();
 
-         // Send cover and info as a follow-up (optional)
-         if (r.thumbnails) {
-            await sock.sendMessage(chatId, { image: { url: r.thumbnails }, caption }, { quoted: message });
-        } else if (caption) {
-            await sock.sendMessage(chatId, { text: caption }, { quoted: message });
-        }
+        await loading.complete();
         await sock.sendMessage(chatId, {
             audio: { url: audioUrl },
             mimetype: 'audio/mpeg',
             fileName: `${(r.title || r.name || 'track').replace(/[\\/:*?"<>|]/g, '')}.mp3`
         }, { quoted: message });
-
-       
-
+        await loading.remove();
     } catch (error) {
         console.error('[SPOTIFY] error:', error?.message || error);
+        if (loading && await loading.fail('Spotify থেকে অডিও আনা যায়নি। পরে অন্যভাবে খুঁজে দেখুন।')) return;
         await sock.sendMessage(chatId, { text: 'Spotify থেকে অডিও আনা যায়নি। পরে অন্যভাবে খুঁজে দেখুন।' }, { quoted: message });
     }
 }

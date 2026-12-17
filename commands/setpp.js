@@ -2,8 +2,10 @@ const fs = require('fs');
 const path = require('path');
 const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
 const isOwnerOrSudo = require('../lib/isOwner');
+const { startLoading } = require('../lib/loadingCard');
 
 async function setProfilePicture(sock, chatId, msg) {
+    let loading = null;
     try {
         const senderId = msg.key.participant || msg.key.remoteJid;
         const isOwner = await isOwnerOrSudo(senderId, sock, chatId);
@@ -39,7 +41,8 @@ async function setProfilePicture(sock, chatId, msg) {
             fs.mkdirSync(tmpDir, { recursive: true });
         }
 
-        // Download the image
+        loading = await startLoading(sock, chatId, { kind: 'Profile Picture', icon: '🖼️', quoted: msg });
+        await loading.set(20);
         const stream = await downloadContentFromMessage(imageMessage, 'image');
         let buffer = Buffer.from([]);
         
@@ -58,12 +61,13 @@ async function setProfilePicture(sock, chatId, msg) {
         // Clean up the temporary file
         fs.unlinkSync(imagePath);
 
-        await sock.sendMessage(chatId, { 
-            text: '✅ বটের প্রোফাইল ছবি সফলভাবে আপডেট হয়েছে!' 
-        });
+        await loading.complete();
+        await sock.sendMessage(chatId, { text: '✅ বটের প্রোফাইল ছবি সফলভাবে আপডেট হয়েছে!' });
+        await loading.remove();
 
     } catch (error) {
         console.error('Error in setpp command:', error);
+        if (loading && await loading.fail('প্রোফাইল ছবি আপডেট করা যায়নি!')) return;
         await sock.sendMessage(chatId, { 
             text: '❌ প্রোফাইল ছবি আপডেট করা যায়নি!' 
         });

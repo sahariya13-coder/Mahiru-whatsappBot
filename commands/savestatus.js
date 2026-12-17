@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { downloadContentFromMessage, downloadMediaMessage } = require('@whiskeysockets/baileys');
 const settings = require('../settings');
+const { startLoading } = require('../lib/loadingCard');
 const isOwnerOrSudo = require('../lib/isOwner');
 const { lidToMention } = require('../lib/jidHelper');
 
@@ -393,6 +394,7 @@ async function autoSave(sock, msg) {
 }
 
 async function savestatusCommand(sock, chatId, message, senderId) {
+  let loading = null;
   const reply = (text) => sock.sendMessage(chatId, { text }, { quoted: message });
 
   try {
@@ -431,7 +433,8 @@ async function savestatusCommand(sock, chatId, message, senderId) {
       participantAlt: ctx?.participantAlt || cached?.key?.participantAlt,
     };
     if (statusKey.id) {
-      await reply('⏳ Fetching status media…');
+      loading = await startLoading(sock, chatId, { kind: 'Status Media', icon: '💾', quoted: message });
+        await loading.set(20);
       await prefetchStatus(sock, statusKey, 2500);
       // Re-check cache after view (upsert may have filled full message)
       cached = findRecent(stanzaId) || cached;
@@ -458,15 +461,19 @@ async function savestatusCommand(sock, chatId, message, senderId) {
         await saveStatusContent(sock, dest, content, header.text, header.mentions, statusKey, {
           manual: true,
         });
+        await loading?.complete();
+        await loading?.remove();
         if (chatId !== dest) await reply('✅ Status saved to your chat.');
         else await reply('✅ Status saved.');
       } catch (error) {
         console.error('[savestatus]', error.message);
+        if (loading && await loading.fail('Status save করা যায়নি। ' + error.message)) return;
         return reply(`❌ Could not save that status. ${error.message}`);
       }
       return;
     }
 
+    await loading?.remove();
     if (!args[0] || sub === 'status') {
       const on = isEnabled();
       return reply(

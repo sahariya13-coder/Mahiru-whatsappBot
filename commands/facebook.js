@@ -1,4 +1,5 @@
 const axios = require('axios');
+const { startLoading } = require('../lib/loadingCard');
 const settings = require('../settings');
 const APIs = require('../lib/api');
 
@@ -53,7 +54,7 @@ async function resolveFacebook(url) {
   return hanggtsFacebookDownload(url);
 }
 
-async function sendVideo(sock, chatId, message, videoUrl, title) {
+async function sendVideo(sock, chatId, message, videoUrl, title, loading) {
   const bot = (settings.botName || 'Mahiru Shiina').toUpperCase();
   const caption = title ? `*DOWNLOADED BY ${bot}*\n\n📝 ${title}` : `*DOWNLOADED BY ${bot}*`;
   // Boro hoileo file-i, link na (Msk file rule, 2GB porjonto stream)
@@ -61,10 +62,13 @@ async function sendVideo(sock, chatId, message, videoUrl, title) {
   await fileRule.sendUrlAsWaFile(sock, chatId, videoUrl, {
     mime: 'video/mp4', fileName: 'facebook-video.mp4', caption, quoted: message,
     headers: { 'User-Agent': APIs.UA, Accept: 'video/mp4,video/*,*/*', Referer: 'https://www.facebook.com/' },
+    onProgress: (b, total) => loading?.setBytes(b, total, 20, 92),
+    onBeforeSend: () => loading?.complete(),
   });
 }
 
 async function facebookCommand(sock, chatId, message) {
+  let loading = null;
   try {
     if (processedMessages.has(message.key.id)) return;
     processedMessages.add(message.key.id);
@@ -89,16 +93,19 @@ async function facebookCommand(sock, chatId, message) {
       );
     }
 
-    await sock.sendMessage(chatId, { react: { text: '🔄', key: message.key } });
-
+    loading = await startLoading(sock, chatId, { kind: 'Facebook Video', icon: '🎬', quoted: message });
+        await loading.set(20);
     const dl = await resolveFacebook(url);
     if (!dl?.download || !/^https?:\/\//i.test(dl.download)) {
       throw new Error('Invalid download response');
     }
 
-    await sendVideo(sock, chatId, message, dl.download, dl.title);
+    await loading.set(20);
+    await sendVideo(sock, chatId, message, dl.download, dl.title, loading);
+    await loading.remove();
   } catch (err) {
     console.error('[facebook]', err?.message || err);
+    if (loading && await loading.fail('Facebook ভিডিও ডাউনলোড করা যায়নি। অন্য লিংক দিয়ে চেষ্টা করুন।')) return;
     await sock.sendMessage(
       chatId,
       { text: '❌ Facebook ভিডিও ডাউনলোড করা যায়নি। অন্য লিংক দিয়ে চেষ্টা করুন।' },

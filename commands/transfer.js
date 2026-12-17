@@ -6,6 +6,7 @@
  */
 const settings = require('../settings');
 const transfer = require('../lib/sessionTransfer');
+const { startLoading } = require('../lib/loadingCard');
 
 async function isOwnerMessage(senderId, message, sock, chatId) {
     if (message?.key?.fromMe) return true;
@@ -56,12 +57,16 @@ async function handleTransferMessage(sock, message, chatId, senderId, rawText) {
         }, { quoted: message });
         return true;
     }
+    let loading = null;
     try {
-        await sock.sendMessage(chatId, { text: '🔐 Encrypted transfer bundle toiri হচ্ছে...' }, { quoted: message });
+        loading = await startLoading(sock, chatId, { kind: 'Transfer Bundle', icon: '🔐', quoted: message });
+        await loading.set(20);
         const { bundle, key, header } = transfer.createBundle();
         const sent = await sendBundleToTelegram(bundle, header);
         // Only after the bundle is safely delivered do we stop this host.
         transfer.writeSourceStopMarker(header.bundleId);
+        await loading.complete();
+        await loading.remove();
         const envBlock =
                 `MAHIRU_TRANSFER_KEY=${key.toString('base64')}\n` +
                 `MAHIRU_TRANSFER_TG_FILE_ID=${sent.fileId}\n` +
@@ -82,6 +87,7 @@ async function handleTransferMessage(sock, message, chatId, senderId, rawText) {
         setTimeout(() => process.exit(0), 1500);
     } catch (error) {
         console.error('[TRANSFER] Export failed:', error?.message || error);
+        if (loading && await loading.fail('Transfer export fail: ' + String(error?.message || error))) return true;
         await sock.sendMessage(chatId, {
             text: '❌ Transfer export fail: ' + String(error?.message || error) + '\nSession untouched আছে, bot চলছে.',
         }, { quoted: message });

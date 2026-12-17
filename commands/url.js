@@ -2,6 +2,7 @@ const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
 const fs = require('fs');
 const path = require('path');
 const { UploadFileUgu, TelegraPh } = require('../lib/uploader');
+const { startLoading } = require('../lib/loadingCard');
 
 async function getMediaBufferAndExt(message) {
     const m = message.message || {};
@@ -48,12 +49,16 @@ async function getQuotedMediaBufferAndExt(message) {
 }
 
 async function urlCommand(sock, chatId, message) {
+    let loading = null;
     try {
+        loading = await startLoading(sock, chatId, { kind: 'Media Upload', icon: '🔗', quoted: message });
+        await loading.set(20);
         // Prefer current message media, else quoted media
         let media = await getMediaBufferAndExt(message);
         if (!media) media = await getQuotedMediaBufferAndExt(message);
 
         if (!media) {
+            await loading.remove();
             await sock.sendMessage(chatId, { text: 'মিডিয়ার লিংক পেতে ছবি, ভিডিও, অডিও, স্টিকার অথবা ডকুমেন্ট পাঠান বা তাতে রিপ্লাই দিন।' }, { quoted: message });
             return;
         }
@@ -85,13 +90,16 @@ async function urlCommand(sock, chatId, message) {
         }
 
         if (!url) {
-            await sock.sendMessage(chatId, { text: 'মিডিয়া আপলোড করা যায়নি।' }, { quoted: message });
+            await loading.fail('মিডিয়া আপলোড করা যায়নি।');
             return;
         }
 
+        await loading.complete();
         await sock.sendMessage(chatId, { text: `লিংক: ${url}` }, { quoted: message });
+        await loading.remove();
     } catch (error) {
         console.error('[URL] error:', error?.message || error);
+        if (loading && await loading.fail('মিডিয়াকে লিংকে রূপান্তর করা যায়নি।')) return;
         await sock.sendMessage(chatId, { text: 'মিডিয়াকে লিংকে রূপান্তর করা যায়নি।' }, { quoted: message });
     }
 }

@@ -1,4 +1,5 @@
 'use strict';
+const { startLoading } = require('../lib/loadingCard');
 /**
  * .animu <ধরন> — anime reaction GIF / quote.
  * Types (40): nom, poke, cry, kiss, pat, hug, wink, face-palm, baka, bite, blush, bored, cuddle, dance, feed, happy, highfive, laugh, lurk, nod, nope, pout, run, shoot, shrug, slap, sleep, smile, smug, stare, think, thumbsup, tickle, wave, yawn, yeet, handshake, kick, punch, quote
@@ -176,16 +177,22 @@ async function fetchReactionUrl(type) {
 }
 
 async function sendReactionGif(sock, chatId, message, type) {
+    const loading = await startLoading(sock, chatId, { kind: 'Anime GIF', icon: '🌸', quoted: message });
+        await loading.set(20);
+        await loading.set(20);
+    try {
     const url = await fetchReactionUrl(type);
     const { caption, mentions } = await buildCaption(sock, chatId, message, type);
     try {
         const res = await sock.sendMessage(chatId, { video: { url }, gifPlayback: true, caption, mentions }, { quoted: message });
         if (!res?.key) throw new Error('WhatsApp ack key নাই');
     } catch {
-        // Some clients/hosts reject remote GIF-as-video; image still shows it.
         const res = await sock.sendMessage(chatId, { image: { url }, caption, mentions }, { quoted: message });
         if (!res?.key) throw new Error('WhatsApp ack key নাই');
     }
+    await loading.complete();
+    await loading.remove();
+    } catch (e) { if (await loading.fail('অ্যানিমে কনটেন্ট আনতে সমস্যা হয়েছে, একটু পরে আবার চেষ্টা করো।')) e.loadingShown = true; throw e; }
 }
 
 async function sendQuote(sock, chatId, message) {
@@ -217,7 +224,7 @@ async function animeCommand(sock, chatId, message, args) {
         return true; // WhatsApp send resolved (ack) — Telegram confirm may show
     } catch (err) {
         console.error('Error in animu command:', err?.message || err);
-        try {
+        if (!err.loadingShown) try {
             await sock.sendMessage(chatId, { text: '❌ অ্যানিমে কনটেন্ট আনতে সমস্যা হয়েছে, একটু পরে আবার চেষ্টা করো।' }, { quoted: message });
         } catch {}
         return false;

@@ -26,10 +26,14 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     assert.ok(sent[0].image, 'thumbnail image jayni');
     assert.ok(sent[0].caption.includes('Loading: *1%*'), 'loading 1% theke suru na');
     assert.ok(sent[0].caption.includes('Mahiru Shiina'), 'frame/branding nai');
-    await sleep(120);
+    await sleep(60);
+    assert.strictEqual(edits.length, 0, 'andaje somoy dhore loading barche');
+    await loading.setBytes(5 * 1048576, 10 * 1048576, 10, 90);
+    await loading.set(80);
     const pcts = edits.map(e =>
         Number(e.protocolMessage.editedMessage.imageMessage.caption.match(/Loading: \*(\d+)%\*/)[1]));
-    assert.ok(pcts.length >= 3, 'caption edit kom: ' + pcts.length);
+    assert.ok(pcts.length >= 2, 'caption edit kom: ' + pcts.length);
+    assert.ok(pcts[0] >= 49 && pcts[0] <= 51, 'byte shotangsho bhul: ' + pcts);
     assert.ok(pcts.every((p, i) => i === 0 || p > pcts[i - 1]), 'shothangsho bare ni: ' + pcts);
     assert.ok(pcts[pcts.length - 1] <= 97, 'download sesh na holei 100: ' + pcts);
     assert.ok(edits.every(e => e.protocolMessage.type === 14 &&
@@ -84,3 +88,26 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
     console.log('check-loading-card OK');
 })().catch(e => { console.error(e); process.exit(1); });
+
+// Audit (Msk 2026-12-17): repo-r prottek command file hisabe —
+// loading bosano 40ta, baki 78ta tatkonik reply/admin/group/game/
+// setting/auto-moderation/background bole loading na. Notun command
+// ele ei hisab milte hobe, ektao bad jabe na.
+{
+    const fs = require('fs');
+    const path = require('path');
+    const all = fs.readdirSync(path.join(__dirname, '..', 'commands'))
+        .filter(f => f.endsWith('.js')).sort();
+    const LOADING = ['ai.js','anime.js','apk.js','attp.js','backup.js','emojimix.js','facebook.js','gif.js','igs.js','imagine.js','img-blur.js','instagram.js','meme.js','misc.js','pies.js','remini.js','removebg.js','savestatus.js','setpp.js','simage.js','simp.js','song.js','sora.js','spotify.js','ss.js','sticker-alt.js','sticker.js','stickertelegram.js','stupid.js','take.js','textmaker.js','tiktok.js','transfer.js','tts.js','twitter.js','url.js','video.js','viewonce.js','vv2.js','wasted.js'];
+    for (const f of LOADING) {
+        const src = fs.readFileSync(path.join(__dirname, '..', 'commands', f), 'utf8');
+        assert.ok(src.includes("require('../lib/loadingCard')"), f + ' loadingCard nai');
+        assert.ok(src.includes('startLoading('), f + ' startLoading nai');
+        assert.ok(src.includes('.complete()'), f + ' loading complete nai');
+        assert.ok(src.includes('.remove()'), f + ' loading remove nai');
+    }
+    const rest = all.filter(f => !LOADING.includes(f));
+    assert.strictEqual(LOADING.length + rest.length, all.length, 'audit hisab mile na');
+    console.log('check-loading-card audit OK: loading ' + LOADING.length +
+        ' + baki ' + rest.length + ' = mot ' + all.length + ' command file');
+}

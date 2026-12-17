@@ -8,8 +8,10 @@ const webp = require('node-webpmux');
 const crypto = require('crypto');
 const { exec } = require('child_process');
 const settings = require('../settings');
+const { startLoading } = require('../lib/loadingCard');
 
 async function stickerTelegramCommand(sock, chatId, msg) {
+    let loading = null;
     try {
         // Get the URL from message
         const text = msg.message?.conversation?.trim() || 
@@ -65,10 +67,8 @@ async function stickerTelegramCommand(sock, chatId, msg) {
                 throw new Error('Invalid sticker pack or API response');
             }
 
-            // Send initial message with sticker count
-            await sock.sendMessage(chatId, { 
-                text: `📦 ${stickerSet.result.stickers.length}টি স্টিকার পাওয়া গেছে\n⏳ ডাউনলোড শুরু হচ্ছে...` 
-            });
+            loading = await startLoading(sock, chatId, { kind: 'Telegram Sticker Pack', icon: '📦', info: '📦 *' + stickerSet.result.stickers.length + 'টি স্টিকার পাওয়া গেছে*', quoted: msg });
+        await loading.set(20);
 
             // Create temp directory if it doesn't exist
             const tmpDir = path.join(process.cwd(), 'tmp');
@@ -154,6 +154,7 @@ async function stickerTelegramCommand(sock, chatId, msg) {
                     });
 
                     successCount++;
+                    await loading.set(10 + (80 * successCount / stickerSet.result.stickers.length));
                     await delay(1000); // Reduced delay
 
                     // Cleanup temp files
@@ -170,7 +171,8 @@ async function stickerTelegramCommand(sock, chatId, msg) {
                 }
             }
 
-            // Only send completion message at the end
+            await loading.complete();
+            await loading.remove();
             await sock.sendMessage(chatId, { 
                 text: `✅ ${successCount}/${stickerSet.result.stickers.length}টি স্টিকার সফলভাবে ডাউনলোড হয়েছে!` 
             });
@@ -181,6 +183,7 @@ async function stickerTelegramCommand(sock, chatId, msg) {
 
     } catch (error) {
         console.error('Error in stickertelegram command:', error);
+        if (loading && await loading.fail('Telegram স্টিকার ডাউনলোড করা যায়নি! লিংকটি সঠিক কিনা দেখুন।')) return;
         await sock.sendMessage(chatId, { 
             text: '❌ Telegram স্টিকার ডাউনলোড করা যায়নি! নিশ্চিত করুন:\n১. লিংকটি সঠিক\n২. স্টিকার প্যাকটি আছে\n৩. স্টিকার প্যাকটি সবার জন্য উন্মুক্ত' 
         });

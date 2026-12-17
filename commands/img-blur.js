@@ -1,8 +1,10 @@
 const { downloadMediaMessage } = require('@whiskeysockets/baileys');
 const axios = require('axios');
 const sharp = require('sharp');
+const { startLoading } = require('../lib/loadingCard');
 
 async function blurCommand(sock, chatId, message, quotedMessage) {
+    let loading = null;
     try {
         // Get the image to blur
         let imageBuffer;
@@ -43,7 +45,8 @@ async function blurCommand(sock, chatId, message, quotedMessage) {
             return;
         }
 
-        // Resize and optimize image
+        loading = await startLoading(sock, chatId, { kind: 'Blur Image', icon: '🎨', quoted: message });
+        await loading.set(20);
         const resizedImage = await sharp(imageBuffer)
             .resize(800, 800, { // Resize to max 800x800
                 fit: 'inside',
@@ -57,7 +60,7 @@ async function blurCommand(sock, chatId, message, quotedMessage) {
             .blur(10) // Blur radius of 10
             .toBuffer();
 
-        // Send the blurred image
+        await loading.complete();
         await sock.sendMessage(chatId, {
             image: blurredImage,
             caption: '*[ ✔ ] ছবিটি সফলভাবে ঝাপসা করা হয়েছে*',
@@ -65,9 +68,10 @@ async function blurCommand(sock, chatId, message, quotedMessage) {
                 forwardingScore: 1,
                 isForwarded: true,}
         }, { quoted: message });
-
+        await loading.remove();
     } catch (error) {
         console.error('Error in blur command:', error);
+        if (loading && await loading.fail('ছবি ঝাপসা করা যায়নি। পরে আবার চেষ্টা করুন।')) return;
         await sock.sendMessage(chatId, { 
             text: '❌ ছবি ঝাপসা করা যায়নি। পরে আবার চেষ্টা করুন।' 
         }, { quoted: message });

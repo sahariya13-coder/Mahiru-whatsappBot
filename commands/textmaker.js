@@ -1,4 +1,5 @@
 const axios = require('axios');
+const { startLoading } = require('../lib/loadingCard');
 const mumaker = require('mumaker');
 
 
@@ -16,6 +17,7 @@ const messageTemplates = {
 };
 
 async function textmakerCommand(sock, chatId, message, q, type) {
+    let loading = null;
     try {
         if (!q) {
             return await sock.sendMessage(chatId, messageTemplates.error("তৈরির জন্য কিছু লেখা দিন।\nউদাহরণ: .metallic Nick"));
@@ -28,6 +30,8 @@ async function textmakerCommand(sock, chatId, message, q, type) {
             return await sock.sendMessage(chatId, messageTemplates.error("তৈরির জন্য কিছু লেখা দিন।\nউদাহরণ: .metallic Nick"));
         }
 
+        loading = await startLoading(sock, chatId, { kind: 'Text Image', icon: '🎨', quoted: message });
+        await loading.set(20);
         try {
             let result;
             switch (type) {
@@ -93,10 +97,13 @@ async function textmakerCommand(sock, chatId, message, q, type) {
                 throw new Error('No image URL received from the API');
             }
 
+            await loading.complete();
             await sock.sendMessage(chatId, messageTemplates.success(text, result.image));
+            await loading.remove();
         } catch (error) {
             console.error('Error in text generator:', error);
-            await sock.sendMessage(chatId, messageTemplates.error(`Error: ${error.message}`));
+            if (!(await loading.fail('ছবি তৈরি করা যায়নি। পরে আবার চেষ্টা করুন।')))
+                await sock.sendMessage(chatId, messageTemplates.error(`Error: ${error.message}`));
         }
     } catch (error) {
         console.error('Error in textmaker command:', error);

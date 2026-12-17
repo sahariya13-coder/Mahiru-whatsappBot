@@ -1,7 +1,11 @@
 const fetch = require('node-fetch');
+const { startLoading } = require('../lib/loadingCard');
 
 async function simpCommand(sock, chatId, quotedMsg, mentionedJid, sender) {
+    let loading = null;
     try {
+        loading = await startLoading(sock, chatId, { kind: 'Simp Card', icon: '🎨' });
+        await loading.set(20);
         // Determine the target user
         let who = quotedMsg
             ? quotedMsg.sender
@@ -31,13 +35,15 @@ async function simpCommand(sock, chatId, quotedMsg, mentionedJid, sender) {
         const imageBuffer = await response.buffer();
 
         // Send image without channel forwarding
+        await loading.complete();
         await sock.sendMessage(chatId, {
             image: imageBuffer,
             caption: '*তোমার ধর্মই হলো সিম্পিং*'
         });
-
+        await loading.remove();
     } catch (error) {
         console.error('Error in simp command:', error);
+        if (loading && await loading.fail('কার্ড তৈরি করা যায়নি। পরে আবার চেষ্টা করুন!')) return;
 
         await sock.sendMessage(chatId, {
             text: '❌ Sorry, I couldn\'t generate the simp card. Please try again later!'

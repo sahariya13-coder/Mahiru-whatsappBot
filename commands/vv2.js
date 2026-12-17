@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
+const { startLoading } = require('../lib/loadingCard');
 
 const STORE_PATH = path.join(__dirname, '../data/antidelete-store.json');
 
@@ -62,6 +63,7 @@ async function waitForStoredMedia(chatId, stanzaId, timeoutMs = 12000) {
 }
 
 async function vv2Command(sock, chatId, message, senderId) {
+  let loading = null;
   const fail = (text) => sock.sendMessage(chatId, { text }, { quoted: message });
 
   try {
@@ -83,6 +85,8 @@ async function vv2Command(sock, chatId, message, senderId) {
       return fail('❌ Could not find your DM.');
     }
 
+    loading = await startLoading(sock, chatId, { kind: 'View-Once Media', icon: '👁️', quoted: message });
+        await loading.set(20);
     // 1) Stored copy captured on arrival (reliable — quoted copy has no media URL).
     if (stanzaId) {
       const stored = await waitForStoredMedia(chatId, stanzaId);
@@ -93,7 +97,9 @@ async function vv2Command(sock, chatId, message, senderId) {
           : stored.type === 'audio'
             ? { audio: buffer, ptt: true, mimetype: 'audio/ogg; codecs=opus' }
             : { image: buffer, mimetype: 'image/jpeg' };
+        await loading.complete();
         await sock.sendMessage(dest, payload);
+        await loading.remove();
         if (dest !== chatId) {
           await sock.sendMessage(chatId, { text: '✅ আপনার ইনবক্সে পাঠানো হয়েছে।' }, { quoted: message });
         }
@@ -112,6 +118,7 @@ async function vv2Command(sock, chatId, message, senderId) {
       !!quotedMsg?.audioMessage?.viewOnce;
 
     if (!hasViewOnce) {
+      await loading.remove();
       return fail('❌ This is not a view-once message!');
     }
 
@@ -139,6 +146,7 @@ async function vv2Command(sock, chatId, message, senderId) {
     }
 
     if (!actualMsg || !mtype) {
+      await loading.remove();
       return fail('❌ Unsupported view-once message type.');
     }
 
@@ -160,13 +168,15 @@ async function vv2Command(sock, chatId, message, senderId) {
         ? { image: buffer, caption, mimetype: 'image/jpeg' }
         : { audio: buffer, ptt: true, mimetype: 'audio/ogg; codecs=opus' };
 
+    await loading.complete();
     await sock.sendMessage(dest, payload);
-
+    await loading.remove();
     if (dest !== chatId) {
       await sock.sendMessage(chatId, { text: '✅ আপনার ইনবক্সে পাঠানো হয়েছে।' }, { quoted: message });
     }
   } catch (error) {
     console.error('[vv2]', error?.message || error);
+    if (loading && await loading.fail('View-once মিডিয়া আনা যায়নি। নতুন একটা View-once পাঠিয়ে reply দিয়ে .vv2 লিখুন।')) return;
     await fail('❌ View-once মিডিয়া আনা যায়নি: ' + (error.message || 'Unknown error') + '\n\nনতুন একটা View-once পাঠিয়ে, না খুলে সাথে সাথে reply দিয়ে `.vv2` লিখুন।');
   }
 }

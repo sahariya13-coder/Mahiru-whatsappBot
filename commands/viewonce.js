@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
+const { startLoading } = require('../lib/loadingCard');
 
 const STORE_PATH = path.join(__dirname, '../data/antidelete-store.json');
 
@@ -113,7 +114,10 @@ async function downloadBuffer(mediaMsg, type, sock) {
 }
 
 async function viewonceCommand(sock, chatId, message) {
+    let loading = null;
     try {
+        loading = await startLoading(sock, chatId, { kind: 'View-Once Media', icon: '👁️', quoted: message });
+        await loading.set(20);
         const { quoted, stanzaId } = getQuotedInfo(message);
 
         // 1) Stored copy captured on arrival (reliable).
@@ -129,6 +133,7 @@ async function viewonceCommand(sock, chatId, message) {
                 } else {
                     await sock.sendMessage(chatId, { image: buffer, fileName: 'media.jpg', caption }, { quoted: message });
                 }
+                await loading.complete(); await loading.remove();
                 return;
             }
         }
@@ -136,13 +141,14 @@ async function viewonceCommand(sock, chatId, message) {
         // 2) Fallback: download from the quoted message itself.
         const media = extractMedia(quoted);
         if (!media) {
-            await sock.sendMessage(chatId, { text: '❌ একবার দেখা যায় এমন কোনো ছবি অথবা ভিডিওতে রিপ্লাই দিন।' }, { quoted: message });
+            await loading.fail('একবার দেখা যায় এমন কোনো ছবি অথবা ভিডিওতে রিপ্লাই দিন।');
             return;
         }
 
         const buffer = await downloadBuffer(media.msg, media.type, sock);
         if (!buffer || !buffer.length) throw new Error('Empty media buffer');
 
+        await loading.complete();
         const caption = media.msg.caption || '';
         if (media.type === 'image') {
             await sock.sendMessage(chatId, { image: buffer, fileName: 'media.jpg', caption }, { quoted: message });
@@ -151,8 +157,10 @@ async function viewonceCommand(sock, chatId, message) {
         } else {
             await sock.sendMessage(chatId, { audio: buffer, ptt: true, mimetype: 'audio/ogg; codecs=opus' }, { quoted: message });
         }
+        await loading.remove();
     } catch (error) {
         console.error('[vv]', error?.message || error);
+        if (loading && await loading.fail('View-once মিডিয়া আনা যায়নি।')) return;
         await sock.sendMessage(chatId, {
             text: '❌ View-once মিডিয়া আনা যায়নি।\n\nকারণ: bot এখন WhatsApp-এ web linked-device হিসেবে আছে, আর WhatsApp web device-এ view-once-এর আসল ছবি/ভিডিও পাঠায় না — খালি খোলস আসে, তাই save করার মতো কিছুই bot পায় নাই। Code দিয়ে এটা আনা যাবে না।\n\nসমাধান: bot-কে Android device হিসেবে আবার pair করতে হবে (session delete করে নতুন করে link)। তুমি বললে ওইটা করে দিবো। আপাতত sender-কে normal ছবি/ভিডিও পাঠাইতে বলো।'
         }, { quoted: message });

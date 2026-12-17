@@ -1,5 +1,6 @@
 const { igdl } = require('ruhend-scraper');
 const axios = require('axios');
+const { startLoading } = require('../lib/loadingCard');
 const { exec } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -185,6 +186,7 @@ async function fetchBufferFromUrl(url) {
 }
 
 async function igsCommand(sock, chatId, message, crop = false) {
+    let loading = null;
     try {
         const text = message.message?.conversation || message.message?.extendedTextMessage?.text || '';
         const urlMatch = text.match(/https?:\/\/\S+/);
@@ -193,11 +195,11 @@ async function igsCommand(sock, chatId, message, crop = false) {
             return;
         }
 
-        await sock.sendMessage(chatId, { react: { text: '🔄', key: message.key } });
-
+        loading = await startLoading(sock, chatId, { kind: 'Instagram Sticker', icon: '🏷️', quoted: message });
+        await loading.set(20);
         const downloadData = await igdl(urlMatch[0]).catch(() => null);
         if (!downloadData || !downloadData.data) {
-            await sock.sendMessage(chatId, { text: '❌ Instagram লিংক থেকে মিডিয়া আনা যায়নি।' }, { quoted: message });
+            await loading.fail('Instagram লিংক থেকে মিডিয়া আনা যায়নি।');
             return;
         }
         // Raw items
@@ -212,10 +214,11 @@ async function igsCommand(sock, chatId, message, crop = false) {
             }
         }
         if (items.length === 0) {
-            await sock.sendMessage(chatId, { text: '❌ দেওয়া লিংকে কোনো মিডিয়া পাওয়া যায়নি।' }, { quoted: message });
+            await loading.fail('দেওয়া লিংকে কোনো মিডিয়া পাওয়া যায়নি।');
             return;
         }
 
+        await loading.set(15);
         // Process up to 10 media items to avoid spam/timeouts
         const maxItems = Math.min(items.length, 10);
         const seenHashes = new Set();
@@ -251,6 +254,7 @@ async function igsCommand(sock, chatId, message, crop = false) {
                     }
                 }
 
+                await loading.set(15 + (75 * (i + 1) / maxItems));
                 await sock.sendMessage(chatId, { sticker: finalSticker }, { quoted: message });
 
                 // Small delay to avoid rate limiting
@@ -263,8 +267,11 @@ async function igsCommand(sock, chatId, message, crop = false) {
             }
         }
 
+        await loading.complete();
+        await loading.remove();
     } catch (err) {
         console.error('Error in igs command:', err);
+        if (loading && await loading.fail('Instagram লিংক থেকে স্টিকার তৈরি করা যায়নি।')) return;
         await sock.sendMessage(chatId, { text: 'Instagram লিংক থেকে স্টিকার তৈরি করা যায়নি।' }, { quoted: message });
     }
 }

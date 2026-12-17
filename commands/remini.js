@@ -1,4 +1,5 @@
 const axios = require('axios');
+const { startLoading } = require('../lib/loadingCard');
 const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
 const { uploadImage } = require('../lib/uploadImage');
 
@@ -26,6 +27,7 @@ async function getQuotedOrOwnImageUrl(sock, message) {
 }
 
 async function reminiCommand(sock, chatId, message, args) {
+    let loading = null;
     try {
         let imageUrl = null;
         
@@ -50,6 +52,8 @@ async function reminiCommand(sock, chatId, message, args) {
             }
         }
 
+        loading = await startLoading(sock, chatId, { kind: 'Remini Image', icon: '✨', imageUrl, quoted: message });
+        await loading.set(20);
         // Call the Remini API
         const apiUrl = `https://api.princetechn.com/api/tools/remini?apikey=prince_tech_api_azfsbshfb&url=${encodeURIComponent(imageUrl)}`;
         
@@ -72,11 +76,12 @@ async function reminiCommand(sock, chatId, message, args) {
                 });
                 
                 if (imageResponse.status === 200 && imageResponse.data) {
-                    // Send the enhanced image
+                    await loading.complete();
                     await sock.sendMessage(chatId, {
                         image: imageResponse.data,
                         caption: '✨ *ছবির মান সফলভাবে উন্নত করা হয়েছে!*\n\n𝗘𝗡𝗛𝗔𝗡𝗖𝗘𝗗 𝗕𝗬 *Mahiru*'
                     }, { quoted: message });
+                    await loading.remove();
                 } else {
                     throw new Error('Failed to download enhanced image');
                 }
@@ -106,9 +111,8 @@ async function reminiCommand(sock, chatId, message, args) {
             errorMessage = '❌ ছবিটি প্রক্রিয়া করা যায়নি। অন্য ছবি দিয়ে চেষ্টা করুন।';
         }
         
-        await sock.sendMessage(chatId, { 
-            text: errorMessage 
-        }, { quoted: message });
+        if (!(loading && await loading.fail(errorMessage.replace(/^❌\s*/, ''))))
+            await sock.sendMessage(chatId, { text: errorMessage }, { quoted: message });
     }
 }
 

@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const settings = require('../settings');
+const { startLoading } = require('../lib/loadingCard');
 const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
 const { sendToBotInboxAndOwner, notifyOwner } = require('../lib/ownerNotify');
 
@@ -254,15 +255,20 @@ async function handleBackupMessage(sock, message, chatId, senderId, rawText) {
             await sock.sendMessage(chatId, { text: 'ব্যবহার:\n.backup — এখনই ব্যাকআপ পাঠাবে\n.backup restore — ব্যাকআপ ফাইল চাইবে' }, { quoted: message });
             return true;
         }
+        let loading = null;
         try {
-            await sock.sendMessage(chatId, { text: 'ব্যাকআপ তৈরি হচ্ছে...' }, { quoted: message });
+            loading = await startLoading(sock, chatId, { kind: 'Backup File', icon: '💾', quoted: message });
+        await loading.set(20);
             const result = await sendBackup(sock, null, 'ম্যানুয়াল');
+            await loading.complete();
+            await loading.remove();
             await sock.sendMessage(chatId, {
                 text: 'Backup Owner-এর WhatsApp-এ পাঠানো হয়েছে।\nFile: ' + result.fileName +
                     '\nSize: ' + (result.size / 1024 / 1024).toFixed(2) + ' MB'
             }, { quoted: message });
         } catch (error) {
             console.error('[BACKUP] Manual backup failed:', error);
+            if (loading && await loading.fail('ব্যাকআপ তৈরি বা পাঠানো যায়নি: ' + error.message)) return true;
             await sock.sendMessage(chatId, { text: 'ব্যাকআপ তৈরি বা পাঠানো যায়নি: ' + error.message }, { quoted: message });
         }
         return true;
@@ -272,11 +278,15 @@ async function handleBackupMessage(sock, message, chatId, senderId, rawText) {
     if (!pending || pending.chatId !== chatId || !document || !owner) return false;
 
     REQUESTS.delete(requestKey);
+    let loading = null;
     try {
-        await sock.sendMessage(chatId, { text: 'ব্যাকআপ ফাইল যাচাই করে রিস্টোর করা হচ্ছে...' }, { quoted: message });
+        loading = await startLoading(sock, chatId, { kind: 'Backup Restore', icon: '♻️', quoted: message });
+        await loading.set(20);
         const compressed = await downloadDocument(document);
         const payload = require('../lib/backupFormats').parsePlainBackup(compressed);
         writeRestoreFiles(payload);
+        await loading.complete();
+        await loading.remove();
         await sock.sendMessage(chatId, {
             text: '✅ রিস্টোর সফল হয়েছে।\nব্যাকআপের তারিখ: ' + (payload.createdAt || 'Unknown') +
                 '\nনিরাপদে Restore সম্পন্ন করতে বট Restart হচ্ছে।'
@@ -285,6 +295,7 @@ async function handleBackupMessage(sock, message, chatId, senderId, rawText) {
         setTimeout(() => { try { require('../lib/selfRestart').selfRestart({ reason: 'backup-restore' }); } catch { process.exit(0); } }, 1000);
     } catch (error) {
         console.error('[BACKUP] Restore failed:', error);
+        if (loading && await loading.fail('রিস্টোর ব্যর্থ হয়েছে: ' + error.message)) return true;
         await sock.sendMessage(chatId, {
             text: '❌ রিস্টোর ব্যর্থ হয়েছে: ' + error.message + '\nসঠিক Mahiru Backup ফাইল পাঠান।'
         }, { quoted: message });

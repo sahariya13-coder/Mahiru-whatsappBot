@@ -3,6 +3,7 @@ const settings = require('../settings');
 const APIs = require('../lib/api');
 const { fetchWhatsAppVideoFile, slideshowToWhatsAppVideo } = require('../lib/waVideo');
 const fileRule = require('../lib/fileRule');
+const { startLoading } = require('../lib/loadingCard');
 
 const processedMessages = new Set();
 
@@ -103,6 +104,7 @@ async function resolveTikTok(url) {
 }
 
 async function tiktokCommand(sock, chatId, message) {
+  let loading = null;
   try {
     if (processedMessages.has(message.key.id)) return;
     processedMessages.add(message.key.id);
@@ -127,18 +129,22 @@ async function tiktokCommand(sock, chatId, message) {
       );
     }
 
-    await sock.sendMessage(chatId, { react: { text: '🔄', key: message.key } });
-
+    loading = await startLoading(sock, chatId, { kind: 'TikTok Video', icon: '🎬', quoted: message });
+        await loading.set(20);
     const dl = await resolveTikTok(url);
+    await loading.set(20);
     if (dl.images?.length && !dl.download) {
+      await loading.set(50);
       const video = await slideshowToWhatsAppVideo(dl.images, dl.audio || null, TT_HEADERS);
+      await loading.complete();
       await sock.sendMessage(chatId,
         fileRule.waContent({ buffer: video, size: video.length, mime: 'video/mp4',
           fileName: 'tiktok.mp4', caption: captionFor(dl.title) }),
         { quoted: message });
     } else if (dl.download) {
       // Boro hoileo file-i (document), link na (Msk file rule)
-      const f = await fetchWhatsAppVideoFile(dl.download, TT_HEADERS);
+      const f = await fetchWhatsAppVideoFile(dl.download, TT_HEADERS, { onProgress: (b, total) => loading.setBytes(b, total, 20, 88), onStage: () => loading.set(92) });
+      await loading.complete();
       try {
         await sock.sendMessage(chatId,
           fileRule.waContent({ filePath: f.path, size: f.size, mime: 'video/mp4',
@@ -148,8 +154,10 @@ async function tiktokCommand(sock, chatId, message) {
     } else {
       throw new Error('Invalid download response');
     }
+    await loading.remove();
   } catch (err) {
     console.error('[tiktok]', err?.message || err);
+    if (loading && await loading.fail('TikTok ভিডিও ডাউনলোড করা যায়নি। অন্য লিংক দিয়ে চেষ্টা করুন।')) return;
     await sock.sendMessage(
       chatId,
       { text: '❌ TikTok ভিডিও ডাউনলোড করা যায়নি। অন্য লিংক দিয়ে চেষ্টা করুন।' },

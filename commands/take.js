@@ -3,6 +3,7 @@ const path = require('path');
 const { downloadMediaMessage } = require('@whiskeysockets/baileys');
 const webp = require('node-webpmux');
 const crypto = require('crypto');
+const { startLoading } = require('../lib/loadingCard');
 
 async function takeCommand(sock, chatId, message, args) {
     try {
@@ -16,8 +17,10 @@ async function takeCommand(sock, chatId, message, args) {
         // Get the packname from args or use default
         const packname = args.join(' ') || 'Mahiru Shiina';
 
+        let loading = null;
         try {
-            // Download the sticker
+            loading = await startLoading(sock, chatId, { kind: 'Sticker Pack', icon: '🏷️', quoted: message });
+        await loading.set(20);
             const stickerBuffer = await downloadMediaMessage(
                 {
                     key: message.message.extendedTextMessage.contextInfo.stanzaId,
@@ -60,15 +63,17 @@ async function takeCommand(sock, chatId, message, args) {
             // Get the final buffer with metadata
             const finalBuffer = await img.save(null);
 
-            // Send the sticker
+            await loading.complete();
             await sock.sendMessage(chatId, {
                 sticker: finalBuffer
             }, {
                 quoted: message
             });
+            await loading.remove();
 
         } catch (error) {
             console.error('Sticker processing error:', error);
+            if (loading && await loading.fail('স্টিকার প্রক্রিয়া করতে সমস্যা হয়েছে')) return;
             await sock.sendMessage(chatId, { text: '❌ স্টিকার প্রক্রিয়া করতে সমস্যা হয়েছে' });
         }
 

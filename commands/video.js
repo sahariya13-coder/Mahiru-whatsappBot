@@ -60,14 +60,14 @@ async function probeSize(url) {
   return 0;
 }
 
-async function downloadWithRetry(name, candidate) {
+async function downloadWithRetry(name, candidate, onProgress) {
   const download = typeof candidate === 'string' ? candidate : candidate.url;
   const audioUrl = typeof candidate === 'string' ? null : candidate.audioUrl;
   // Retry a closed CDN connection once, then continue to the next candidate.
   let lastError;
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      const file = await fetchWhatsAppVideoFile(download, {}, { audioUrl });
+      const file = await fetchWhatsAppVideoFile(download, {}, { audioUrl, onProgress, onStage: (n) => onProgress?.(0, 0, 'stage:' + n) });
       console.log('[video] Downloaded via ' + name + (attempt > 1 ? ' (retry)' : ''));
       return file;
     } catch (error) {
@@ -79,7 +79,7 @@ async function downloadWithRetry(name, candidate) {
   throw lastError || new Error('Video transfer failed');
 }
 
-async function resolveVideo(videoUrl) {
+async function resolveVideo(videoUrl, onProgress) {
   const steps = [
     ['Mahiru YouTube API', async () => {
       const result = await youtubeApi.getFormats(videoUrl);
@@ -149,7 +149,7 @@ async function resolveVideo(videoUrl) {
         }
         let file;
         try {
-          file = await downloadWithRetry(name, candidate);
+          file = await downloadWithRetry(name, candidate, onProgress);
         } catch (error) {
           lastError = error;
           if (hasNext) continue;
@@ -173,7 +173,7 @@ async function resolveVideo(videoUrl) {
         return { title: result.title || 'Video', file, provider: name };
       }
       if (fallbackCandidate) {
-        const file = await downloadWithRetry(name, fallbackCandidate);
+        const file = await downloadWithRetry(name, fallbackCandidate, onProgress);
         return { title: result.title || 'Video', file, provider: name };
       }
       throw lastError || new Error('Video transfer failed');
@@ -241,8 +241,14 @@ async function videoCommand(sock, chatId, message) {
       imageUrl: preview.thumbnail, info: formatInfo(preview),
       kind: 'Video', quoted: message,
     });
+        await loading.set(20);
 
-    const dl = await resolveVideo(videoUrl);
+    await loading.set(15);
+    const dl = await resolveVideo(videoUrl, (bytes, total, part) => {
+        if (String(part).startsWith('stage:')) loading.set(Number(String(part).slice(6)));
+        else if (part === 'audio') loading.setBytes(bytes, total, 80, 90);
+        else loading.setBytes(bytes, total, 15, 80);
+    });
     await loading.complete();
     const botName = settings.botName || 'Mahiru Shiina';
     const title = dl.title || preview.title || 'Video';

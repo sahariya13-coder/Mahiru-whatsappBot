@@ -1,4 +1,5 @@
 const axios = require('axios');
+const { startLoading } = require('../lib/loadingCard');
 const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
 const { uploadImage } = require('../lib/uploadImage');
 
@@ -31,6 +32,7 @@ module.exports = {
     category: 'general',
     desc: 'Remove background from images',
     async exec(sock, message, args) {
+        let loading = null;
         try {
             const chatId = message.key.remoteJid;
             let imageUrl = null;
@@ -57,6 +59,8 @@ module.exports = {
             }
 
         
+            loading = await startLoading(sock, chatId, { kind: 'RemoveBG Image', icon: '✨', imageUrl, quoted: message });
+        await loading.set(20);
             // Call the remove background API
             const apiUrl = `https://api.siputzx.my.id/api/iloveimg/removebg?image=${encodeURIComponent(imageUrl)}`;
             
@@ -69,11 +73,12 @@ module.exports = {
             });
 
             if (response.status === 200 && response.data) {
-                // Send the processed image
+                await loading.complete();
                 await sock.sendMessage(chatId, {
                     image: response.data,
                     caption: '✨ *ছবির ব্যাকগ্রাউন্ড সফলভাবে সরানো হয়েছে!*\n\n𝗣𝗥𝗢𝗖𝗘𝗦𝗦𝗘𝗗 𝗕𝗬 *Mahiru*'
                 }, { quoted: message });
+                await loading.remove();
             } else {
                 throw new Error('Failed to process image');
             }
@@ -95,9 +100,8 @@ module.exports = {
                 errorMessage = '🌐 নেটওয়ার্কে সমস্যা হয়েছে। ইন্টারনেট সংযোগ পরীক্ষা করুন।';
             }
             
-            await sock.sendMessage(chatId, { 
-                text: errorMessage 
-            }, { quoted: message });
+            if (!(loading && await loading.fail(errorMessage.replace(/^❌\s*/, ''))))
+                await sock.sendMessage(chatId, { text: errorMessage }, { quoted: message });
         }
     }
 };

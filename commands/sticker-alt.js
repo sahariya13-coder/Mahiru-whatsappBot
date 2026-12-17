@@ -1,8 +1,10 @@
 const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
 const { exec } = require('child_process');
 const fs = require('fs');
+const { startLoading } = require('../lib/loadingCard');
 
 async function stickerCommand(sock, chatId, message) {
+    let loading = null;
     try {
         const quotedMsg = message.message.extendedTextMessage?.contextInfo?.quotedMessage;
         if (!quotedMsg) {
@@ -16,6 +18,8 @@ async function stickerCommand(sock, chatId, message) {
             return;
         }
 
+        loading = await startLoading(sock, chatId, { kind: 'Sticker', icon: '🏷️', quoted: message });
+        await loading.set(20);
         const stream = await downloadContentFromMessage(quotedMsg[type], type.split('Message')[0]);
         let buffer = Buffer.from([]);
         for await (const chunk of stream) {
@@ -44,9 +48,9 @@ async function stickerCommand(sock, chatId, message) {
             });
         });
 
-        await sock.sendMessage(chatId, { 
-            sticker: fs.readFileSync(tempOutput) 
-        });
+        await loading.complete();
+        await sock.sendMessage(chatId, { sticker: fs.readFileSync(tempOutput) });
+        await loading.remove();
 
         // Cleanup
         fs.unlinkSync(tempInput);
@@ -54,6 +58,7 @@ async function stickerCommand(sock, chatId, message) {
 
     } catch (error) {
         console.error('Error in sticker command:', error);
+        if (loading && await loading.fail('স্টিকার তৈরি করা যায়নি!')) return;
         await sock.sendMessage(chatId, { text: 'স্টিকার তৈরি করা যায়নি!' });
     }
 }

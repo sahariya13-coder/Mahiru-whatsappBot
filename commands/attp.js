@@ -2,6 +2,7 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { writeExifImg, writeExifVid } = require('../lib/exif');
+const { startLoading } = require('../lib/loadingCard');
 
 async function attpCommand(sock, chatId, message) {
     const userMessage = message.message.conversation || message.message.extendedTextMessage?.text || '';
@@ -12,14 +13,20 @@ async function attpCommand(sock, chatId, message) {
         return;
     }
 
+    let loading = null;
     try {
+        loading = await startLoading(sock, chatId, { kind: 'ATTP Sticker', icon: '🏷️', quoted: message });
+        await loading.set(20);
         const mp4Buffer = await renderBlinkingVideoWithFfmpeg(text);
         const webpPath = await writeExifVid(mp4Buffer, { packname: 'Mahiru Shiina' });
         const webpBuffer = fs.readFileSync(webpPath);
         try { fs.unlinkSync(webpPath) } catch (_) {}
+        await loading.complete();
         await sock.sendMessage(chatId, { sticker: webpBuffer }, { quoted: message });
+        await loading.remove();
     } catch (error) {
         console.error('Error generating local sticker:', error);
+        if (loading && await loading.fail('স্টিকার তৈরি করা যায়নি।')) return;
         await sock.sendMessage(chatId, { text: 'স্টিকার তৈরি করা যায়নি।' }, { quoted: message });
     }
 }

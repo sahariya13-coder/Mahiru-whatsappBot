@@ -165,12 +165,16 @@ async function songCommand(sock, chatId, message, commandText = '') {
       imageUrl: thumbnail, info: songCaption,
       kind: 'Audio', quoted: message,
     });
+        await loading.set(20);
 
+    await loading.set(20);
     const audio = await getAudioDownload(video.url);
-    await loading.complete();
+    await loading.set(35);
     // Boro hoileo file-i (document), link na (Msk file rule)
     await require('../lib/fileRule').sendUrlAsWaFile(sock, chatId, audio.url, {
       mime: 'audio/mpeg', caption: songCaption, quoted: message,
+      onProgress: (b, total) => loading.setBytes(b, total, 35, 92),
+      onBeforeSend: () => loading.complete(),
       fileName: (String(audio.title || video.title || 'Mahiru-Song')
         .replace(/[^\w\s-]/g, '').trim().slice(0, 80) || 'Mahiru-Song') + '.mp3',
     });

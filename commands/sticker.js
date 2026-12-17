@@ -5,6 +5,7 @@ const path = require('path');
 const settings = require('../settings');
 const webp = require('node-webpmux');
 const crypto = require('crypto');
+const { startLoading } = require('../lib/loadingCard');
 
 async function stickerCommand(sock, chatId, message) {
     // The message that will be quoted in the reply.
@@ -39,7 +40,10 @@ async function stickerCommand(sock, chatId, message) {
         return;
     }
 
+    let loading = null;
     try {
+        loading = await startLoading(sock, chatId, { kind: 'Sticker', icon: '🏷️', quoted: messageToQuote });
+        await loading.set(20);
         const mediaBuffer = await downloadMediaMessage(targetMessage, 'buffer', {}, { 
             logger: undefined, 
             reuploadRequest: sock.updateMediaMessage 
@@ -183,10 +187,9 @@ async function stickerCommand(sock, chatId, message) {
             } catch {}
         }
 
-        // Send the sticker
-        await sock.sendMessage(chatId, { 
-            sticker: finalBuffer
-        },{ quoted: messageToQuote });
+        await loading.complete();
+        await sock.sendMessage(chatId, { sticker: finalBuffer },{ quoted: messageToQuote });
+        await loading.remove();
 
         // Cleanup temp files
         try {
@@ -198,6 +201,7 @@ async function stickerCommand(sock, chatId, message) {
 
     } catch (error) {
         console.error('Error in sticker command:', error);
+        if (loading && await loading.fail('স্টিকার তৈরি করা যায়নি! পরে আবার চেষ্টা করুন।')) return;
         await sock.sendMessage(chatId, { 
             text: 'স্টিকার তৈরি করা যায়নি! পরে আবার চেষ্টা করুন।',
             contextInfo: {

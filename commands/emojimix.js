@@ -4,6 +4,7 @@
  * Optional ENV: TENOR_API_KEY (falls back to free Emoji Kitchen endpoint if unset)
  */
 const fs = require('fs');
+const { startLoading } = require('../lib/loadingCard');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
@@ -86,6 +87,7 @@ async function fetchEmojiMixImage(emoji1, emoji2) {
 }
 
 async function emojimixCommand(sock, chatId, msg) {
+    let loading = null;
     const uid = `${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const tmpDir = path.join(os.tmpdir(), 'mahiru_emix');
     const tempFile = path.join(tmpDir, `emix_in_${uid}.png`);
@@ -116,11 +118,11 @@ async function emojimixCommand(sock, chatId, msg) {
             return;
         }
 
+        loading = await startLoading(sock, chatId, { kind: 'Emoji Mix Sticker', icon: '🏷️', quoted: msg });
+        await loading.set(20);
         const imageBuffer = await fetchEmojiMixImage(emoji1, emoji2);
         if (!imageBuffer) {
-            await sock.sendMessage(chatId, {
-                text: '❌ এই দুটি ইমোজি মিক্স করা যাচ্ছে না! অন্য দুটি সাধারণ ইমোজি দিয়ে চেষ্টা করুন (যেমন: `.emix 😎+🥰`)।'
-            }, { quoted: msg });
+            await loading.fail('এই দুটি ইমোজি মিক্স করা যাচ্ছে না! অন্য দুটি সাধারণ ইমোজি দিয়ে চেষ্টা করুন।');
             return;
         }
 
@@ -156,9 +158,12 @@ async function emojimixCommand(sock, chatId, msg) {
             } catch {}
         }
 
+        await loading.complete();
         await sock.sendMessage(chatId, { sticker: stickerBuffer }, { quoted: msg });
+        await loading.remove();
     } catch (error) {
         console.error('Error in emojimix command:', error?.message || error);
+        if (loading && await loading.fail('ইমোজি মিক্স করা যায়নি! সঠিক ইমোজি দিয়ে চেষ্টা করুন।')) return;
         await sock.sendMessage(chatId, {
             text: '❌ ইমোজি মিক্স করা যায়নি! সঠিক ইমোজি দিয়ে চেষ্টা করুন।\nউদাহরণ: `.emix 😎+🥰`'
         }, { quoted: msg });

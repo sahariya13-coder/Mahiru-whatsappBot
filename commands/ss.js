@@ -1,4 +1,5 @@
 const fetch = require('node-fetch');
+const { startLoading } = require('../lib/loadingCard');
 
 async function handleSsCommand(sock, chatId, message, match) {
     if (!match) {
@@ -9,8 +10,8 @@ async function handleSsCommand(sock, chatId, message, match) {
         return;
     }
 
+    let loading = null;
     try {
-        // Show typing indicator
         await sock.presenceSubscribe(chatId);
         await sock.sendPresenceUpdate('composing', chatId);
 
@@ -25,6 +26,8 @@ async function handleSsCommand(sock, chatId, message, match) {
             });
         }
 
+        loading = await startLoading(sock, chatId, { kind: 'Website Screenshot', icon: '📸', quoted: message });
+        await loading.set(20);
         // Call the API
         const apiUrl = `https://api.siputzx.my.id/api/tools/ssweb?url=${encodeURIComponent(url)}&theme=light&device=desktop`;
         const response = await fetch(apiUrl, { headers: { 'accept': '*/*' } });
@@ -36,15 +39,16 @@ async function handleSsCommand(sock, chatId, message, match) {
         // Get the image buffer
         const imageBuffer = await response.buffer();
 
-        // Send the screenshot
+        await loading.complete();
         await sock.sendMessage(chatId, {
             image: imageBuffer,
         }, {
             quoted: message
         });
-
+        await loading.remove();
     } catch (error) {
         console.error('❌ Error in ss command:', error);
+        if (loading && await loading.fail('স্ক্রিনশট নেওয়া যায়নি। কয়েক মিনিট পর আবার চেষ্টা করুন।')) return;
         await sock.sendMessage(chatId, {
             text: '❌ স্ক্রিনশট নেওয়া যায়নি। কয়েক মিনিট পর আবার চেষ্টা করুন।\n\nসম্ভাব্য কারণ:\n• ভুল লিংক\n• ওয়েবসাইট স্ক্রিনশট নেওয়া বন্ধ রেখেছে\n• ওয়েবসাইটটি বন্ধ\n• API সেবা সাময়িকভাবে অচল',
             quoted: message

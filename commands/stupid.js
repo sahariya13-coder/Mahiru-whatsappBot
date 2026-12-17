@@ -1,8 +1,12 @@
 const fetch = require('node-fetch');
+const { startLoading } = require('../lib/loadingCard');
 const { formatUserLabel } = require('../lib/displayName');
 
 async function stupidCommand(sock, chatId, quotedMsg, mentionedJid, sender, args) {
+    let loading = null;
     try {
+        loading = await startLoading(sock, chatId, { kind: 'Stupid Card', icon: '🎨' });
+        await loading.set(20);
         // Determine the target user
         let who = quotedMsg 
             ? quotedMsg.sender 
@@ -36,14 +40,16 @@ async function stupidCommand(sock, chatId, quotedMsg, mentionedJid, sender, args
         const whoLabel = await formatUserLabel(sock, who, { chatId });
 
         // Send the image with caption
+        await loading.complete();
         await sock.sendMessage(chatId, {
             image: imageBuffer,
             caption: `*${whoLabel.label}*`,
             mentions: whoLabel.mentions.length ? whoLabel.mentions : [who]
         });
-
+        await loading.remove();
     } catch (error) {
         console.error('Error in stupid command:', error);
+        if (loading && await loading.fail('কার্ড তৈরি করা যায়নি। পরে আবার চেষ্টা করুন!')) return;
         await sock.sendMessage(chatId, { 
             text: '❌ কার্ড তৈরি করা যায়নি। পরে আবার চেষ্টা করুন!'
         });

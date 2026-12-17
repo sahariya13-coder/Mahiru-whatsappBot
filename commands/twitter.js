@@ -1,4 +1,5 @@
 const axios = require('axios');
+const { startLoading } = require('../lib/loadingCard');
 const settings = require('../settings');
 const APIs = require('../lib/api');
 
@@ -36,32 +37,39 @@ function pickBestVideo(videos) {
   return scored[0];
 }
 
-async function sendVideo(sock, chatId, message, videoUrl, quality) {
+async function sendVideo(sock, chatId, message, videoUrl, quality, loading) {
   const fileRule = require('../lib/fileRule');
   await fileRule.sendUrlAsWaFile(sock, chatId, videoUrl, {
     mime: 'video/mp4', fileName: 'twitter-video.mp4', caption: caption(quality),
     quoted: message,
+    onProgress: (b, total) => loading?.setBytes(b, total, 20, 92),
+    onBeforeSend: () => loading?.complete(),
     headers: { 'User-Agent': APIs.UA, Accept: 'application/json', Referer: 'https://x.com/' },
   });
 }
 
-async function sendImage(sock, chatId, message, imageUrl) {
+async function sendImage(sock, chatId, message, imageUrl, loading) {
   const fileRule = require('../lib/fileRule');
   await fileRule.sendUrlAsWaFile(sock, chatId, imageUrl, {
     mime: 'image/jpeg', fileName: 'twitter-image.jpg', caption: caption(),
-    quoted: message, headers: { 'User-Agent': APIs.UA, Referer: 'https://x.com/' },
+    quoted: message,
+    onProgress: (b, total) => loading?.setBytes(b, total, 20, 92),
+    onBeforeSend: () => loading?.complete(), headers: { 'User-Agent': APIs.UA, Referer: 'https://x.com/' },
   });
 }
 
-async function sendAudio(sock, chatId, message, audioUrl) {
+async function sendAudio(sock, chatId, message, audioUrl, loading) {
   const fileRule = require('../lib/fileRule');
   await fileRule.sendUrlAsWaFile(sock, chatId, audioUrl, {
     mime: 'audio/mpeg', fileName: 'twitter_audio.mp3', caption: caption('128kbps MP3'),
-    quoted: message, headers: { 'User-Agent': APIs.UA },
+    quoted: message,
+    onProgress: (b, total) => loading?.setBytes(b, total, 20, 92),
+    onBeforeSend: () => loading?.complete(), headers: { 'User-Agent': APIs.UA },
   });
 }
 
 async function twitterCommand(sock, chatId, message) {
+  let loading = null;
   try {
     if (processedMessages.has(message.key.id)) return;
     processedMessages.add(message.key.id);
@@ -87,31 +95,32 @@ async function twitterCommand(sock, chatId, message) {
       );
     }
 
-    await sock.sendMessage(chatId, { react: { text: '🔄', key: message.key } });
-
+    loading = await startLoading(sock, chatId, { kind: 'Twitter / X Media', icon: '🐦', quoted: message });
+        await loading.set(20);
     const media = await resolveMedia(url);
+    await loading.set(20);
     const best = pickBestVideo(media.videos);
 
     if (best) {
-      await sendVideo(sock, chatId, message, best.url, best.quality);
+      await sendVideo(sock, chatId, message, best.url, best.quality, loading);
+      await loading.remove();
       return;
     }
     if (media.thumbnail) {
-      await sendImage(sock, chatId, message, media.thumbnail);
+      await sendImage(sock, chatId, message, media.thumbnail, loading);
+      await loading.remove();
       return;
     }
     if (media.mp3Url) {
-      await sendAudio(sock, chatId, message, media.mp3Url);
+      await sendAudio(sock, chatId, message, media.mp3Url, loading);
+      await loading.remove();
       return;
     }
 
-    await sock.sendMessage(
-      chatId,
-      { text: '❌ এই পোস্টে ডাউনলোডযোগ্য মিডিয়া পাওয়া যায়নি।' },
-      { quoted: message }
-    );
+    await loading.fail('এই পোস্টে ডাউনলোডযোগ্য মিডিয়া পাওয়া যায়নি।');
   } catch (err) {
     console.error('[twitter]', err?.message || err);
+    if (loading && await loading.fail('Twitter / X থেকে ডাউনলোড করা যায়নি। অন্য লিংক দিয়ে চেষ্টা করুন।')) return;
     await sock.sendMessage(
       chatId,
       { text: '❌ Twitter / X থেকে ডাউনলোড করা যায়নি। অন্য লিংক দিয়ে চেষ্টা করুন।' },

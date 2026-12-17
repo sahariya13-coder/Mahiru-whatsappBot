@@ -3,18 +3,25 @@
  * Group/inbox দুইটাতেই চলবে, main/sub দুইটাতেই (system command না).
  * Message-এ source নাম/link নাই — শুধু নাম/version/size + file. */
 const apk = require('../lib/apkDownloader');
+const { startLoading } = require('../lib/loadingCard');
 
 async function apkCommand(sock, chatId, message, query) {
     const q = String(query || '').trim();
     const send = (text) => sock.sendMessage(chatId, { text }, message ? { quoted: message } : undefined);
     if (!q) return send('📱 APK-র নাম লিখো, যেমন:\n.apk WhatsApp\n.apk VLC');
-    await send(`📱 *${q}* খুঁজতাছি...`);
+    const loading = await startLoading(sock, chatId, { kind: 'APK File', icon: '📱', info: '📱 *' + q + '*', quoted: message });
+        await loading.set(20);
+        await loading.set(20);
     let r = null;
     try { r = await apk.searchApk(q); } catch { r = null; }
-    if (!r) return send(`❌ *${q}* নামে কোনো APK পাওয়া যায় নাই।\nনামটা ঠিক কইরা আবার try করো, যেমন .apk WhatsApp`);
+    if (!r) { await loading.fail(`*${q}* নামে কোনো APK পাওয়া যায় নাই। নামটা ঠিক কইরা আবার try করো, যেমন .apk WhatsApp`); return; }
     try {
-        return await apk.sendApk(sock, chatId, r, { message });
+        await loading.set(20);
+        const sentApk = await apk.sendApk(sock, chatId, r, { message, onProgress: (b, total) => loading.setBytes(b, total, 20, 92), onBeforeSend: () => loading.complete() });
+        await loading.remove();
+        return sentApk;
     } catch (e) {
+        await loading.remove();
         // Link কখনোই না (Msk) — বড় হইলেও file, fail হইলে error জানাও
         if (/apk-too-big/.test(e?.message || ''))
             return send(apk.apkCaption(r) + '\n\n❌ File 2GB-এর বেশি — WhatsApp-এ এত বড় file পাঠানো যায় না।');
