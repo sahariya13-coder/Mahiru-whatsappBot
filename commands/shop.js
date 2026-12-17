@@ -312,7 +312,7 @@ async function sendCatalog(sock, chatId, message, senderId, senderCands) {
     try {
       const { sendInteractiveCard } = require('../lib/buttonEngine');
       sent = await sendInteractiveCard(sock, chatId, {
-        body: shop.catalogText(),
+        body: shop.catalogText().replace(/^🛒 \*Catalog\*\n/, ''),
         footer: 'Mahiru Shiina • MSK',
         headerTitle: '🛒 Catalog',
         headerSubtitle: 'Item select করুন',

@@ -42,7 +42,7 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     const it = shop.addItem('Paid File | 100 | 1 মাস | Bypass সহ'); assert.strictEqual(it.duration, '1 মাস', 'duration save nai');
     assert(it && it.price === 100 && it.name.includes('Paid File'));
     shop.addItem('Bypass File | 50');
-    assert(shop.catalogText().includes('1. *Paid File') && shop.catalogText().includes('100 টাকা') && shop.catalogText().includes('⏰ 1 মাস'), 'catalog time nai');
+    assert(shop.catalogText().includes('*1. Paid File') && shop.catalogText().includes('100 টাকা') && shop.catalogText().includes('⏰ 1 মাস'), 'catalog time nai');
     const edited = shop.editItem(0, 'Paid File | 120 | 1 মাস | Bypass সহ');
     assert.strictEqual(edited.price, 120, 'dam edit nai');
     // buyer number pick -> order pending
