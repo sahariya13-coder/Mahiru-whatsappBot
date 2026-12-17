@@ -766,8 +766,10 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
             // media forward and text notice stay others-only below.
             if (!message.key.fromMe || isViewOnce || (voInfo.emptyShell && message.key.isViewOnce)) {
                 if (!message.key.fromMe) tgExtra.addXp(senderId, message.pushName || '', 5);
-                const mf = tgExtra.getMediaForward();
-                const mfAllowed = mf.enabled && (mf.scope === 'all' || (mf.scope === 'group') === isGroup) && chatId !== 'status@broadcast';
+                // Message Notice toggle (Msk 2026-12-17): inbox/group
+                // alada ON/OFF, per-bot scoped file. Shudhu message
+                // notice; reply/order/error ei gate-e na.
+                const mfAllowed = tgExtra.messageNoticeAllowed(isGroup) && chatId !== 'status@broadcast';
                 // Empty shell: content withheld/pending. Wait for the real
                 // content (same id); notice only if it never arrives.
                 const shellKey = chatId + '|' + message.key.id;

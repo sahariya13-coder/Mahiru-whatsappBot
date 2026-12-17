@@ -60,14 +60,16 @@ for (const a of ['update', 'update_yes', 'restart', 'restart_yes', 'mainpower',
     'fullrestore', 'owner', 'sudolist', 'addsudo', 'pair',
     'pairmode', 'tgadmins', 'sublimitmenu', 'x:backupmenu', 'x:backuptime:21',
     'x:backuptoggle', 'x:restorefile:0', 'x:announce:0', 'x:alerttoggle:mention',
-    'x:cooldown', 'x:nighttoggle', 'x:pwnow', 'x:mediafwdtoggle',
+    'x:cooldown', 'x:nighttoggle', 'x:pwnow',
     'x:groupnoticestoggle', 'x:joinleavetoggle', 'x:hatoggle', 'x:ratoggle',
     'x:language', 'x:subcontrol']) {
     assert(!allow(a), 'Telegram sub-e locked thaka uchit: ' + a);
 }
 // Nijer bot-er Telegram screen cholbe
 for (const a of ['subctx:3:inbox', 'subctx:3:toggles', 'subctx:3:mode',
-    'mybackup:3', 'subpairmode:3', 'subrestart:3', 'sublogout:3', 'x:fun']) {
+    'mybackup:3', 'subpairmode:3', 'subrestart:3', 'sublogout:3', 'x:fun',
+    // Message Notice (2026-12-17): nijer bot-er inbox/group notice toggle
+    'x:mediafwd', 'x:msgnotice:inbox', 'x:msgnotice:group']) {
     assert(allow(a), 'Telegram nijer bot chola uchit: ' + a);
 }
 // Help: normal user help-e system sub-e cholbe na bola ache, update item nai
