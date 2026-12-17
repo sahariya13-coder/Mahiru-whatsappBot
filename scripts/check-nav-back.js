@@ -31,8 +31,20 @@ const lastText = () => String(sent[sent.length - 1]?.body?.text || sent[sent.len
     try {
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(file, JSON.stringify({ enabled: true }));
+        // Cold start / old message theke soja list screen (Msk
+        // 2026-12-17 live: Shadow Admin, Payment Verify Back soja
+        // main menu): history nai tobu Back category list-e jabe.
+        let r = await tc.handleTelegramUpdate(cb('shadowadmin'), deps);
+        assert.strictEqual(r.action, 'shadowadmin-list');
+        r = await tc.handleTelegramUpdate(cb('nav:back'), deps);
+        assert.strictEqual(r.action, 'mcat-whatsapp', 'shadow Back = WhatsApp list, main na: ' + lastText());
+        r = await tc.handleTelegramUpdate(cb('payments'), deps);
+        assert.strictEqual(r.action, 'payments-list');
+        r = await tc.handleTelegramUpdate(cb('nav:back'), deps);
+        assert.ok(lastText().includes('WhatsApp') && !lastText().includes('Payment Screenshot'),
+            'payment Back = WhatsApp list, main na: ' + lastText());
         // Deep navigation: Main -> Control -> All Toggles -> Call & PM
-        let r = await tc.handleTelegramUpdate(cb('menu'), deps);
+        r = await tc.handleTelegramUpdate(cb('menu'), deps);
         r = await tc.handleTelegramUpdate(cb('mcat:control'), deps);
         assert.ok(lastText().includes('Control'), 'control category: ' + lastText());
         r = await tc.handleTelegramUpdate(cb('toggles'), deps);
