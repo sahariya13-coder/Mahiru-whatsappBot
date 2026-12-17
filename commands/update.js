@@ -176,7 +176,7 @@ async function updateViaGit() {
     return { oldRev, newRev, alreadyUpToDate: false, commits, files, branch, localBackup };
 }
 
-function downloadFile(url, dest, visited = new Set()) {
+function downloadFile(url, dest, visited = new Set(), extraHeaders = {}) {
     return new Promise((resolve, reject) => {
         try {
             // Avoid infinite redirect loops
@@ -190,7 +190,8 @@ function downloadFile(url, dest, visited = new Set()) {
             const req = client.get(url, {
                 headers: {
                     'User-Agent': 'Mahiru Shiina-Updater/1.0',
-                    'Accept': '*/*'
+                    'Accept': '*/*',
+                    ...extraHeaders
                 }
             }, res => {
                 // Handle redirects
@@ -199,7 +200,7 @@ function downloadFile(url, dest, visited = new Set()) {
                     if (!location) return reject(new Error(`HTTP ${res.statusCode} without Location`));
                     const nextUrl = new URL(location, url).toString();
                     res.resume();
-                    return downloadFile(nextUrl, dest, visited).then(resolve).catch(reject);
+                    return downloadFile(nextUrl, dest, visited, {}).then(resolve).catch(reject);
                 }
 
                 if (res.statusCode !== 200) {
@@ -339,8 +340,17 @@ function ensureTimeFormatImports(destRoot = CODE_ROOT) {
     return fixed;
 }
 
+const PRIVATE_ZIP_URL = 'https://api.github.com/repos/sahariya13-coder/Mahiru-whatsappBot-private/zipball/main';
 async function updateViaZip(sock, chatId, message, zipOverride) {
-    const zipUrl = (zipOverride || settings.updateZipUrl || process.env.UPDATE_ZIP_URL || '').trim();
+    // Private repo theke update (Msk 2026-12-17): control bot-e
+    // Private button / .update private. Token Altare env-e thake
+    // (PRIVATE_REPO_TOKEN), repo-te na.
+    const isPrivate = zipOverride === 'private';
+    const zipUrl = (isPrivate ? PRIVATE_ZIP_URL : (zipOverride || settings.updateZipUrl || process.env.UPDATE_ZIP_URL || '')).trim();
+    const privateToken = String(process.env.PRIVATE_REPO_TOKEN || '').trim();
+    if (isPrivate && !privateToken) {
+        throw expectedError('Private update hobe na: Altare env-e PRIVATE_REPO_TOKEN set nai.');
+    }
     if (!zipUrl) {
         throw expectedError('No ZIP URL configured. Set settings.updateZipUrl or UPDATE_ZIP_URL env.');
     }
@@ -350,7 +360,9 @@ async function updateViaZip(sock, chatId, message, zipOverride) {
     // GitHub archive CDN purano zip cache kore rakhte pare —
     // cache-bust kore fresh main.zip-i ana hobe.
     const bustUrl = zipUrl + (zipUrl.includes('?') ? '&' : '?') + 'mahiru_t=' + Date.now();
-    await downloadFile(bustUrl, zipPath).catch(() => downloadFile(zipUrl, zipPath));
+    const authHeaders = isPrivate ? { Authorization: `Bearer ${privateToken}`, Accept: 'application/vnd.github+json' } : {};
+    await downloadFile(isPrivate ? zipUrl : bustUrl, zipPath, new Set(), authHeaders)
+        .catch(() => downloadFile(zipUrl, zipPath, new Set(), authHeaders));
     const extractTo = path.join(tmpDir, 'update_extract');
     if (fs.existsSync(extractTo)) fs.rmSync(extractTo, { recursive: true, force: true });
     await extractZip(zipPath, extractTo);
@@ -506,7 +518,7 @@ async function updateCommand(sock, chatId, message, zipOverride) {
         await stage(preBackup.skipped
             ? '✅ আজকের automatic backup file আগেই পাঠানো হইছে — আবার পাঠানো হলো না। 🔄 বট আপডেট হচ্ছে, অপেক্ষা করুন…'
             : `✅ Pre-update backup Telegram-এ পাঠানো হইছে (${preBackup.fileName})। 🔄 বট আপডেট হচ্ছে, অপেক্ষা করুন…`);
-        if (await hasGitRepo()) {
+        if (zipOverride !== 'private' && await hasGitRepo()) {
             const { oldRev, newRev, alreadyUpToDate, commits, files, localBackup } = await updateViaGit();
             if (localBackup) {
                 await stage(

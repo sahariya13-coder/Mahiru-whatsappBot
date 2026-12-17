@@ -1,0 +1,11 @@
+'use strict';
+const fs = require('fs'); const path = require('path'); const assert = require('assert');
+const upd = fs.readFileSync(path.join(__dirname, '..', 'commands', 'update.js'), 'utf8');
+const tg = fs.readFileSync(path.join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
+const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+assert(upd.includes('Mahiru-whatsappBot-private/zipball/main'), 'private zip url nai');
+assert(upd.includes('PRIVATE_REPO_TOKEN'), 'token env nai');
+assert(!/ghp_|github_pat_/.test(upd + tg + main), 'hardcoded token thaka jabe na');
+assert(tg.includes('update_private_yes') && tg.includes('🔒 Private Repo'), 'control button nai');
+assert(main.includes("parts[1] === 'private'"), '.update private nai');
+console.log('check-private-update PASS');

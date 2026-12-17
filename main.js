@@ -3519,7 +3519,7 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
 
             case userMessage.startsWith('.update'): {
                 const parts = rawText.trim().split(/\s+/);
-                const zipArg = parts[1] && parts[1].startsWith('http') ? parts[1] : '';
+                const zipArg = parts[1] === 'private' ? 'private' : (parts[1] && parts[1].startsWith('http') ? parts[1] : '');
                 await updateCommand(sock, chatId, message, zipArg);
                 commandExecuted = true;
                 break;
