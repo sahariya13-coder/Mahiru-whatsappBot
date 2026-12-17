@@ -135,6 +135,16 @@ async function shopProofHandle(sock, chatId, message, senderId, text, senderCand
     }
     return false;
   }
+  // Payment Receipt button tap (Msk 2026-12-17): payment-er
+  // screenshot chaibo.
+  if (/^payment (approved )?receipt$/i.test(t) && !media) {
+    const mine1 = shop.findPendingOrderByBuyer(senderId, senderCands, chatId);
+    if (mine1) {
+      await sock.sendMessage(chatId, { text: '🧾 Payment-এর screenshot পাঠান, তাহলেই receipt তৈরি হবে।' }, { quoted: msg });
+      return true;
+    }
+    return false;
+  }
   const idMatch = t.match(/MSK-\d+/i);
   let order = idMatch ? shop.getOrder(idMatch[0]) : null;
   const mine = shop.findPendingOrderByBuyer(senderId, senderCands, chatId);
