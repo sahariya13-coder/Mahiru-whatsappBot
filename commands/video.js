@@ -6,6 +6,7 @@ const { fetchWhatsAppVideoFile } = require('../lib/waVideo');
 const { snapytVideoCandidates } = require('../lib/snapyt');
 const fileRule = require('../lib/fileRule');
 const { hasAudioTrack } = require('../lib/videoFormat');
+const { startLoading } = require('../lib/loadingCard');
 
 function isYouTubeUrl(text) {
   return /youtube\.com|youtu\.be/i.test(text);
@@ -201,6 +202,7 @@ async function resolveSearch(query) {
 }
 
 async function videoCommand(sock, chatId, message) {
+  let loading = null;
   try {
     const text =
       message.message?.conversation || message.message?.extendedTextMessage?.text || '';
@@ -233,24 +235,15 @@ async function videoCommand(sock, chatId, message) {
       videoUrl = preview.url;
     }
 
-    if (preview.thumbnail) {
-      try {
-        await sock.sendMessage(chatId, {
-          image: { url: preview.thumbnail },
-          caption: formatInfo(preview) + '\n\nডাউনলোড হচ্ছে...'
-        }, { quoted: message });
-      } catch {
-        await sock.sendMessage(chatId, {
-          text: formatInfo(preview) + '\n\nডাউনলোড হচ্ছে...'
-        }, { quoted: message });
-      }
-    } else {
-      await sock.sendMessage(chatId, {
-        text: formatInfo(preview) + '\n\nডাউনলোড হচ্ছে...'
-      }, { quoted: message });
-    }
+    // Thumbnail + loading 1-100 edit (Msk 2026-12-17); 100 hole
+    // video asbe, tarpor thumbnail-soho loading delete
+    loading = await startLoading(sock, chatId, {
+      imageUrl: preview.thumbnail, info: formatInfo(preview),
+      kind: 'Video', quoted: message,
+    });
 
     const dl = await resolveVideo(videoUrl);
+    await loading.complete();
     const botName = settings.botName || 'Mahiru Shiina';
     const title = dl.title || preview.title || 'Video';
     const fileName = (title.replace(/[^\w\s-]/g, '').trim() || 'video') + '.mp4';
@@ -263,10 +256,13 @@ async function videoCommand(sock, chatId, message) {
         caption: '*' + title + '*\n\n> *_ডাউনলোড করেছে ' + botName + '_*',
       }), { quoted: message });
     } finally { dl.file.cleanup(); }
+    await loading.remove();
   } catch (err) {
     console.error('[video]', err?.message || err);
-    await sock.sendMessage(chatId, {
-      text: '❌ ডাউনলোড ব্যর্থ হয়েছে: ' + (err?.message || 'Unknown error')
+    const errText = 'ডাউনলোড ব্যর্থ হয়েছে: ' + (err?.message || 'Unknown error');
+    const shown = loading ? await loading.fail(errText) : false;
+    if (!shown) await sock.sendMessage(chatId, {
+      text: '❌ ' + errText
     }, { quoted: message });
   }
 }

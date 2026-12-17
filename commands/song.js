@@ -1,6 +1,7 @@
 const yts = require('yt-search');
 const api = require('../lib/api');
 const youtubeApi = require('../lib/mahiruYoutube');
+const { startLoading } = require('../lib/loadingCard');
 
 const songBusyChats = new Set();
 
@@ -127,6 +128,7 @@ async function songCommand(sock, chatId, message, commandText = '') {
   }
 
   songBusyChats.add(chatKey);
+  let loading = null;
   try {
     // commandText is supplied by main.js so transcribed voice commands are not lost.
     const raw = String(commandText ||
@@ -157,16 +159,15 @@ async function songCommand(sock, chatId, message, commandText = '') {
       '👀 Views: ' + fmtViews(video.views ?? video.viewCount ?? video.view_count) + '\n' +
       '✨ *Mahiru Shiina*';
 
-    if (thumbnail) {
-      await sock.sendMessage(chatId, {
-        image: { url: thumbnail },
-        caption: songCaption
-      }, { quoted: message });
-    } else {
-      await sock.sendMessage(chatId, { text: songCaption }, { quoted: message });
-    }
+    // Thumbnail + loading 1-100 edit (Msk 2026-12-17); 100 hole
+    // audio asbe, tarpor thumbnail-soho loading delete
+    loading = await startLoading(sock, chatId, {
+      imageUrl: thumbnail, info: songCaption,
+      kind: 'Audio', quoted: message,
+    });
 
     const audio = await getAudioDownload(video.url);
+    await loading.complete();
     // Boro hoileo file-i (document), link na (Msk file rule)
     await require('../lib/fileRule').sendUrlAsWaFile(sock, chatId, audio.url, {
       mime: 'audio/mpeg', caption: songCaption, quoted: message,
@@ -174,13 +175,16 @@ async function songCommand(sock, chatId, message, commandText = '') {
         .replace(/[^\w\s-]/g, '').trim().slice(0, 80) || 'Mahiru-Song') + '.mp3',
     });
 
+    await loading.remove();
     console.log('[song] Audio sent through API URL');
   } catch (error) {
     console.error('[song] Command failed:', error.message);
-    await sock.sendMessage(chatId, {
-      text: error.message === 'সব Audio API ব্যর্থ হয়েছে।'
-        ? '❌ সব Audio API এই মুহূর্তে কাজ করছে না। পরে আবার চেষ্টা করুন।'
-        : '❌ গান প্রসেস করা যায়নি: ' + String(error.message || 'Unknown error').slice(0, 180)
+    const errText = error.message === 'সব Audio API ব্যর্থ হয়েছে।'
+      ? 'সব Audio API এই মুহূর্তে কাজ করছে না। পরে আবার চেষ্টা করুন।'
+      : 'গান প্রসেস করা যায়নি: ' + String(error.message || 'Unknown error').slice(0, 180);
+    const shown = loading ? await loading.fail(errText) : false;
+    if (!shown) await sock.sendMessage(chatId, {
+      text: '❌ ' + errText
     }, { quoted: message });
   } finally {
     songBusyChats.delete(chatKey);
