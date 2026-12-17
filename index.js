@@ -874,6 +874,21 @@ async function createXeonBotInc() {
             // Fill join baseline for groups missing one, so the
             // first join after restart/.update is not seed-swallowed.
             if (waRegistered) require('./lib/joinTracker').seedAllGroups(XeonBotInc).catch(() => {});
+            // Update/restart confirm edit (Msk 2026-12-17): সম্পন্ন
+            // message-tai edit hoye connected dekhabe.
+            try {
+                const rn = require('./lib/restartNotice');
+                const notice = rn.readRestartNotice();
+                if (notice?.chatId && notice?.messageId) {
+                    await XeonBotInc.sendMessage(notice.chatId, {
+                        text: notice.kind === 'update'
+                            ? '✅ আপডেট সম্পন্ন, Restart সম্পন্ন, Bot Connected!'
+                            : '✅ Restart সম্পন্ন, Bot Connected!',
+                        edit: { remoteJid: notice.chatId, fromMe: true, id: notice.messageId },
+                    });
+                    rn.clearRestartNotice();
+                }
+            } catch (e) { console.error('[restart-notice] edit failed:', e?.message || e); }
             bootLog('WhatsApp connected (open)');
             console.log(chalk.yellow(`\n\n                  ${chalk.bold.blue(`[ ${global.botname || 'MAHIRU'} ]`)}\n\n`))
             console.log(chalk.cyan(`< ================================================== >`))

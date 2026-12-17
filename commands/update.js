@@ -527,10 +527,11 @@ async function updateCommand(sock, chatId, message, zipOverride) {
         }
         try {
             const v = require('../settings').version || '';
-            try { require('../lib/restartNotice').saveRestartNotice({ kind: 'update' }); } catch {}
-            // Final message edit na, fresh (Msk 2026-12-17: সম্পন্ন
-            // লেখাটা আসে না) + restart-er age flush-er somoy.
-            await sock.sendMessage(chatId, { text: '✅ আপডেট সম্পন্ন। বট রিস্টার্ট হচ্ছে…' }, { quoted: message });
+            // Ekই message edit (Msk 2026-12-17): সম্পন্ন -> restart-er
+            // por connect hoile oi message-tai edit hoye connected
+            // dekhabe. Tai statusKey persist, boot-e index.js edit kore.
+            await stage('✅ আপডেট সম্পন্ন। বট রিস্টার্ট হচ্ছে…');
+            try { require('../lib/restartNotice').saveRestartNotice({ chatId, messageId: statusKey?.id || null, kind: 'update' }); } catch {}
             await new Promise(r => setTimeout(r, 3000));
         } catch {
             await stage('✅ সফলভাবে রিস্টার্ট হয়েছে।\nনতুন সংস্করণ দেখতে .ping লিখুন।');
