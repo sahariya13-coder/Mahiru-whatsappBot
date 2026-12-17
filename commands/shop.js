@@ -301,7 +301,23 @@ function bizResultsText(results) {
 
 async function sendCatalog(sock, chatId, message, senderId, senderCands) {
   shop.setPendingSel(senderId, chatId, senderCands);
-  const sent = await sock.sendMessage(chatId, { text: shop.catalogText() }, { quoted: message });
+  // Catalog card-e 1,2,3,4 select button (Msk 2026-12-17): joto
+  // item, toto number button (max 6), tap-e number-tai reply.
+  let sent = null;
+  const items = shop.listItems(true);
+  if (items.length && sock?.relayMessage) {
+    try {
+      const cw = require('../lib/channelToWhatsApp');
+      const buttons = items.slice(0, 6).map((i, n) => ({
+        type: 'reply', text: `${n + 1}. ${i.name}`.slice(0, 40), id: String(n + 1) }));
+      const quotedContext = message?.key ? { stanzaId: message.key.id,
+        participant: message.key.participant || message.key.remoteJid,
+        quotedMessage: message.message } : {};
+      const interactive = cw.buildInteractiveMessage(shop.catalogText(), buttons, [], null, { quotedContext });
+      sent = await cw.sendInteractiveButtons(sock, chatId, interactive);
+    } catch (e) { console.error('[SHOP] catalog card fail, plain:', e?.message || e); sent = null; }
+  }
+  if (!sent) sent = await sock.sendMessage(chatId, { text: shop.catalogText() }, { quoted: message });
   // Bot-er nijer catalog message-e item name (Paid File) thake —
   // fromMe echo trigger hishebe dhora porle loop hobe, tai track.
   try { require('../lib/mahiruCore').trackBotMessage(sent); } catch {}
