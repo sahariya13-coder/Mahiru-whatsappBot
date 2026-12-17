@@ -123,6 +123,18 @@ async function shopProofHandle(sock, chatId, message, senderId, text, senderCand
       return true;
     }
   }
+  // Cancel Order button tap (Msk 2026-12-17: click korle order
+  // cancel hoibo) — buyer-er pending order cancel, card update.
+  if (/^cancel order$/i.test(t) && !media) {
+    const mine0 = shop.findPendingOrderByBuyer(senderId, senderCands, chatId);
+    if (mine0) {
+      const cancelled = shop.setOrderStatus(mine0.id, 'cancelled');
+      await updateOrderCard(sock, cancelled);
+      await notify(sock, '❌ Buyer order cancel করেছে — ' + cancelled.id + '\n• Item: ' + cancelled.itemName);
+      return true;
+    }
+    return false;
+  }
   const idMatch = t.match(/MSK-\d+/i);
   let order = idMatch ? shop.getOrder(idMatch[0]) : null;
   const mine = shop.findPendingOrderByBuyer(senderId, senderCands, chatId);
