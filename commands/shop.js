@@ -130,7 +130,7 @@ async function shopProofHandle(sock, chatId, message, senderId, text, senderCand
     if (mine0) {
       const cancelled = shop.setOrderStatus(mine0.id, 'cancelled');
       await updateOrderCard(sock, cancelled);
-      await notify(sock, '❌ Buyer order cancel করেছে — ' + cancelled.id + '\n• Item: ' + cancelled.itemName);
+      // Proof/receipt-er age admin notice na (Msk 2026-12-17).
       return true;
     }
     return false;
