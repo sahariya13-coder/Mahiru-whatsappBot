@@ -116,7 +116,7 @@ async function shopProofHandle(sock, chatId, message, senderId, text, senderCand
   const copyBtnMatch = t.match(/^copybtn\s+(\S+)$/i);
   if (copyBtnMatch && !media) {
     const cb = shop.listCopyButtons().find(b => b.id === copyBtnMatch[1]);
-    if (cb) { await sock.sendMessage(chatId, { text: cb.copy }, { quoted: msg }); return true; }
+    if (cb) { await sock.sendMessage(chatId, { text: cb.copy }, { quoted: message }); return true; }
     return false;
   }
   const copyMatch = t.match(/^copy\s+(bkash|nagad|rocket|upay|number)\s+number$/i);
@@ -136,17 +136,19 @@ async function shopProofHandle(sock, chatId, message, senderId, text, senderCand
     if (mine0) {
       const cancelled = shop.setOrderStatus(mine0.id, 'cancelled');
       await updateOrderCard(sock, cancelled);
+      await sock.sendMessage(chatId, { text: '❌ Order cancel করা হয়েছে।' }, { quoted: message });
       // Proof/receipt-er age admin notice na (Msk 2026-12-17).
       return true;
     }
-    return false;
+    await sock.sendMessage(chatId, { text: '❌ Cancel করার মতো pending order পাই নাই।' }, { quoted: message });
+    return true;
   }
   // Payment Done button tap (Msk 2026-12-17 correction): payment-er
   // screenshot chaibo.
   if (/^(payment done|payment korechi)$/i.test(t) && !media) {
     const mine1 = shop.findPendingOrderByBuyer(senderId, senderCands, chatId);
     if (mine1) {
-      await sock.sendMessage(chatId, { text: '✅ Payment-এর screenshot পাঠান, তাহলেই order confirm হবে।' }, { quoted: msg });
+      await sock.sendMessage(chatId, { text: '✅ Payment-এর screenshot পাঠান, তাহলেই order confirm হবে।' }, { quoted: message });
       return true;
     }
     return false;
