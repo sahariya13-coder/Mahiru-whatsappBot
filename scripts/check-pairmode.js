@@ -13,6 +13,10 @@ const pm = require('../lib/pairingMode');
 const tc = require('../lib/telegramControl');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mahiru-pairmode-'));
+// Auto-backup gate marker test-er tmp-te: repo data/-te aajker marker
+// thakle safety backup skip hoye backup-fail test-i kaj kore na
+// (CI 2026-12-17: pairmode-backup-failed-er bodle repairing).
+process.env.MAHIRU_AUTO_BACKUP_MARKER = path.join(tmp, 'auto-backup-sent.json');
 const sessionDir = path.join(tmp, 'session');
 fs.mkdirSync(sessionDir, { recursive: true });
 fs.writeFileSync(path.join(sessionDir, 'creds.json'), '{"registered":true}');
