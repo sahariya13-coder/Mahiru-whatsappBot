@@ -112,12 +112,17 @@ const lastKeyboardText = () => JSON.stringify(sent[sent.length - 1]?.body?.reply
             assert.strictEqual(r.action, 'media-group-collecting');
         }
         await new Promise(res => setTimeout(res, 800));
+        // Customize button dhap (Msk 2026-12-17): album age preview,
+        // 'Button charai pathao' tap-ei 12 file jabe.
+        assert.ok(JSON.stringify(sent[sent.length - 1].body).includes('12/12'), 'preview shows 12/12');
+        r = await tc.handleTelegramUpdate(cb('custbtn:send'), deps);
+        assert.strictEqual(r.action, 'custbtn-sent');
         const albumSent = waSent.slice(before);
         assert.strictEqual(albumSent.length, 12, 'all 12 files sent');
         assert.deepStrictEqual(albumSent.map(x => x.content.fileName),
             Array.from({ length: 12 }, (_, i) => 'f' + (i + 1) + '.pdf'));
         assert.strictEqual(albumSent[0].content.caption, 'Album caption', 'caption on first file');
-        assert.ok(JSON.stringify(sent[sent.length - 1].body).includes('12/12'), 'confirmation shows 12/12');
+        assert.ok(JSON.stringify(sent[sent.length - 1].body).includes('পাঠানো হইছে'), 'confirmation sent');
 
         // Rapid sequential single files (no media_group_id) also merge.
         await tc.handleTelegramUpdate(cb('inbox'), deps);
@@ -129,10 +134,13 @@ const lastKeyboardText = () => JSON.stringify(sent[sent.length - 1]?.body?.reply
             assert.strictEqual(r.action, 'media-group-collecting');
         }
         await new Promise(res => setTimeout(res, 600));
+        assert.ok(JSON.stringify(sent[sent.length - 1].body).includes('3/3'), 'preview shows 3/3');
+        r = await tc.handleTelegramUpdate(cb('custbtn:send'), deps);
+        assert.strictEqual(r.action, 'custbtn-sent');
         const rapidSent = waSent.slice(before2);
         assert.strictEqual(rapidSent.length, 3, 'all 3 rapid files sent');
         assert.strictEqual(rapidSent[0].content.caption, 'Rapid caption');
-        assert.ok(JSON.stringify(sent[sent.length - 1].body).includes('3/3'), 'confirmation shows 3/3');
+        assert.ok(JSON.stringify(sent[sent.length - 1].body).includes('পাঠানো হইছে'), 'confirmation sent');
 
         console.log('check-reply-presets: all assertions passed');
     } finally {
