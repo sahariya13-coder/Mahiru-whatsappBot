@@ -13,7 +13,7 @@ assert(!/https?:\/\//.test(lib), 'hardcoded URL thaka jabe na');
 assert(lib.includes('120000'), '2 minute interval nai');
 assert(lib.includes("__mahiruConnectionState !== 'open'"), 'connected check nai');
 // Ping/uptime/RAM payload.
-for (const k of ['bots', 'ping_ms', 'uptime', 'ram', 'ram_pct', 'ram_limit_mb', 'cpu_pct', 'disk_pct', 'disk_free_gb', 'disk_total_gb', 'disk_used_gb', 'ram_used_mb', 'ram_free_mb', 'disk_used_mb', 'hostingResources', 'panel-env', 'round1', 'noteWatchdogResult', 'sendWatchdogError']) assert(lib.includes(k), k + ' nai');
+for (const k of ['bots', 'ping_ms', 'uptime', 'ram', 'ram_pct', 'ram_limit_mb', 'cpu_pct', 'disk_pct', 'disk_free_gb', 'disk_total_gb', 'disk_used_gb', 'ram_used_mb', 'ram_free_mb', 'disk_used_mb', 'hostingResources', 'panel-env', 'detectHostProvider', 'host:', 'round1', 'noteWatchdogResult', 'sendWatchdogError']) assert(lib.includes(k), k + ' nai');
 assert(index.includes('sendWatchdogError'), 'error hook nai');
 assert(lib.includes('sendWatchdogLogout') && index.includes('sendWatchdogLogout'), 'logout hook nai');
 assert(fs.readFileSync(path.join(__dirname, '..', 'lib', 'subBots.js'), 'utf8').includes('sendWatchdogLogout'), 'sub logout hook nai');
@@ -39,3 +39,12 @@ assert.strictEqual(fmtUptime(3660), '1h 1m');
 assert.strictEqual(fmtUptime(90060), '1d 1h 1m');
 
 console.log('check-watchdog-heartbeat PASS');
+
+const { detectHostProvider } = require('../lib/hostingResources');
+assert.strictEqual(detectHostProvider({ ALTARE: '1' }), 'Altare');
+assert.strictEqual(detectHostProvider({}, 'sg.altare.gg'), 'Altare');
+assert.strictEqual(detectHostProvider({ RAILWAY_ENVIRONMENT: 'production' }), 'Railway');
+assert.strictEqual(detectHostProvider({ SERVER_DISK: '15360' }), 'Panel Host');
+assert.strictEqual(detectHostProvider({ HOST_PROVIDER: 'My Host', ALTARE: '1' }), 'My Host');
+assert.strictEqual(detectHostProvider({}, 'unknown-box'), null);
+console.log('host provider detect OK');
