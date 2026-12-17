@@ -15,6 +15,8 @@ assert(lib.includes("__mahiruConnectionState !== 'open'"), 'connected check nai'
 // Ping/uptime/RAM payload.
 for (const k of ['bots', 'ping_ms', 'uptime', 'ram', 'ram_pct', 'ram_limit_mb', 'sendWatchdogError']) assert(lib.includes(k), k + ' nai');
 assert(index.includes('sendWatchdogError'), 'error hook nai');
+assert(lib.includes('sendWatchdogLogout') && index.includes('sendWatchdogLogout'), 'logout hook nai');
+assert(fs.readFileSync(path.join(__dirname, '..', 'lib', 'subBots.js'), 'utf8').includes('sendWatchdogLogout'), 'sub logout hook nai');
 // index.js theke start hoy.
 assert(index.includes('startWatchdogHeartbeat'), 'index.js hook nai');
 

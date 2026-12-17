@@ -932,6 +932,8 @@ async function createXeonBotInc() {
             const statusCode = disconnectError?.output?.statusCode ?? disconnectError?.data?.statusCode
             const isConflict = Number(statusCode) === 440
             const isLoggedOut = Number(statusCode) === Number(DisconnectReason.loggedOut)
+            // Watchdog-কে সঙ্গে সঙ্গে logout signal (spam guard ওখানে)।
+            if (isLoggedOut) { try { void require('./lib/watchdogHeartbeat').sendWatchdogLogout('Main Bot'); } catch (_) {} }
 
             // Session guard decides reconnect vs archive. A registered
             // session (incl. registered-but-prekeys-not-uploaded right
