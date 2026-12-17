@@ -2,8 +2,8 @@
 // Telegram Users Broadcast (Msk 2026-12-14 20:21): bot start kora sob
 // Telegram user-ke text/media+caption, preview+confirm, progress +
 // success/fail/blocked count, rate limit. Owner sobsomoy; Bot Admin +
-// Sub-Bot Admin shudhu Admin Broadcast toggle ON thakle (default ON,
-// Owner toggle bodlate parbe); normal user parbe na, dekhbeo na.
+// Sub-Bot Admin + Sub-Bot Owner shudhu Admin Broadcast toggle ON
+// thakle (default ON, Owner toggle bodlate parbe); guest parbe na.
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -29,7 +29,7 @@ const deps = {
         ws: { readyState: 1 }, __mahiruConnectionState: 'open',
         groupFetchAllParticipating: async () => ({}), sendMessage: async () => ({}) }),
     subBots: { listSubBots: () => [{ slot: 1, status: 'connected', connected: true }],
-        getSubBotSocket: () => null,
+        getSubBotSocket: () => ({ user: { id: '8801700000002:3@s.whatsapp.net' }, authState: { creds: { registered: true } }, ws: { readyState: 1 }, __mahiruConnectionState: 'open', groupFetchAllParticipating: async () => ({}), sendMessage: async () => ({}) }),
         ramInfo: () => ({ current: 1, maxSubBots: 5, canAdd: 4, usedMb: 200, limitMb: 4096 }) },
 };
 const msg = (text, from, extra = {}) => ({ message: { message_id: 5, text, from: { id: from }, chat: { id: from, type: 'private' }, ...extra } });
@@ -77,12 +77,13 @@ const all = () => JSON.stringify(sent);
         assert.ok(sent.some(s => s.method === 'sendPhoto' && s.body.photo === 'ph1' && s.body.caption === 'cap'), 'photo+caption gelo');
     }
 
-    // Normal user (44444 own bot / 99999 guest): dekhbeo na, parbeo na
+    // Sub-Bot Owner (44444 own bot, Chunk A): toggle ON-e section
+    // dekhe + parbe; guest (99999) parbe na, dekhbeo na
     sent.length = 0;
     r = await tc.handleTelegramUpdate(cb('broadcast', 44444), deps);
-    assert.ok(!all().includes('Telegram Users Broadcast'), 'normal section dekhe na');
+    assert.ok(all().includes('Telegram Users Broadcast'), 'sub-owner section dekhe');
     r = await tc.handleTelegramUpdate(cb('tgbroadcast', 44444), deps);
-    assert.notStrictEqual(r.action, 'tgbroadcast-prompt', 'normal parbe na');
+    assert.strictEqual(r.action, 'tgbroadcast-prompt', 'sub-owner toggle ON-e parbe');
     r = await tc.handleTelegramUpdate(cb('tgbroadcast', 99999), deps);
     assert.notStrictEqual(r.action, 'tgbroadcast-prompt', 'guest parbe na');
 
@@ -96,6 +97,8 @@ const all = () => JSON.stringify(sent);
     assert.strictEqual(r.action, 'tgbroadcast-denied', 'OFF-e bot admin parbe na');
     r = await tc.handleTelegramUpdate(cb('tgbroadcast', 33333), deps);
     assert.notStrictEqual(r.action, 'tgbroadcast-prompt', 'OFF-e sub-bot admin parbe na');
+    r = await tc.handleTelegramUpdate(cb('tgbroadcast', 44444), deps);
+    assert.strictEqual(r.action, 'tgbroadcast-denied', 'OFF-e sub-owner-o parbe na');
     r = await tc.handleTelegramUpdate(cb('tgbroadcast', 11111), deps);
     assert.strictEqual(r.action, 'tgbroadcast-prompt', 'OFF-eo owner parbe');
     // Admin toggle bodlate parbe na

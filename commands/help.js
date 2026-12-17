@@ -327,6 +327,12 @@ const SUB_CONTROL_CATEGORY = {
         { cmd: 'sudo add / del / list', run: 'sudo list', desc: 'নিজের Bot-এর আলাদা Sudo' },
         { cmd: 'mention on / off', desc: 'Mention reply কন্ট্রোল' },
         { cmd: 'block / unblock', desc: 'নিজের WhatsApp-এ user block কন্ট্রোল' },
+        { cmd: 'broadcast <বার্তা>', desc: 'নিজের সব গ্রুপে broadcast (reply দিলে ওই message/media যাবে)' },
+        { cmd: 'sch / schedule / remind / tasks', run: 'sch list', desc: 'নিজের Bot-এর শিডিউল তৈরি, তালিকা ও বাতিল' },
+        { cmd: 'lang bn|banglish|en|auto', desc: 'নিজের Bot-এর AI ভাষা মোড' },
+        { cmd: 'voice on/off, voice auto|edge|gemini', run: 'voice', desc: 'নিজের Bot-এর ভয়েস রিপ্লাই ও ইঞ্জিন মোড' },
+        { cmd: 'role <নম্বর> gf|friend|family|client', desc: 'নিজের Bot-এর AI রোল সেট' },
+        { cmd: 'style tui|tumi|apni|auto', desc: 'নিজের Bot-এর AI সম্বোধন সেট' },
     ]
 };
 function getTotalCommandCount(isPrivileged = true, isSubOwner = false) {

@@ -65,7 +65,7 @@ assert(/startsWith\('\.tempadmin'\)/.test(read('main.js')), 'main dispatch-e .te
 // Telegram control: main owner menu + sub home 23 + handler + pending
 const tc = read('lib/telegramControl.js');
 assert(/\['⏳ Temporary Admin','tempadmin'\]/.test(tc), 'Owner menu-te Temporary Admin nai');
-assert(/23\. ⏳ Temporary Admin/.test(tc), 'sub home 23 nai');
+assert(/⏳ Temporary Admin/.test(tc) && /subctx:' \+ slot \+ ':tempadmin/.test(tc), 'sub home tempadmin nai');
 assert(/subtempadd/.test(tc) && /temp-admin-add/.test(tc) && /sub-temp-add/.test(tc), 'Telegram add flow nai');
 assert(/sweepExpired/.test(tc) && /মেয়াদ শেষ/.test(tc), 'expiry alert nai');
 const roles = read('lib/telegramRoles.js');

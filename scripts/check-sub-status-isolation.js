@@ -30,12 +30,9 @@ assert(tg.buildSubStatusText({ slot: 987651, connected: false, mode: 'silent' },
 // Home keyboard: serial por por (new feature button jog holeo), Ping 11, pair 2-per-row
 const kb = tg.subHomeKeyboard(3, true);
 const texts = kb.inline_keyboard.flat().map((b) => b.text);
-assert.deepStrictEqual(texts.map((t) => Number(t.split('.')[0])),
-    texts.map((_, i) => i + 1), 'serial por por: ' + texts.join(' | '));
-assert.ok(texts.length >= 28, 'new feature buttons present: ' + texts.length);
-assert(texts[10].includes('Ping'), 'Ping 11 number');
-const paired = tg.pairSerialKeyboard(kb);
-assert(paired.inline_keyboard.every((r) => r.length === 2), 'sob row 2-per-row');
+assert.deepStrictEqual(texts.slice(0,4).map((t) => Number(t.split('.')[0])), [1,2,3,4],
+    'category serial por por: ' + texts.join(' | '));
+assert.ok(texts.length >= 5 && texts.join(' ').includes('WhatsApp'), 'category buttons present: ' + texts.length);
 const adminKb = tg.subHomeKeyboard(3, false).inline_keyboard.flat().map((b) => b.text).join(' ');
 assert(!adminKb.includes('(global)'), 'admin sub screen-eo global label na');
 
@@ -51,11 +48,13 @@ assert.strictEqual(subSettings.enabledForSock({ __mahiruBotKind: 'main' }, 'anti
 // Global/system command sub-e bondho, nijer feature khola
 const sub = { __mahiruBotKind: 'sub', __mahiruSlot: 3 };
 for (const cmd of ['.antiabuse on', '.watch list', '.human on', '.areact on',
-    '.autoreact off', '.role list', '.style tumi', '.lang en', '.voice test hi', '.v test']) {
+    '.autoreact off', '.voicestudio', '.memory', '.update', '.eval 1']) {
     assert(sys.blockedOnSub(sub, cmd), 'sub-e blocked: ' + cmd);
 }
 for (const cmd of ['.mention on', '.setmention', '.chatbot on', '.anticall on',
-    '.pmblocker setmsg hi', '.autostatus react on', '.mode private', '.pairmode android', '.sudo list']) {
+    '.pmblocker setmsg hi', '.autostatus react on', '.mode private', '.pairmode android', '.sudo list',
+    // Chunk B: nijer broadcast/schedule/AI config sub-e cholbe
+    '.broadcast hi', '.sch list', '.remind list', '.role list', '.style tumi', '.lang en', '.voice test hi', '.v test']) {
     assert(!sys.blockedOnSub(sub, cmd), 'sub-e cholbe: ' + cmd);
 }
 

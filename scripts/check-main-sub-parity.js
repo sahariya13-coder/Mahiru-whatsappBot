@@ -29,6 +29,12 @@ for (const t of ['inbox', 'groups', 'wa', 'broadcast', 'profile', 'toggles', 'mo
     assert(own.includes(`subctx:3:${t}`), 'own home missing ' + t);
 }
 assert(own.includes('mybackup:3') && own.includes('subpairmode:3'), 'backup/pairmode thakbe');
+// Chunk A missing menu: Reply Options/Ban/Anticall/TG Broadcast/
+// Logs/Health/Top/Details/Stats/Version/Daily own home-e ache
+for (const a of ['details', 'logs', 'health', 'topcmd', 'groupstats', 'cmdstats',
+    'versioncheck', 'tgbroadcast', 'replyopts', 'banlist', 'anticall', 'x:daily']) {
+    assert(own.includes(a), 'Chunk A own home missing ' + a);
+}
 
 // Allowlist: nijer slot cholbe, onner slot na, system na
 const allow = (a) => tg.isSubAdminActionAllowed(a, [3]);
@@ -37,8 +43,16 @@ for (const a of ['subctx:3:inbox', 'subctx:3:toggles', 'subctx:3:mode', 'subctx:
     'mode', 'mode_group', 'mode_inbox', 'x:menu', 'x:cat:chat', 'x:contacts:0', 'x:sched', 'x:fun']) {
     assert(allow(a), 'allowed howa uchit: ' + a);
 }
+for (const a of ['details', 'logs', 'logs20', 'health', 'topcmd', 'groupstats', 'cmdstats',
+    'versioncheck', 'replyopts', 'replyoptadd', 'replyoptdel:0', 'banlist', 'anticall',
+    'anticall_on', 'anticall_off', 'tgbroadcast', 'tgbroadcast_yes',
+    'x:daily', 'x:dailytoggle', 'x:dailytime:9', 'x:dailynow', 'chanwa']) {
+    assert(allow(a), 'Chunk A allowed howa uchit: ' + a);
+}
 for (const a of ['subctx:4:inbox', 'subctx:4:toggles', 'x:backupmenu', 'x:subcontrol',
-    'x:healthalert', 'x:ramalert', 'x:language', 'update', 'restart', 'logs', 'owner', 'chanwa', 'pair']) {
+    'x:healthalert', 'x:ramalert', 'x:language', 'update', 'restart', 'owner', 'pair',
+    'tools', 'storage', 'sessioninfo', 'envcheck', 'localdata', 'backuplist',
+    'tgbroadcast_admin_toggle']) {
     assert(!allow(a), 'locked thaka uchit: ' + a);
 }
 
@@ -109,6 +123,114 @@ assert(!pair.isSubPairCommand('.pairmode'));
     assert.ok(!so.looksLikeCommand({ message: { conversation: 'hello' } }));
     const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     assert.ok(mainSrc.includes('isSilentOwnerCommand'), 'silent owner gate main.js');
+    // Chunk A functional: sub-owner own bot only, data scoped,
+    // Back previous list-e, system/owner leak na.
+    {
+        const files = [
+            path.join(ROOT, '.mahiru-backup', 'telegram-state.json'),
+            settings.FILE,
+            ...['replyPresets.json', 'banned.json', 'commandUsage.json', 'dailyReport.json']
+                .map(f => path.join(ROOT, 'data', 'sub-3', f)),
+        ];
+        const savedFiles = files.map(f => fs.existsSync(f) ? fs.readFileSync(f) : null);
+        const extraMod = require('../lib/telegramExtra');
+        const dailyBefore = JSON.stringify(extraMod.getDailyReport());
+        const sentBodies = [];
+        const fetchImpl = async (url, opts) => {
+            let body = {}; try { body = JSON.parse(opts.body || '{}'); } catch {}
+            sentBodies.push({ method: String(url).split('/').pop(), body });
+            return { ok: true, text: async () => 'version: "9.9.9"',
+                json: async () => ({ ok: true, result: { message_id: 7, entities: [{ type: 'custom_emoji' }] } }) };
+        };
+        const waSock = { user: { id: '8801000000000@s.whatsapp.net', name: 'Sub' },
+            authState: { creds: { registered: true } }, __mahiruConnectionState: 'open',
+            ws: { readyState: 1 },
+            groupFetchAllParticipating: async () => ({ '1@g.us': { subject: 'Own Group', participants: [{ id: 'a' }, { id: 'b' }] } }),
+            sendMessage: async () => ({ key: { id: 'x' } }) };
+        const deps = { config: { token: 't', chatId: '11111', adminIds: ['11111'] }, fetchImpl,
+            subAdmins: { 3: '44444', 4: '55555' }, mainAdmins: [], subBotAdmins: [],
+            getSock: () => waSock,
+            subBots: { listSubBots: () => [{ slot: 3, status: 'connected', connected: true }, { slot: 4, status: 'connected', connected: true }],
+                getSubBotSocket: () => waSock, getSubBotMode: () => 'on',
+                ramInfo: () => ({ current: 2, maxSubBots: 5, canAdd: 3, usedMb: 1, limitMb: 9 }) } };
+        const cb = (data, from = 44444) => ({ callback_query: { id: 'c' + Math.random(), from: { id: from }, data, message: { message_id: 5, chat: { id: from, type: 'private' } } } });
+        const msg = (text, from = 44444) => ({ message: { message_id: 6, from: { id: from }, chat: { id: from, type: 'private' }, text } });
+        const last = () => JSON.stringify(sentBodies[sentBodies.length - 1]?.body || {});
+        try {
+            fs.mkdirSync(path.join(ROOT, 'data', 'sub-3'), { recursive: true });
+            fs.writeFileSync(path.join(ROOT, 'data', 'sub-3', 'banned.json'), JSON.stringify(['123@s.whatsapp.net']));
+            const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+            fs.writeFileSync(path.join(ROOT, 'data', 'sub-3', 'commandUsage.json'),
+                JSON.stringify({ date: today, counts: { ping: 5 } }));
+            tg.recentLogs.push('[t] ERROR: [sub:3] own-error-line', '[t] ERROR: main-secret-line');
+            // WhatsApp list -> Reply Options -> add -> Back = list
+            let r = await tg.handleTelegramUpdate(cb('subctx:3:cat-whatsapp'), deps);
+            r = await tg.handleTelegramUpdate(cb('replyopts'), deps);
+            assert.strictEqual(r.action, 'replyopts-menu', r.action);
+            r = await tg.handleTelegramUpdate(cb('replyoptadd'), deps);
+            r = await tg.handleTelegramUpdate(msg('Chunk A preset'), deps);
+            assert.strictEqual(r.action, 'replyopt-added', r.action);
+            assert.deepStrictEqual(tg.loadCustomReplyPresets(3), ['Chunk A preset'], 'preset nijer slot file-e');
+            assert(!tg.loadCustomReplyPresets(null).includes('Chunk A preset'), 'main preset-e leak na');
+            r = await tg.handleTelegramUpdate(cb('nav:back'), deps);
+            assert.ok(last().includes('Reply Options'), 'Back reply list-e: ' + last());
+            // Anticall nijer toggle, main global file chhobe na
+            const anticallFile = path.join(ROOT, 'data', 'anticall.json');
+            const anticallBefore = fs.existsSync(anticallFile) ? fs.readFileSync(anticallFile, 'utf8') : null;
+            r = await tg.handleTelegramUpdate(cb('anticall_on'), deps);
+            assert.strictEqual(r.action, 'anticall-ok', r.action);
+            assert.strictEqual(settings.toggleState(3, 'anticall'), true, 'anticall nijer slot ON');
+            assert.strictEqual(fs.existsSync(anticallFile) ? fs.readFileSync(anticallFile, 'utf8') : null,
+                anticallBefore, 'main anticall file bodlay nai');
+            // Ban/Top/Stats/GroupStats nijer data
+            r = await tg.handleTelegramUpdate(cb('banlist'), deps);
+            assert.ok(last().includes('Ban List (1'), 'own ban list: ' + last());
+            r = await tg.handleTelegramUpdate(cb('topcmd'), deps);
+            assert.ok(last().includes('total 5'), 'own top commands: ' + last());
+            r = await tg.handleTelegramUpdate(cb('cmdstats'), deps);
+            assert.ok(last().includes('Total') && last().includes('>5<'), 'own command stats: ' + last());
+            r = await tg.handleTelegramUpdate(cb('groupstats'), deps);
+            assert.ok(last().includes('Own Group'), 'own group stats: ' + last());
+            // Details/Health/Logs: system leak na, own log-i
+            r = await tg.handleTelegramUpdate(cb('details'), deps);
+            assert.ok(!/RAM|Disk|Uptime/.test(last()), 'details-e system na: ' + last());
+            assert.ok(!last().includes('mcat:'), 'details-e main category na');
+            r = await tg.handleTelegramUpdate(cb('health'), deps);
+            assert.ok(last().includes('Health Check') && !/RAM|Disk|Uptime/.test(last()), 'health own: ' + last());
+            r = await tg.handleTelegramUpdate(cb('subctx:3:cat-status'), deps);
+            r = await tg.handleTelegramUpdate(cb('logs'), deps);
+            assert.ok(last().includes('own-error-line') && !last().includes('main-secret-line'), 'logs own-i: ' + last());
+            r = await tg.handleTelegramUpdate(cb('nav:back'), deps);
+            assert.ok(last().includes('Status &amp; Info'), 'logs Back status list-e: ' + last());
+            // Version: Update button na
+            r = await tg.handleTelegramUpdate(cb('versioncheck'), deps);
+            assert.ok(last().includes('Version Check') && !last().includes('Update Now'), 'version own: ' + last());
+            // Daily nijer config, global bodlay na
+            r = await tg.handleTelegramUpdate(cb('x:dailytoggle'), deps);
+            assert.strictEqual(tg.getSubDailyReport(3).enabled, true, 'daily nijer slot ON');
+            assert.strictEqual(JSON.stringify(extraMod.getDailyReport()), dailyBefore, 'global daily bodlay nai');
+            // Telegram Broadcast toggle gate
+            tg.setAdminBroadcast(true);
+            r = await tg.handleTelegramUpdate(cb('tgbroadcast'), deps);
+            assert.strictEqual(r.action, 'tgbroadcast-prompt', r.action);
+            tg.setAdminBroadcast(false);
+            r = await tg.handleTelegramUpdate(cb('tgbroadcast'), deps);
+            assert.strictEqual(r.action, 'tgbroadcast-denied', r.action);
+            // Cold start Back: onno sub-owner soja Logs -> Back status list
+            r = await tg.handleTelegramUpdate(cb('logs', 55555), deps);
+            r = await tg.handleTelegramUpdate(cb('nav:back', 55555), deps);
+            assert.strictEqual(r.action, 'subctx-cat-status', 'cold Back list-e: ' + r.action + ' ' + last());
+            // System screen locked-i
+            r = await tg.handleTelegramUpdate(cb('storage'), deps);
+            assert.strictEqual(r.action, 'sub-admin-denied', r.action);
+        } finally {
+            tg.recentLogs.length = Math.max(0, tg.recentLogs.length - 2);
+            files.forEach((f, i) => {
+                if (savedFiles[i]) fs.writeFileSync(f, savedFiles[i]);
+                else { try { fs.unlinkSync(f); } catch {} }
+            });
+        }
+    }
     console.log('check-main-sub-parity OK');
 })().catch(e => { console.error(e); process.exit(1); });
 // Silent owner exception assert (source-level; live WhatsApp test Msk).

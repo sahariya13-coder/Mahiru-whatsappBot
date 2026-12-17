@@ -878,7 +878,7 @@ async function createXeonBotInc() {
             // message-tai edit hoye connected dekhabe.
             try {
                 const rn = require('./lib/restartNotice');
-                const notice = rn.readRestartNotice();
+                const notice = rn.readRestartNotice(Date.now(), 'whatsapp');
                 if (notice?.chatId && notice?.messageId) {
                     await XeonBotInc.sendMessage(notice.chatId, {
                         text: notice.kind === 'update'

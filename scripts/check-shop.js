@@ -69,16 +69,17 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     assert(shop.matchTrigger('Ryze paid file lagbe'), 'bakyer majhe trigger match nai');
     const ownerSent = [];
     const ownerSock = { user: { id: '999@s.whatsapp.net' },
+      relayMessage: async (jid, c) => { ownerSent.push(c); return 'OWN-CAT-1'; },
       sendMessage: async (jid, c) => { ownerSent.push(c); return { key: { id: 'OWN-CAT-1', remoteJid: jid } }; } };
     const ownerMsg = { key: { fromMe: true, id: 'OWN1', remoteJid: '999@s.whatsapp.net' },
       message: { conversation: 'Ryze paid file lagbe' } };
     assert.strictEqual(await shopCmd.shopAutoHandle(ownerSock, '999@s.whatsapp.net', ownerMsg,
       '999@s.whatsapp.net', 'Ryze paid file lagbe'), true, 'owner fromMe trigger-e catalog nai');
-    assert(ownerSent.length === 1 && ownerSent[0].text.includes('Catalog'), 'owner catalog send nai');
+    assert(ownerSent.length === 1 && JSON.stringify(ownerSent[0]).includes('Paid File'), 'owner catalog send nai');
     const echoMsg = { key: { fromMe: true, id: 'OWN-CAT-1', remoteJid: '999@s.whatsapp.net' },
-      message: { conversation: ownerSent[0].text } };
+      message: { conversation: ownerSent[0].text || shop.catalogText() } };
     assert.strictEqual(await shopCmd.shopAutoHandle(ownerSock, '999@s.whatsapp.net', echoMsg,
-      '999@s.whatsapp.net', ownerSent[0].text), false, 'bot catalog echo loop hoitache');
+      '999@s.whatsapp.net', ownerSent[0].text || shop.catalogText()), false, 'bot catalog echo loop hoitache');
     assert.strictEqual(ownerSent.length, 1, 'echo-te abar catalog gelo');
     const ownerGroupMsg = { key: { fromMe: true, id: 'OWN2', remoteJid: '555@g.us' },
       message: { conversation: 'paid file lagbe' } };
@@ -244,7 +245,7 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
   const main = read('main.js');
   for (const a of ['shopAutoHandle', 'catalogCommand', 'orderCommand', 'invoiceCommand']) assert(main.includes(a), 'main-e ' + a + ' nai');
   const tg = read('lib/telegramControl.js');
-  for (const a of ["'shop'", 'shop:items', 'shop:triggers', 'shop:orders', 'shop:item:add', 'shop:trigger:add', 'shop:trigger:edit:', '27. 🛒 Catalog / Order', '23. 🛒 Catalog / Order', 'shop-item-add-name', 'shop-item-add-price', 'shop-item-add-desc', 'shop:item:skipdesc', 'shop-trigger-edit'])
+  for (const a of ["'shop'", 'shop:items', 'shop:triggers', 'shop:orders', 'shop:item:add', 'shop:trigger:add', 'shop:trigger:edit:', '🛒 Catalog / Order', 'shop-item-add-name', 'shop-item-add-price', 'shop-item-add-desc', 'shop:item:skipdesc', 'shop-trigger-edit'])
     assert(tg.includes(a), 'telegram-e ' + a + ' nai');
   assert(!tg.includes('নাম | দাম | details\\nযেমন'), 'telegram catalog ekhono ek-line');
   assert(tg.includes('ধাপ 1/4') && tg.includes('ধাপ 2/4') && tg.includes('ধাপ 3/4') && tg.includes('ধাপ 4/4') && tg.includes('shop:item:skiptime'), 'telegram catalog time step nai');

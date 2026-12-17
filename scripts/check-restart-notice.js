@@ -12,6 +12,12 @@ rn.saveRestartNotice({ chatId: '111', messageId: 42, kind: 'update' });
 const n = rn.readRestartNotice();
 assert.strictEqual(n.messageId, 42); assert.strictEqual(n.kind, 'update');
 assert.strictEqual(rn.readRestartNotice(Date.now() + 31 * 60 * 1000), null, 'expired');
+// WhatsApp .update notice: string message id + channel alada thakbe,
+// Telegram path ota consume korbe na (CI lal howar karon chilo type bodle jawa)
+rn.saveRestartNotice({ chatId: '111@g.us', messageId: 'WA-MSG-1', kind: 'update', channel: 'whatsapp' });
+assert.strictEqual(rn.readRestartNotice(Date.now(), 'telegram'), null, 'TG WA notice nibe na');
+const wa = rn.readRestartNotice(Date.now(), 'whatsapp');
+assert.strictEqual(wa.messageId, 'WA-MSG-1'); assert.strictEqual(wa.channel, 'whatsapp');
 rn.clearRestartNotice();
 
 (async () => {

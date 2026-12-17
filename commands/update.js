@@ -531,7 +531,7 @@ async function updateCommand(sock, chatId, message, zipOverride) {
             // por connect hoile oi message-tai edit hoye connected
             // dekhabe. Tai statusKey persist, boot-e index.js edit kore.
             await stage('✅ আপডেট সম্পন্ন। বট রিস্টার্ট হচ্ছে…');
-            try { require('../lib/restartNotice').saveRestartNotice({ chatId, messageId: statusKey?.id || null, kind: 'update' }); } catch {}
+            try { require('../lib/restartNotice').saveRestartNotice({ chatId, messageId: statusKey?.id || null, kind: 'update', channel: 'whatsapp' }); } catch {}
             await new Promise(r => setTimeout(r, 3000));
         } catch {
             await stage('✅ সফলভাবে রিস্টার্ট হয়েছে।\nনতুন সংস্করণ দেখতে .ping লিখুন।');

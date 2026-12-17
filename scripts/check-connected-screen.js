@@ -47,7 +47,7 @@ globalThis.fetch = async (url, opts) => {
         const edit = sent.find(c => c.method === 'editMessageText' && String(c.body.chat_id) === '222' && c.body.message_id === 44);
         assert.ok(edit, 'pairing message edit hoise');
         const kb = JSON.stringify(edit.body.reply_markup || {});
-        assert.ok(kb.includes('mybackup:8') && kb.includes('subctx:8:groups'), 'nijer Bot home inline button');
+        assert.ok(kb.includes('subctx:8:cat-'), 'nijer Bot home inline button');
         assert.ok(!JSON.stringify(edit.body).includes('Bot 8'), 'slot label na');
         console.log('check-connected-screen OK');
     } finally {

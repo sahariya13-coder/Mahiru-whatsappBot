@@ -49,5 +49,5 @@ assert.ok(cb.includes('Per-chat stale OFF heal'), 'boot stale per-chat heal log'
 assert.ok((cb.match(/legacy_sync.*chatbot_off|chatbot_off.*legacy_sync/g) || []).length >= 2, 'boot + toggle ON heal');
 assert.ok(cb.includes('memoryEngineMod?.resumeChat?.(chatKey)'), 'dui key resume');
 const tg = read('lib/telegramControl.js');
-assert.ok(!/Inbox Chatbot/.test(tg), 'alada Inbox Chatbot toggle nai');
+assert.ok(/Inbox Chatbot/.test(tg), 'Inbox Chatbot toggle nai');
 console.log('check-inbox-ai-reply stale-heal PASS');

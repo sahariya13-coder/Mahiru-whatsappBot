@@ -66,7 +66,7 @@ const msgFrom = (jid) => ({ key: { remoteJid: '120363000000000000@g.us', partici
         assert(!allow(a), 'Telegram onno/main sudo locked: ' + a);
     }
     const tgJs = fs.readFileSync(path.join(ROOT, 'lib/telegramControl.js'), 'utf8');
-    assert(tgJs.includes("callback_data: 'subctx:' + slot + ':sudo'"), 'sub home sudo button');
+    assert(tgJs.includes("'subctx:' + slot + ':sudo'"), 'sub home sudo button');
     assert(tgJs.includes("kind: 'sub-sudo-add', slot"), 'telegram add pending slot shoho');
 
     // Help: normal user nijer sudo item pabe, system note-e .sudo nai

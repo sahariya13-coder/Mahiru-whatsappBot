@@ -54,7 +54,9 @@ const emptyShellTracker = require('./lib/viewOnceForward').createEmptyShellTrack
     delayMs: 20000,
     onExpire: (meta) => {
         try {
-            if (!require('./lib/telegramExtra').getViewOnceNotice()) return;
+            const voOn = require('./lib/botScope').runWithScope(meta.slot ? 'sub:' + meta.slot : 'main',
+                () => require('./lib/telegramExtra').getViewOnceNotice());
+            if (!voOn) return;
             require('./lib/telegramControl').sendTelegramNotice(
                 require('./lib/viewOnceForward').buildUnavailableNotice({ ...meta, emptyShell: true }),
                 null, { slot: meta.slot || null, botKind: meta.botKind || null, subReport: Boolean(meta.slot) });
@@ -1188,10 +1190,12 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                 try {
                     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka', hour12: true });
                     let usageData = {};
-                    try { usageData = JSON.parse(fs.readFileSync('./data/commandUsage.json', 'utf8')) || {}; } catch {}
+                    const usageFile = require('./lib/botScope').scopedDataPath('commandUsage.json');
+                    try { usageData = JSON.parse(fs.readFileSync(usageFile, 'utf8')) || {}; } catch {}
                     if (usageData.date !== today) usageData = { date: today, counts: {} };
                     usageData.counts[usedCommand] = (usageData.counts[usedCommand] || 0) + 1;
-                    fs.writeFileSync('./data/commandUsage.json', JSON.stringify(usageData));
+                    fs.mkdirSync(require('path').dirname(usageFile), { recursive: true });
+                    fs.writeFileSync(usageFile, JSON.stringify(usageData));
                 } catch (_) {}
                 if (commandUsage.size > MAX_COMMAND_TELEMETRY) {
                     const leastRecent = commandUsage.keys().next().value;
@@ -1551,7 +1555,7 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
         const adminCommands = ['.mute', '.unmute', '.ban', '.unban', '.promote', '.demote', '.kick', '.tagall', '.tagnotadmin', '.hidetag', '.antilink', '.antitag', '.setgdesc', '.setgname', '.setgpp'];
         const isAdminCommand = adminCommands.some(cmd => userMessage.startsWith(cmd));
 
-        const ownerCommands = ['.voicestudio', '.watch', '.cmd', '.cmdstats', '.topcmd', '.botstats', '.takeover', '.tk', '.fx', '.fix', '.recover', '.maint', '.reload', '.clean', '.deepclean', '.block', '.unblock', '.addowner', '.grant', '.giveaccess', '.delowner', '.rmowner', '.revokeaccess', '.takeaccess', '.ownerlist', '.owners', '.lockdown', '.unlockdown', '.owneralert', '.setpin', '.pin', '.lockpin', '.brand', '.dcmd', '.trigger', '.firewall', '.fw', '.styleinfo', '.stylereset', '.orule', '.guard', '.resetapi', '.research', '.ownerpref', '.ownerrule', '.syshealth', '.callblock', '.sch', '.schedule', '.remind', '.tasks', '.mode', '.autostatus', '.antidelete', '.antiedit', '.cleartmp', '.setpp', '.clearsession', '.pairmode', '.areact', '.autoreact', '.autotyping', '.autoread', '.pmblocker', '.gact', '.gdeact', '.gdelete', '.subbot', '.fban', '.unfban', '.fbanlist'];
+        const ownerCommands = ['.voicestudio', '.watch', '.cmd', '.cmdstats', '.topcmd', '.botstats', '.takeover', '.tk', '.fx', '.fix', '.recover', '.maint', '.reload', '.clean', '.deepclean', '.block', '.unblock', '.addowner', '.grant', '.giveaccess', '.delowner', '.rmowner', '.revokeaccess', '.takeaccess', '.ownerlist', '.owners', '.lockdown', '.unlockdown', '.owneralert', '.setpin', '.pin', '.lockpin', '.brand', '.dcmd', '.trigger', '.firewall', '.fw', '.styleinfo', '.stylereset', '.orule', '.guard', '.resetapi', '.research', '.ownerpref', '.ownerrule', '.syshealth', '.callblock', '.sch', '.schedule', '.remind', '.tasks', '.broadcast', '.mode', '.autostatus', '.antidelete', '.antiedit', '.cleartmp', '.setpp', '.clearsession', '.pairmode', '.areact', '.autoreact', '.autotyping', '.autoread', '.pmblocker', '.gact', '.gdeact', '.gdelete', '.subbot', '.fban', '.unfban', '.fbanlist'];
         const isOwnerCommand = ownerCommands.some(cmd => userMessage.startsWith(cmd));
 
         let isSenderAdmin = false;
@@ -2003,6 +2007,14 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                 break;
             case userMessage.startsWith('.sch') || userMessage.startsWith('.schedule') || userMessage.startsWith('.remind') || userMessage === '.tasks' || userMessage.startsWith('.tasks '):
                 await scheduler.handleScheduleCommand(sock, chatId, message, rawText.trim().split(/\s+/).slice(1).join(' '));
+                commandExecuted = true;
+                break;
+            // .broadcast (Chunk B): main nijer group, sub shudhu
+            // nijer group — handler socket-er participating list-i
+            // use kore, owner/sudo gate shoho.
+            case userMessage === '.broadcast' || userMessage.startsWith('.broadcast '):
+                await require('./commands/broadcast').handleBroadcastCommand(
+                    sock, chatId, message, rawText.trim().split(/\s+/).slice(1).join(' '));
                 commandExecuted = true;
                 break;
             case userMessage === '.github' || userMessage === '.git':

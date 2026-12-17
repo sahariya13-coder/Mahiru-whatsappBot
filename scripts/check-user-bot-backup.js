@@ -52,11 +52,12 @@ assert.strictEqual(JSON.parse(fs.readFileSync(path.join(root, 'session-sub2/cred
 const reg = JSON.parse(fs.readFileSync(path.join(root, 'data/subbots.json'), 'utf8'));
 assert.strictEqual(reg[1].name, 'Mine');
 assert.strictEqual(reg[2].name, 'Other', 'registry onno entry untouched');
-assert.strictEqual(JSON.parse(fs.readFileSync(path.join(root, 'data/pairing-mode.json'), 'utf8')).subModes[1], 'android');
+assert.strictEqual(JSON.parse(fs.readFileSync(path.join(root, 'data/sub-1/pairing-mode.json'), 'utf8')).mode, 'android', 'pairing mode scoped file-e restore');
+assert.strictEqual(JSON.parse(fs.readFileSync(path.join(root, 'data/pairing-mode.json'), 'utf8')).subModes[2], 'web', 'legacy onno slot untouched');
 
 // Normal (session chara) backup-o scoped + encrypted
 const normal = ub.createUserBotBackup({ root, slot: 1, ownerTgId: '1001', includeSession: false });
-assert.strictEqual(ub.inspectUserBotBackup(normal.buffer, normal.key, { slot: 1, ownerTgId: '1001' }).fileCount, 0);
+assert.ok(ub.inspectUserBotBackup(normal.buffer, normal.key, { slot: 1, ownerTgId: '1001' }).fileCount >= 1, 'scoped data file backup-e ache');
 
 // Telegram allowlist: nijer slot parbe, onner slot na, guest na
 const tc = require('../lib/telegramControl');

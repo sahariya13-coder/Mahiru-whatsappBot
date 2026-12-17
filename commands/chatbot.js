@@ -255,23 +255,49 @@ const callAlertMap = new Map();
 
 const BOT_AUTOMATION_RE = /\bANTILINK\s+REPORT\b|\bwarning\s+\d+\s*\/\s*\d+\s+for\s+sending\s+links\b|\bDeleted\s+Link\s+Message\s*:/i;
 
-const loadedConfig = (() => { const c = loadJson(CONFIG_FILE, {}); return (c && Object.keys(c).length) ? c : loadJson(LEGACY_CONFIG_FILE, {}); })();
-let botConfig = {
-    version: getVersionClean(),
-    globalEnabled: typeof loadedConfig?.globalEnabled === 'boolean' ? loadedConfig.globalEnabled : true,
-    globalEnabledExplicit: loadedConfig?.globalEnabledExplicit === true,
-    disabledChats: loadedConfig?.disabledChats && typeof loadedConfig.disabledChats === 'object' ? loadedConfig.disabledChats : {},
-    enabledGroups: loadedConfig?.enabledGroups && typeof loadedConfig.enabledGroups === 'object' ? loadedConfig.enabledGroups : {},
-    humanMode: typeof loadedConfig?.humanMode === 'boolean' ? loadedConfig.humanMode : true,
-    groupReplyAll: Boolean(loadedConfig?.groupReplyAll),
-    takeoverWaitSec: Number(loadedConfig?.takeoverWaitSec || 45),
-    rateLimitPerMin: Number(loadedConfig?.rateLimitPerMin || 15),
-    voiceReplyPercent: typeof loadedConfig?.voiceReplyPercent === 'number' ? loadedConfig.voiceReplyPercent : 22,
-    serviceCardHours: Number(loadedConfig?.serviceCardHours || 6),
-    welcomeCardDays: Number(loadedConfig?.welcomeCardDays || 7),
-    autoWebResearch: typeof loadedConfig?.autoWebResearch === 'boolean' ? loadedConfig.autoWebResearch : true,
-    customRules: loadedConfig?.customRules && typeof loadedConfig.customRules === 'object' ? loadedConfig.customRules : {}
-};
+// Per-bot AI config (Chunk B, 2026-12-17): main data/
+// chatbot_pro_config.json (ager file-i, legacy cwd fallback shoho),
+// sub data/sub-N/chatbot_pro_config.json. Sub first-use-e default
+// seed — main-er humanMode/customRules/global state copy hoy na.
+// Shudhu oi slot-er nijer sub:N| prefixed disabled/enabled entry
+// main file theke tule ana hoy (ager sub setting harabe na,
+// main file untouched thake).
+const botScope = require('../lib/botScope');
+function normalizeBotConfig(loadedConfig) {
+    return {
+        version: getVersionClean(),
+        globalEnabled: typeof loadedConfig?.globalEnabled === 'boolean' ? loadedConfig.globalEnabled : true,
+        globalEnabledExplicit: loadedConfig?.globalEnabledExplicit === true,
+        disabledChats: loadedConfig?.disabledChats && typeof loadedConfig.disabledChats === 'object' ? loadedConfig.disabledChats : {},
+        enabledGroups: loadedConfig?.enabledGroups && typeof loadedConfig.enabledGroups === 'object' ? loadedConfig.enabledGroups : {},
+        humanMode: typeof loadedConfig?.humanMode === 'boolean' ? loadedConfig.humanMode : true,
+        groupReplyAll: Boolean(loadedConfig?.groupReplyAll),
+        takeoverWaitSec: Number(loadedConfig?.takeoverWaitSec || 45),
+        rateLimitPerMin: Number(loadedConfig?.rateLimitPerMin || 15),
+        voiceReplyPercent: typeof loadedConfig?.voiceReplyPercent === 'number' ? loadedConfig.voiceReplyPercent : 22,
+        serviceCardHours: Number(loadedConfig?.serviceCardHours || 6),
+        welcomeCardDays: Number(loadedConfig?.welcomeCardDays || 7),
+        autoWebResearch: typeof loadedConfig?.autoWebResearch === 'boolean' ? loadedConfig.autoWebResearch : true,
+        customRules: loadedConfig?.customRules && typeof loadedConfig.customRules === 'object' ? loadedConfig.customRules : {}
+    };
+}
+const botConfigStore = botScope.createScopedJsonStore({
+    name: 'chatbot_pro_config.json',
+    mainFile: CONFIG_FILE,
+    fallbackFile: LEGACY_CONFIG_FILE,
+    defaults: () => normalizeBotConfig({}),
+    normalize: (data) => normalizeBotConfig(data),
+    seed: (data, mainData, scope) => {
+        const prefix = scope + '|';
+        for (const field of ['disabledChats', 'enabledGroups']) {
+            for (const [k, v] of Object.entries(mainData?.[field] || {})) {
+                if (k.startsWith(prefix)) data[field][k] = v;
+            }
+        }
+    }
+});
+const botConfig = botScope.scopedProxy(botConfigStore);
+botConfigStore.get(); // main boot load ager moto
 
 try {
     // Boot reconcile (Msk 2026-12-14 18:24, AI reply ashe na): global
@@ -302,7 +328,8 @@ try {
     }
     if (memoryEngineMod?.setChatBotEnabled) {
         for (const key of Object.keys(botConfig.disabledChats || {})) {
-            if (botConfig.disabledChats[key]) memoryEngineMod.setChatBotEnabled(key, false, 'legacy_sync');
+            // sub:N| prefixed legacy entry main memoryEngine-e na.
+            if (botConfig.disabledChats[key] && !key.includes('|')) memoryEngineMod.setChatBotEnabled(key, false, 'legacy_sync');
         }
     }
     // Ulta desync heal: profile botEnabled=false (legacy_sync /
@@ -314,6 +341,7 @@ try {
             const st = memoryEngineMod.listInboxStatuses();
             let healed = 0;
             for (const c of st.disabledChats || []) {
+                if (String(c.chatId || '').includes('|')) continue;
                 if (botConfig.disabledChats?.[c.chatId]) continue;
                 if (!['legacy_sync', 'chatbot_off'].includes(c.reason)) continue;
                 memoryEngineMod.resumeChat(c.chatId); healed++;
@@ -363,7 +391,7 @@ function saveConfig() {
     if (disKeys.length > MAX_DISABLED_CHATS) {
         for (let i = 0; i < disKeys.length - MAX_DISABLED_CHATS; i++) delete botConfig.disabledChats[disKeys[i]];
     }
-    saveJson(CONFIG_FILE, botConfig);
+    botConfigStore.save();
 }
 
 // Chatbot global ON/OFF dui store-e thake: botConfig (ei file) +
@@ -374,6 +402,10 @@ function setChatbotGlobalEnabled(enabled) {
     botConfig.globalEnabled = Boolean(enabled);
     botConfig.globalEnabledExplicit = true;
     saveConfig();
+    // memoryEngine global sync shudhu main scope-e: sub-er config
+    // bodle main-er AI bondho/chalu hobe na (sub toggle alada
+    // subBotSettings-e, enabledForSock diye enforce hoy).
+    if (botScope.isSubScope()) return botConfig.globalEnabled;
     try { memoryEngineMod?.setGlobalBotEnabled?.(Boolean(enabled)); } catch {}
     // ON korle stale per-chat sync-off-o heal (explicit disabledChats
     // OFF thakbe): toggle ON dekhaleo inbox chup thaka bondho hobe.
@@ -506,7 +538,7 @@ function isChatDisabled(chatId, chatKey = '') {
     const map = botConfig.disabledChats || {};
     if (map[disabledKey(chatId)] || (chatKey && map[disabledKey(chatKey)])) return true;
     if (memoryEngineMod?.isBotActiveInChat) {
-        const st = memoryEngineMod.isBotActiveInChat(chatId);
+        const st = memoryEngineMod.isBotActiveInChat(disabledKey(chatId));
         const stKey = chatKey && chatKey !== chatId ? memoryEngineMod.isBotActiveInChat(chatKey) : st;
         // Global OFF ekhane double-gate hobe na: handleChatbotResponse
         // botConfig.globalEnabled alada check kore. Dui store desync
@@ -522,14 +554,14 @@ function setChatDisabled(chatId, chatKey = '', disabled = true) {
     if (disabled) {
         if (chatId) botConfig.disabledChats[disabledKey(chatId)] = true;
         if (chatKey && chatKey !== chatId) botConfig.disabledChats[disabledKey(chatKey)] = true;
-        try { memoryEngineMod?.setChatBotEnabled?.(chatId || chatKey, false, 'chatbot_off'); } catch {}
+        try { memoryEngineMod?.setChatBotEnabled?.(disabledKey(chatId || chatKey), false, 'chatbot_off'); } catch {}
     } else {
         if (chatId) delete botConfig.disabledChats[disabledKey(chatId)];
         if (chatKey) delete botConfig.disabledChats[disabledKey(chatKey)];
         // Dui key-i resume: ekta profile botEnabled=false theke gele
         // isChatDisabled chatId+chatKey duitai check kore bole inbox
         // AI chirotore chup thakto (global ON + inbox public holeo).
-        try { if (chatId) memoryEngineMod?.resumeChat?.(chatId); } catch {}
+        try { if (chatId) memoryEngineMod?.resumeChat?.(disabledKey(chatId)); } catch {}
         try { if (chatKey && chatKey !== chatId) memoryEngineMod?.resumeChat?.(chatKey); } catch {}
     }
     saveConfig();
@@ -2172,14 +2204,18 @@ async function handleOwnerRulesCommand(sock, chatId, message, rawArgs = '') {
     return safeSend(sock, chatId, { text: `✅ স্থায়ী নিয়ম সেভ হয়েছে (\`${saved.id}\`):\n> ${saved.rule}` }, { quoted: message });
 }
 
+// Number mask: role/style reply-te pura number (owner-er shoho)
+// kokhono dekhabe na, shesh 4 digit-i jothesto.
+const maskNum = (v) => { const d = String(v || '').replace(/\D/g, ''); return d.length > 4 ? '…' + d.slice(-4) : 'একজন member'; };
+
 async function handleRoleCommand(sock, chatId, message, match = '') {
-    if (!(await isAuthorizedOwner(sock, chatId, message))) return safeSend(sock, chatId, { text: '🔒 রোল শুধু Bot Owner সেট করতে পারবেন।' }, { quoted: message });
+    if (!(await isAuthorizedOwner(sock, chatId, message))) return safeSend(sock, chatId, { text: '🔒 রোল শুধু Bot-এর মালিক বা Sudo সেট করতে পারবে।' }, { quoted: message });
     const args = (match || extractText(message).replace(/^\.(role|chatbot\s+role|mahiru\s+role)\s*/i, '')).trim().split(/\s+/).filter(Boolean);
     const sub = (args[0] || '').toLowerCase();
     if (!sub || sub === 'help') return safeSend(sock, chatId, { text: '🎭 *রোল কমান্ড:* `.role 017xxx gf` | `.role list` | `.role del 017xxx`' }, { quoted: message });
     if (sub === 'list') {
         const entries = Object.entries(getAllRoles());
-        return safeSend(sock, chatId, { text: entries.length ? '🎭 *রোল লিস্ট:*\n' + entries.map(([k, v], i) => `${i + 1}. \`${k}\` ➜ *${v.role.toUpperCase()}*`).join('\n') : '📭 কোনো রোল নেই।' }, { quoted: message });
+        return safeSend(sock, chatId, { text: entries.length ? '🎭 *রোল লিস্ট:*\n' + entries.map(([k, v], i) => `${i + 1}. \`${maskNum(k)}\` ➜ *${v.role.toUpperCase()}*`).join('\n') : '📭 কোনো রোল নেই।' }, { quoted: message });
     }
     if (sub === 'del' || sub === 'remove') { const ok = deleteContactRole(args[1] || chatId, message); return safeSend(sock, chatId, { text: ok ? '🗑️ রোল রিমুভ হয়েছে।' : '❌ রোল পাওয়া যায়নি।' }, { quoted: message }); }
     if (VALID_ROLES.includes(sub)) { setContactRole(chatId, sub, message); return safeSend(sock, chatId, { text: `✅ এই চ্যাটের রোল *${sub.toUpperCase()}* সেট হয়েছে!` }, { quoted: message }); }
@@ -2187,7 +2223,7 @@ async function handleRoleCommand(sock, chatId, message, match = '') {
     const roleType = (args[1] || '').toLowerCase();
     if (!num || !VALID_ROLES.includes(roleType)) return safeSend(sock, chatId, { text: '❌ নিয়ম: `.role 017xxxxxxxx gf`' }, { quoted: message });
     setContactRole(num, roleType);
-    return safeSend(sock, chatId, { text: `✅ \`${num}\` নম্বরের রোল *${roleType.toUpperCase()}* সেট হয়েছে!` }, { quoted: message });
+    return safeSend(sock, chatId, { text: `✅ \`${maskNum(num)}\` নম্বরের রোল *${roleType.toUpperCase()}* সেট হয়েছে!` }, { quoted: message });
 }
 
 async function handleStyleCommand(sock, chatId, message, match = '') {
@@ -2200,7 +2236,7 @@ async function handleStyleCommand(sock, chatId, message, match = '') {
     if (VALID_STYLES.includes(args[0].toLowerCase())) { setManualPronounStyle(chatId, args[0].toLowerCase(), message); return safeSend(sock, chatId, { text: `✅ প্রোনাউন স্টাইল *${args[0].toLowerCase()}* সেট হয়েছে!` }, { quoted: message }); }
     const num = normalizePhone(args[0]);
     const st = (args[1] || '').toLowerCase();
-    if (num && VALID_STYLES.includes(st)) { setManualPronounStyle(num, st); return safeSend(sock, chatId, { text: `✅ \`${num}\` নম্বরের প্রোনাউন স্টাইল *${st}* সেট হয়েছে!` }, { quoted: message }); }
+    if (num && VALID_STYLES.includes(st)) { setManualPronounStyle(num, st); return safeSend(sock, chatId, { text: `✅ \`${maskNum(num)}\` নম্বরের প্রোনাউন স্টাইল *${st}* সেট হয়েছে!` }, { quoted: message }); }
     return safeSend(sock, chatId, { text: '❌ সঠিক স্টাইল: `tui`, `tumi`, `apni`, `tumi_tui`, `auto`' }, { quoted: message });
 }
 
@@ -2221,6 +2257,15 @@ async function handleChatbotCommand(sock, chatId, message, match = '') {
     const p = settings?.prefix || '.';
     const parts = (match || '').trim().split(/\s+/).filter(Boolean);
     let cmd = (parts[0] || '').toLowerCase();
+    // Sub-bot-e shudhu nijer AI config (Chunk B): .lang/.voice/.role/
+    // .style per-sub file-e cholbe. Baki chatbot subcommand
+    // (onall/research/resetapi/guard/status/menu...) system/global
+    // jinish — sub-e bondho, .chatbot on/off nijer toggle diye hoy.
+    if (sock?.__mahiruBotKind === 'sub' && !['lang', 'voice', 'role', 'style'].includes(cmd)) {
+        return safeSend(sock, chatId, {
+            text: '🔒 এই AI system command sub-bot-এ চলবে না। নিজের Bot-এর জন্য `.lang`, `.voice`, `.role`, `.style` আর `.chatbot on/off` ব্যবহার করো।'
+        }, { quoted: message });
+    }
     const chatKey = getProfileKey(chatId, chatId, message);
     if (cmd === 'toggle') {
         const currentlyOn = chatId.endsWith('@g.us')
@@ -2297,11 +2342,26 @@ async function handleChatbotCommand(sock, chatId, message, match = '') {
     }
     if (cmd === 'voice') {
         const sub = (parts[1] || '').toLowerCase();
+        // .voice on/off: ei chat-e voice reply mode (per-bot
+        // voice_prefs.json — sub-e nijer file, main bodlay na).
+        if (sub === 'on' || sub === 'off') {
+            voiceEngineMod?.setChatVoiceMode?.(chatId, sub);
+            return safeSend(sock, chatId, {
+                text: sub === 'on'
+                    ? '🎙️ এই চ্যাটে *ভয়েস রিপ্লাই চালু* হয়েছে।'
+                    : '🔇 এই চ্যাটে *ভয়েস রিপ্লাই বন্ধ* হয়েছে।'
+            }, { quoted: message });
+        }
         if (sub === 'master' && ['on', 'off'].includes((parts[2] || '').toLowerCase())) {
             const c = updateVoiceStudioConfig({ studioMastering: parts[2].toLowerCase() === 'on' });
             return safeSend(sock, chatId, { text: `🎚️ ক্রিস্টাল মাস্টারিং: *${c.studioMastering ? 'চালু ✅' : 'বন্ধ ❌'}*` }, { quoted: message });
         }
         if (sub === 'cache' && (parts[2] || '').toLowerCase() === 'clear') {
+            // Voice cache folder shared — sub theke clear korle
+            // main-er cache-o muche jabe, tai sub-e bondho.
+            if (sock?.__mahiruBotKind === 'sub') {
+                return safeSend(sock, chatId, { text: '🔒 Voice cache clear sub-bot-এ চলবে না।' }, { quoted: message });
+            }
             const n = clearVoiceCache();
             try { voiceEngineMod?.clearVoiceMemoryCache?.(); } catch {}
             return safeSend(sock, chatId, { text: `🧹 ভয়েস ক্যাশ ক্লিয়ার: ${n}টি ফাইল মুছে ফেলা হয়েছে।` }, { quoted: message });
@@ -2325,7 +2385,7 @@ async function handleChatbotCommand(sock, chatId, message, match = '') {
         }
         const v2s = voiceEngineMod?.getVoiceStats ? voiceEngineMod.getVoiceStats() : null;
         return safeSend(sock, chatId, {
-            text: `> 🎙️ *${id.assistantName} v${ver} • ক্রিস্টাল ভয়েস স্টুডিও*\n• মোড: \`${v2s?.globalMode || 'auto'}\` (${v2s?.voiceName || 'Aoede'}) | Avg: ${v2s?.avgTtsMs || 0}ms\n• টেস্ট করতে: \`.v test হ্যালো\` | মোড: \`.mahiru voice auto|edge|gemini|backup\``
+            text: `> 🎙️ *${id.assistantName} v${ver} • ক্রিস্টাল ভয়েস স্টুডিও*\n• মোড: \`${v2s?.globalMode || 'auto'}\` (${v2s?.voiceName || 'Aoede'}) | এই চ্যাট: \`${voiceEngineMod?.getEffectiveVoiceMode?.(chatId) || 'auto'}\` | Avg: ${v2s?.avgTtsMs || 0}ms\n• এই চ্যাটে ভয়েস: \`.voice on/off\` | টেস্ট: \`.v test হ্যালো\` | ইঞ্জিন: \`.voice auto|edge|gemini|backup\``
         }, { quoted: message });
     }
     if (cmd === 'research' || cmd === 'web' || cmd === 'read') {

@@ -18,7 +18,7 @@ assert.strictEqual(tc.guestOwnPairingSlot('subpairmode:1:web', '888', { 1: '999'
 assert.strictEqual(tc.guestOwnPairingSlot('subpairmode:3', '777', {}, { 3: { chatId: '777' } }), 3, 'tracked pending nijer chat');
 assert.strictEqual(tc.isSubAdminActionAllowed('subpairmode:1:web', [1]), true);
 assert.strictEqual(tc.isSubAdminActionAllowed('subpairmode:2:web', [1]), false);
-assert.ok(JSON.stringify(tc.subHomeKeyboard(1, true)).includes('subpairmode:1'), 'own home-e Pairing Mode button');
+assert.ok(JSON.stringify(tc.subHomeKeyboard(1, true)).includes('subctx:1:cat-') && require('fs').readFileSync('lib/telegramControl.js','utf8').includes("'subpairmode:' + slot"), 'own home-e Pairing Mode button');
 const normalHelp = help.helpPages('sub', []).join('\n');
 assert.ok(normalHelp.includes('Pairing Mode') && normalHelp.includes('Default'), 'normal help-e Pairing Mode');
 assert.ok(!/Sub-Bot|Main Bot/.test(normalHelp), 'normal help-e Main/Sub label nai');

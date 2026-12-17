@@ -21,8 +21,8 @@ assert.ok(cb.includes('await resolveGroupChatbotEnabled(chatId)'), 'enforcement 
 assert.ok(cb.includes('botConfig.globalEnabled !== false && await resolveGroupChatbotEnabled(chatId)'),
     '.chatbot toggle default group-ke ON dhore (age OFF dhore toggle ulta hoto)');
 // Explicit group OFF dui store-e persist, delete na
-assert.ok(cb.includes('botConfig.enabledGroups[chatId] = false;'), 'group OFF explicit persist');
-assert.ok(!cb.includes('delete botConfig.enabledGroups[chatId];'), 'group OFF delete na');
+assert.ok(cb.includes('botConfig.enabledGroups[disabledKey(chatId)] = false;'), 'group OFF explicit persist');
+assert.ok(!cb.includes('delete botConfig.enabledGroups[disabledKey(chatId)];'), 'group OFF delete na');
 // Private/Silent gate chatbot-er agei main-e ache (default ON mane private-e reply na)
 const main = read('main.js');
 assert.ok(main.indexOf('privateBlocked') < main.indexOf('await handleChatbotResponse('),

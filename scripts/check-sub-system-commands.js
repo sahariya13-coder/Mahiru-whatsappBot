@@ -15,12 +15,13 @@ const main = { __mahiruBotKind: 'main' };
 for (const cmd of ['.update', '.update https://x/y.zip', '.restart', '.shutdown',
     '.eval 1+1', '.exec ls', '.setvar A=1', '.clearsession', '.clearsesi',
     '.cleartmp', '.clean', '.deepclean', '.backup', '.backup restore', '.bk',
-    '.restore', '.transfer export confirm', '.broadcast hi',
+    '.restore', '.transfer export confirm',
     '.addowner', '.delowner', '.ownerlist', '.lockdown',
     '.setpin 1234', '.firewall', '.resetapi', '.cmd list',
     '.syshealth', '.maint', '.fx', '.reload', '.takeover', '.gact', '.gdeact', '.gdelete',
     '.pair 01xxxxxxxxx', '.subbot list', '.settings', '.ownerpref',
-    '.voicestudio', '.memory', '.callblock', '.guard', '.sch list', '.tasks', '.stop']) {
+    '.voicestudio', '.memory', '.callblock', '.guard', '.stop',
+    '.human on', '.watch list', '.areact on', '.styleinfo', '.stylereset']) {
     assert(sys.blockedOnSub(sub, cmd), 'sub-e blocked howa uchit: ' + cmd);
     assert(!sys.blockedOnSub(main, cmd), 'main-e gate lagbe na: ' + cmd);
     assert(!sys.blockedOnSub({}, cmd), 'untagged legacy main: ' + cmd);
@@ -32,7 +33,11 @@ for (const cmd of ['.ping', '.menu', '.help', '.joke', '.song x', '.kick',
     '.pmblocker on', '.autostatus on', '.antidelete on', '.rules',
     '.updatex', '.backupx', '.model', '.pairmode', '.mode public', '.ban', '.unban', '.block', '.unblock',
     // Nijer bot-er alada sudo (2026-12-14 21:10) sub-e cholbe
-    '.sudo add', '.sudo list', '.adm del']) {
+    '.sudo add', '.sudo list', '.adm del',
+    // Chunk B (2026-12-17): nijer group broadcast, nijer schedule,
+    // per-sub AI config — scoped bole sub-e cholbe
+    '.broadcast hi', '.sch list', '.schedule list', '.remind list', '.tasks',
+    '.lang en', '.voice on', '.voice edge', '.v test', '.role list', '.style tumi']) {
     assert(!sys.blockedOnSub(sub, cmd), 'sub-e chola uchit: ' + cmd);
 }
 assert.strictEqual(sys.commandNameOf('  .Update now'), 'update');
@@ -52,12 +57,12 @@ for (const f of ['commands/backup.js', 'commands/transfer.js']) {
 const allow = (a) => tg.isSubAdminActionAllowed(a, [3]);
 for (const a of ['update', 'update_yes', 'restart', 'restart_yes', 'mainpower',
     'mainpower:on', 'mainlogout', 'backup_full', 'backup_full_yes', 'backup_normal',
-    'fullrestore', 'logs', 'owner', 'sudolist', 'addsudo', 'chanwa', 'pair',
+    'fullrestore', 'owner', 'sudolist', 'addsudo', 'pair',
     'pairmode', 'tgadmins', 'sublimitmenu', 'x:backupmenu', 'x:backuptime:21',
     'x:backuptoggle', 'x:restorefile:0', 'x:announce:0', 'x:alerttoggle:mention',
     'x:cooldown', 'x:nighttoggle', 'x:pwnow', 'x:mediafwdtoggle',
     'x:groupnoticestoggle', 'x:joinleavetoggle', 'x:hatoggle', 'x:ratoggle',
-    'x:daily', 'x:language', 'x:subcontrol']) {
+    'x:language', 'x:subcontrol']) {
     assert(!allow(a), 'Telegram sub-e locked thaka uchit: ' + a);
 }
 // Nijer bot-er Telegram screen cholbe

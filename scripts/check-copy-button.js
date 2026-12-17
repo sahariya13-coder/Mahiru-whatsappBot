@@ -275,9 +275,11 @@ console.log('check-copy-button help-style ok');
 // purano shop:copybtn callback alias-e ekhanei ashe.
 assert.ok(shopCmdSrc.includes('shop.activeOrderButtons()') &&
     shopCmdSrc.includes(".catalog orderbtn add link"), 'order card Order Button path nai');
+// Copy Button ekhon alada menu (Msk 2026-12-17: Telegram-e nijer moto
+// copy button customize), purano copybtn->orderbtn alias nai.
 assert.ok(tg.includes('shop:orderbtn') && tg.includes('shop-orderbtn-add-text') &&
-    tg.includes("if (parts[1] === 'copybtn') parts[1] = 'orderbtn'"),
-    'Telegram Catalog Order Button edit system nai');
+    tg.includes('shop:copybtn') && tg.includes('shop-copybtn-add-text'),
+    'Telegram Catalog Order Button / Copy Button edit system nai');
 assert.ok(tg.includes("'🔘 Order Button add করো'") &&
     tg.includes('🔘 Button-এর text লিখো (button-এ যেই লেখা দেখবে):') &&
     tg.includes('shop:orderbtn:addlink') && tg.includes('shop:orderbtn:addreply') &&
