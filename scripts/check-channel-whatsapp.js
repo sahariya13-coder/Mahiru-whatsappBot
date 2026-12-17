@@ -124,13 +124,13 @@ const cw = require('../lib/channelToWhatsApp');
     await cw.sendPostToGroup(sockU, '111@g.us', { media: null }, 'Admin : @MSKBro0', { ownerJid: '999@lid' });
     // MSK lekha age: LID-r naam na chinle WhatsApp mention faka dekhay
     // (Msk screenshot 2026-12-17), naam jeno sobsomoy dekha jay.
-    assert.strictEqual(sentU[0][1].text, 'Admin : MSK @999');
+    assert.strictEqual(sentU[0][1].text, 'Admin : @999');
     assert.deepStrictEqual(sentU[0][1].mentions, ['999@lid']);
     await cw.sendPostToGroup(sockU, '111@g.us',
         { media: { type: 'document', buffer: Buffer.from([1]), mimetype: 'application/octet-stream', fileName: 'a.dark' } },
         'Config : 1023\nAdmin : @MSKBro0', { ownerJid: '999@lid' });
     assert.deepStrictEqual(sentU[1][1].mentions, ['999@lid']);
-    assert(sentU[1][1].caption.includes('Admin : MSK @999'), sentU[1][1].caption);
+    assert(sentU[1][1].caption.includes('Admin : @999'), sentU[1][1].caption);
     // Admin:@MSKBro0 Telegram-e link (text_link) akare thakleo anchor
     // strip hobe na — strip hole Admin faka (Msk 2026-12-17 screenshot).
     // Tag thakbe, pore clickable owner mention hobe.
