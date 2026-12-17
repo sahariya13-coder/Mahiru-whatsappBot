@@ -319,7 +319,7 @@ async function sendCatalog(sock, chatId, message, senderId, senderCands) {
         buttons: [{ text: '📋 Item বাছুন', type: 'single_select', sections: [{
           title: '🛒 Catalog Item',
           rows: items.slice(0, 10).map((i, n) => ({
-            header: '', title: `${n + 1}. ${i.name}`,
+            header: '', title: `আমি এটা নিবো: ${n + 1}. ${i.name}`,
             description: `${i.price ? i.price + ' টাকা' : ''}${i.duration ? ' • ⏰ ' + i.duration : ''}${i.desc ? ' • ' + i.desc : ''}`,
             id: String(n + 1) })) }] }],
         quoted: message });
