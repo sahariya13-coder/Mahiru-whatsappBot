@@ -4,11 +4,11 @@ Next time সব command/screen এমন করেই বানানো হব
 
 1. **Heading** — বড় heading, তারপর category heading
 2. **Dropdown row** — প্রত্যেক item dropdown row, click-এ expand, আবার click-এ বন্ধ; **একটা খুললে বাকি বন্ধ** (accordion, `<details name="...">` group); summary-তে বাড়তি ⌄ চিহ্ন নয়, শুধু Telegram-এর নিজের arrow (Msk 2026-12-17)
-3. **📋 Copy pill button** — যেখানে copy করার কিছু আছে, pill button, tap-এই copy (Help-e Copy Help nai; Help-e KONO button nai — category button-o na, Next/Prev-o na, shudhu ⌄ dropdown row, **এক message-এই সব** — আলাদা আলাদা chunk message না, sheshe Back/Main Menu footer)
+3. **📋 Copy pill button** — যেখানে copy করার কিছু আছে, pill button, tap-এই copy (Help-e Copy Help nai, category button-o na; **নিজের paging** (Msk 2026-12-17 screenshot: এক লম্বা message Telegram নিজে collapse করে ~৩ row দেখাত, full screen ভরত না) — প্রথম screen-এ full screen জুড়ে dropdown row, তারপর নিজের **Show more** button, চাপলে একই message edit হয়ে পরের page, Back আগের page-এ, শেষে Back/Main Menu)
 4. **Rich card** — heading, bold, bullets, links, file/media এক card-এ, footer
 5. Ephemeral edit-in-place inline flow (step, button grid, chips, Back, result, Revert) আগের মতোই
 6. বাড়তি লেখা না — শুধু main content; English command/button নাম, Bangla explanation
-7. লম্বা screen partial-first: **আগে full screen জুড়ে partial/category dropdown, তারপর Show more row** — heading-এর পরেই Show more না, inline button-ও না (⌄ details row / Telegram Show more); ছোট text-এ expand না
+7. লম্বা screen partial-first: **আগে full screen জুড়ে partial/category dropdown, তারপর Show more row** — heading-এর পরেই Show more না; Help-এ নিজের Show more button full screen row-র পরেই; ছোট text-এ expand না
 8. Toggle screen-এ ON/OFF list + edit-in-place, green=ON red=OFF; time `15/12/2026, 2:10 AM` (Asia/Dhaka)
 9. **ঘর/table সাজানো** — details ঘরে ঘরে table-এ, EN/BN মিলাইয়া label (Work — কী কাজ করে / Path — কিভাবে যাবা / Who — কে পারবে); English নাম, Bangla explanation; **পুরা text, অর্ধেক/truncate (…) না** — লম্বা details complete রাইখাই ছোট কইরা লিখবা যাতে এক message-এ ধরে
-10. **Show more সবসময় full screen-এর পর** (Msk 2026-12-16) — লম্বা screen-এ প্রথমে full screen partial, তারপর Show more row; Help-এ category dropdown row full screen জুড়ে, তারপর Show more
+10. **Show more সবসময় full screen-এর পর** (Msk 2026-12-16) — লম্বা screen-এ প্রথমে full screen partial, তারপর Show more row; Help-এ dropdown row full screen জুড়ে (প্রায় ১০টা), তারপর নিজের Show more button; page html ছোট রাখতে হবে যাতে Telegram নিজে collapse না করে
