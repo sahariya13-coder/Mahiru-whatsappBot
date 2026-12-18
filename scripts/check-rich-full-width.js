@@ -18,22 +18,23 @@ const status = tc.richFromText([
     '', '🔐 Mode', '👥 Group Mode: Private 🔴', '📥 Inbox Mode: Public 🟢',
     '', '📊 Bot Info', '⚙️ Version: 3.0.11', '🕒 Time: 17/12/2026, 4:05 PM',
 ].join('\n'));
-assert.ok(status.includes('<h2>🤖 MSKBRO — Status</h2><p>' + tc.RICH_FULL_WIDTH_LINE + '</p>'),
-    'status card-e full width line nai');
+assert.ok(status.includes('<h2>🤖 MSKBRO — Status</h2><hr>'),
+    'status card-e full width divider nai');
+assert.ok(!status.includes(tc.RICH_FULL_WIDTH_LINE), 'separator line wrap hobe na');
 assert.ok(status.includes('<table bordered striped compact>'), 'status table thakbe');
 
 // Jekono notun screen: richFromText diye gelei auto width line
 const anyScreen = tc.richFromText('🆕 Notun Command\nLabel: value');
-assert.ok(anyScreen.includes(tc.RICH_FULL_WIDTH_LINE), 'notun screen auto full width na');
+assert.ok(anyScreen.includes('<hr>'), 'notun screen auto full width na');
 
 // List/help screen
 const list = tc.richListHtml('📋 List', [{ items: ['ek', 'dui'] }]);
-assert.ok(list.includes('<h2>📋 List</h2><p>' + tc.RICH_FULL_WIDTH_LINE + '</p>'),
-    'list screen-e full width line nai');
+assert.ok(list.includes('<h2>📋 List</h2><hr>'),
+    'list screen-e full width divider nai');
 
 // Notice caption card
 const cap = tc.richCaptionHtml('✅ Done\nLabel: value');
-assert.ok(cap.split('\n')[1] === tc.RICH_FULL_WIDTH_LINE, 'caption-e width line nai');
+assert.ok(cap.split('\n')[1] === '<hr>', 'caption-e divider nai');
 
 // Central system: send() rich default, tai sob command/screen auto pay
 const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');

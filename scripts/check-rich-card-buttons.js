@@ -38,4 +38,23 @@ assert.ok(src.includes('richButtonsHtml(kb)'), 'notice path-e in-card button');
 assert.ok(!/rich_message: richMessage,\s*\n\s*\.\.\.\(keyboard \? \{ reply_markup/.test(src), 'rich send-e niche keyboard na');
 assert.ok(src.includes("let editMessageId = update?.callback_query?.message?.message_id || null;"),
     'button click-e same message edit (typed command-e editMessageId nai = notun reply)');
+// Lomba label kata bondho: mode button row venge sajbe, puro label thakbe.
+const modes = richButtonsHtml({ inline_keyboard: [[
+    { text: '👑 Admin Mode', callback_data: 'mode:admin' },
+    { text: '🤖 Sub-Bot Mode', callback_data: 'mode:sub' },
+    { text: '👤 Normal User Mode', callback_data: 'mode:normal' },
+]] });
+assert.strictEqual((modes.match(/<tg-button-row>/g) || []).length, 2, 'mode row vangbe: ' + modes);
+assert.ok(modes.includes('Normal User Mode'), 'puro label: ' + modes);
+const cat = richButtonsHtml({ inline_keyboard: [[
+    { text: '1. 📊 Status & Info (8)', callback_data: 'cat:status' },
+    { text: '2. 💬 WhatsApp (23)', callback_data: 'cat:wa' },
+]] });
+assert.strictEqual((cat.match(/<tg-button-row>/g) || []).length, 2, 'lomba category alada row: ' + cat);
+// Help row-er nam alada: ek-i namer row bar bar na.
+const { helpChunks } = require('../lib/telegramHelp');
+const helpHtml = helpChunks('guest')[0].html;
+const summaries = [...helpHtml.matchAll(/<summary><small>([^<]+)<\/small><\/summary>/g)].map(m => m[1]);
+assert.strictEqual(new Set(summaries).size, summaries.length, 'help row nam duplicate: ' + summaries.join(' | '));
+assert.ok(summaries.some(t => t.includes('অংশ 1/')), 'help ongsher nam: ' + summaries.join(' | '));
 console.log('check-rich-card-buttons OK');
