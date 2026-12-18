@@ -611,5 +611,58 @@ const cw = require('../lib/channelToWhatsApp');
         } finally { fs.rmSync(path.dirname(subFile), { recursive: true, force: true }); }
     }
 
+    // Main+sub album duplicate (Msk 2026-12-18 screenshot: LM
+    // Network-e ek-i file duibar): album collector key-te scope/file
+    // chilo na, main+sub ek-i channel map thakle duita scope-er album
+    // ek collector-e mishe main group-e prottek file duibar jeto.
+    // Ekhon: alada group hole prottek group-e ekbar, ek-i group hole
+    // sob miliye ekbar, ek-i scope-e redelivery holeo ekbar.
+    {
+        const base = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-dup-'));
+        const mainFile = path.join(base, 'channelToWhatsApp.json');
+        const subFile = path.join(base, 'sub-2', 'channelToWhatsApp.json');
+        cw.addMapping({ channelUsername: 'msknet0', groupJid: '111@g.us', groupName: 'LM' }, mainFile);
+        cw.addMapping({ channelUsername: 'msknet0', groupJid: '222@g.us', groupName: 'Sub Group' }, subFile);
+        const sentD = [];
+        const sockD = { sendMessage: async (jid, payload) => { sentD.push([jid, payload.fileName]);
+            return { key: { id: 'WAD' + sentD.length, remoteJid: jid, fromMe: true },
+                message: { documentMessage: { caption: payload.caption || '' } } }; } };
+        const depsD = (f) => ({ file: f, getSock: () => sockD, token: 'T', albumDelayMs: 30,
+            generateReply: async (o) => ({ ok: true, text: o.userText.replace('<<<POST>>>\n', '').replace('\n<<<END>>>', '') }),
+            tgApi: async () => ({ file_path: 'docs/a.dark' }),
+            fetchImpl: async () => ({ ok: true, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer }) });
+        const mkD = (id, name, caption) => ({ channel_post: { message_id: id, media_group_id: 'gdup',
+            date: Math.floor(Date.now() / 1000), chat: { id: -1001, username: 'msknet0' },
+            document: { file_id: 'fd' + id, file_unique_id: 'ud' + id, file_name: name,
+                mime_type: 'application/octet-stream', file_size: 10 },
+            ...(caption ? { caption } : {}) } });
+        // Dispatch loop-er moto: main scope, tarpor sub scope, ek-i album.
+        // Majhe main-e redelivery-o (ek-i update abar).
+        await cw.processChannelPost(mkD(501, 'a.dark', 'File by MSK Config : 1032 Admin @MSKBro0'), depsD(mainFile));
+        await cw.processChannelPost(mkD(502, 'b.dark'), depsD(mainFile));
+        await cw.processChannelPost(mkD(501, 'a.dark', 'File by MSK Config : 1032 Admin @MSKBro0'), depsD(mainFile));
+        await cw.processChannelPost(mkD(501, 'a.dark', 'File by MSK Config : 1032 Admin @MSKBro0'), depsD(subFile));
+        await cw.processChannelPost(mkD(502, 'b.dark'), depsD(subFile));
+        await new Promise(r => setTimeout(r, 250));
+        assert.deepStrictEqual(sentD.filter(x => x[0] === '111@g.us').map(x => x[1]), ['a.dark', 'b.dark'],
+            'main group-e prottek file ekbar-i: ' + JSON.stringify(sentD));
+        assert.deepStrictEqual(sentD.filter(x => x[0] === '222@g.us').map(x => x[1]), ['a.dark', 'b.dark'],
+            'sub group-eo prottek file ekbar-i: ' + JSON.stringify(sentD));
+        // Ek-i group-e main+sub map: sob miliye ekbar-i jabe.
+        const base2 = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-dup2-'));
+        const mainFile2 = path.join(base2, 'channelToWhatsApp.json');
+        const subFile2 = path.join(base2, 'sub-3', 'channelToWhatsApp.json');
+        cw.addMapping({ channelUsername: 'msknet0', groupJid: '111@g.us', groupName: 'LM' }, mainFile2);
+        cw.addMapping({ channelUsername: 'msknet0', groupJid: '111@g.us', groupName: 'LM' }, subFile2);
+        sentD.length = 0;
+        await cw.processChannelPost(mkD(601, 'a.dark', 'File by MSK Config : 1032 Admin @MSKBro0'), depsD(mainFile2));
+        await cw.processChannelPost(mkD(602, 'b.dark'), depsD(mainFile2));
+        await cw.processChannelPost(mkD(601, 'a.dark', 'File by MSK Config : 1032 Admin @MSKBro0'), depsD(subFile2));
+        await cw.processChannelPost(mkD(602, 'b.dark'), depsD(subFile2));
+        await new Promise(r => setTimeout(r, 250));
+        assert.deepStrictEqual(sentD.map(x => x[1]), ['a.dark', 'b.dark'],
+            'ek-i group-e main+sub miliye ekbar-i: ' + JSON.stringify(sentD));
+    }
+
     console.log('check-channel-whatsapp PASS');
 })().catch(e => { console.error(e); process.exit(1); });
