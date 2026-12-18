@@ -147,7 +147,7 @@ const deps = {
 const cb = (data) => ({ callback_query: { id: 'cb1', from: { id: 111 }, data, message: { message_id: 5, chat: { id: 111, type: 'private' } } } });
 const bodyText = (b) => String(b?.text || b?.rich_message?.html || '').replace(/<[^>]+>/g, '');
 const lastText = () => bodyText(sent[sent.length - 1]?.body);
-const lastKb = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup || {});
+const lastKb = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup || {}) + String(sent[sent.length - 1]?.body?.rich_message?.html || '');
 
 (async () => {
     // Screen shows current mode + 3 buttons + Back/Main Menu footer.
@@ -272,7 +272,7 @@ const lastKb = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup ||
         tgSent.length = 0;
         await tc.sendPairingToTelegram({ error: 'boom' });
         assert.ok(tgSent.some(s => bodyText(s.body).includes('Pairing code generate হয় নাই')), 'error notice sent');
-        assert.ok(JSON.stringify(tgSent[0].body.reply_markup || {}).includes('pair'), 'error has Pair button');
+        assert.ok((JSON.stringify(tgSent[0].body.reply_markup || {}) + String(tgSent[0].body.rich_message?.html || '')).includes('pair'), 'error has Pair button');
     } finally { globalThis.fetch = realFetch; }
 
     fs.rmSync(tmp, { recursive: true, force: true });

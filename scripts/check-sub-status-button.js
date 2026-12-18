@@ -29,7 +29,7 @@ const lastHtml = () => String(sent[sent.length - 1]?.body?.rich_message?.html ||
         assert.ok(html.includes(t), 'sub status-e ' + t + ': ' + html);
     assert.ok(!html.includes('System'), 'sub-owner system data na');
     assert.ok(!html.includes('8801700000003'), 'sub-owner raw number na');
-    assert.ok(JSON.stringify(sent[sent.length - 1].body.reply_markup).includes('subrestart:3'),
+    assert.ok((JSON.stringify(sent[sent.length - 1].body.reply_markup || {}) + String(sent[sent.length - 1].body.rich_message?.html || '')).includes('subrestart:3'),
         'manage button thakbe');
 
     // Main owner sub Status: bistarito card + Sub-Bot Owner line.

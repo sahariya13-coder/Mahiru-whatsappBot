@@ -59,7 +59,7 @@ const extra = require('../lib/telegramExtra');
         assert.ok(calls[0].url.endsWith('/sendRichMessage'), calls[0].url); // rich card style
         assert.strictEqual(calls[0].body.chat_id, '111');
         assert.ok(String(calls[0].body.rich_message?.html || '').includes('assalamu alaikum'));
-        const btns = calls[0].body.reply_markup.inline_keyboard.flat();
+        const btns = [...String(calls[0].body.rich_message?.html || '').matchAll(/data="([^"]+)"/g)].map(m => ({ callback_data: m[1] })); // in-card tg-button
         assert.deepStrictEqual(btns.map(b => b.callback_data.split(':')[1]), ['reply', 'react', 'delete']);
         const fid = btns[0].callback_data.split(':')[2];
         const rec = extra.getForwardedMedia(fid);

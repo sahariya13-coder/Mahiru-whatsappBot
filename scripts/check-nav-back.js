@@ -65,7 +65,7 @@ const lastText = () => String(sent[sent.length - 1]?.body?.text || sent[sent.len
         r = await tc.handleTelegramUpdate(cb('nav:back'), deps);
         assert.ok(lastText().includes('Control') && !lastText().includes('All On/Off'), 'back to Control: ' + lastText());
         r = await tc.handleTelegramUpdate(cb('nav:back'), deps);
-        assert.ok(JSON.stringify(sent[sent.length - 1].body.reply_markup).includes('mcat:'), 'back to Main Menu');
+        assert.ok(lastText().includes('mcat:'), 'back to Main Menu (in-card tg-button)');
         // Add flow complete -> ONE Back = item list, prompt na,
         // main list-eo na (Msk 2026-12-17 back audit).
         r = await tc.handleTelegramUpdate(cb('shop'), deps);

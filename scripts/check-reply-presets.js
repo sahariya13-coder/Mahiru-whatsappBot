@@ -44,7 +44,7 @@ const inbox = {
 const deps = { mediaGroupDelayMs: 50, config: { token: 'test-token', chatId: '111', adminIds: ['111'] }, fetchImpl, getSock: () => sock, telegramInbox: inbox };
 const cb = (data) => ({ callback_query: { id: 'cb1', from: { id: 111 }, data, message: { message_id: 5, chat: { id: 111, type: 'private' } } } });
 const msg = (text) => ({ message: { message_id: 6, from: { id: 111 }, chat: { id: 111, type: 'private' }, text } });
-const lastKeyboardText = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup || {});
+const lastKeyboardText = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup || {}) + String(sent[sent.length - 1]?.body?.rich_message?.html || '');
 
 (async () => {
     try {

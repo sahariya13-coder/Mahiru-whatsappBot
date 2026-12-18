@@ -59,7 +59,7 @@ const sock = {
 const deps = { config: { token: 'test-token', chatId: '111', adminIds: ['111'] }, fetchImpl, getSock: () => sock, broadcastDelayMs: 0 };
 const tap = (data) => ({ callback_query: { id: 'cb1', from: { id: 111 }, data, message: { message_id: 5, chat: { id: 111, type: 'private' } } } });
 const msg = (text) => ({ message: { message_id: 6, from: { id: 111 }, chat: { id: 111, type: 'private' }, text } });
-const lastKb = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup || {});
+const lastKb = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup || {}) + String(sent[sent.length - 1]?.body?.rich_message?.html || ''); // in-card tg-button-o button-i
 
 (async () => {
     try {

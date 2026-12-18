@@ -91,7 +91,8 @@ const sg = require('../lib/sessionGate');
         }
     };
     const cb = (data, from = 111) => ({ callback_query: { id: 'cb' + Math.random(), from: { id: from }, data, message: { message_id: 5, chat: { id: from, type: 'private' } } } });
-    const buttonsOf = () => sent.flatMap(x => (x.body.reply_markup?.inline_keyboard || []).flat());
+    const buttonsOf = () => sent.flatMap(x => [...(x.body.reply_markup?.inline_keyboard || []).flat(),
+        ...[...String(x.body.rich_message?.html || '').matchAll(/<tg-button\s([^>]*)>([^<]*)</g)].map(m => ({ callback_data: (m[1].match(/data="([^"]+)"/) || [])[1], style: (m[1].match(/style="([^"]+)"/) || [])[1], text: m[2] }))]);
     const textsOf = () => sent.map(x => (x.body.text || '') + ' ' + (x.body.rich_message?.html || '')).join('\n').replace(/<[^>]+>/g, ' ');
 
     // Bots & Backup category carries the button.

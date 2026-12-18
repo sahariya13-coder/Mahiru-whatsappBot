@@ -19,7 +19,7 @@ globalThis.fetch = async (url, opts) => {
     sent.push({ method: String(url).split('/').pop(), body: JSON.parse(opts.body || '{}') });
     return { ok: true, json: async () => ({ ok: true, result: { message_id: 999 } }) };
 };
-const callbacks = (call) => JSON.stringify(call.body.reply_markup || {});
+const callbacks = (call) => JSON.stringify(call.body.reply_markup || {}) + String(call.body.rich_message?.html || '');
 const bodyText = (call) => JSON.stringify(call.body);
 const editFor = (chatId, messageId) => sent.find(c =>
     c.method === 'editMessageText' && String(c.body.chat_id) === String(chatId) && c.body.message_id === messageId);

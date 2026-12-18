@@ -46,7 +46,7 @@ globalThis.fetch = async (url, opts) => {
         await tc.notifySubBotEvent({ type: 'connected', slot: 8, number: '8801700000002', name: 'Fake' });
         const edit = sent.find(c => c.method === 'editMessageText' && String(c.body.chat_id) === '222' && c.body.message_id === 44);
         assert.ok(edit, 'pairing message edit hoise');
-        const kb = JSON.stringify(edit.body.reply_markup || {});
+        const kb = JSON.stringify(edit.body.reply_markup || {}) + String(edit.body.rich_message?.html || '');
         assert.ok(kb.includes('subctx:8:cat-'), 'nijer Bot home inline button');
         assert.ok(!JSON.stringify(edit.body).includes('Bot 8'), 'slot label na');
         console.log('check-connected-screen OK');
