@@ -395,7 +395,7 @@ const cw = require('../lib/channelToWhatsApp');
                 { text: '', media: { type: 'image' } }] });
     for (const needle of ['কে post করছে: MSK', 'কি post হইছে', 'Config 1023 ready', 'a.dark',
         'MSK CONFIG', 'Bot test', '🕐']) assert(rep.includes(needle), 'report missing ' + needle + '\n' + rep);
-    assert(/🕐 \d{2}\/\d{2}\/\d{4}, \d{1,2}:\d{2} (AM|PM)/.test(rep), 'Dhaka 12h time: ' + rep);
+    assert(/🕐 \d{1,2} [A-Z][a-z]{2} \d{4}, \d{1,2}:\d{2} (AM|PM)/.test(rep), 'Dhaka simple date: ' + rep);
     // End-to-end: notify report-e author + post content jabe
     const reports = [];
     const repFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cw-rep-')), 'm.json');
@@ -537,7 +537,7 @@ const cw = require('../lib/channelToWhatsApp');
         chat: { id: -1001, username: 'msknet0' }, text: rpText } }, rpDepsN);
     assert.strictEqual(rp.results[0].skipped, 'duplicate', JSON.stringify(rp));
     assert.strictEqual(rpSent.length, 2);
-    assert(rpNotes.some(t => t.includes('skip hoise') && /\d{2}\/\d{2}\/\d{4}, \d{1,2}:\d{2} (AM|PM)/.test(t)),
+    assert(rpNotes.some(t => t.includes('skip hoise') && /\d{1,2} [A-Z][a-z]{2} \d{4}, \d{1,2}:\d{2} (AM|PM)/.test(t)),
         'skip notice-e tarikh+somoy thakbe: ' + JSON.stringify(rpNotes));
     // Alada content notun post jabe
     rp = await cw.processChannelPost({ channel_post: { message_id: 403, date: nowSec,
@@ -662,6 +662,93 @@ const cw = require('../lib/channelToWhatsApp');
         await new Promise(r => setTimeout(r, 250));
         assert.deepStrictEqual(sentD.map(x => x[1]), ['a.dark', 'b.dark'],
             'ek-i group-e main+sub miliye ekbar-i: ' + JSON.stringify(sentD));
+    }
+
+
+    // Main-er bhitore duplicate (Msk 2026-12-18 22:02/22:03, sub-e
+    // channel nai): album unchanged edit (delete-check probe proti
+    // minute) relay hobe na, duplicate mapping ek group-e ekbar,
+    // in-flight redelivery skip, ek-i file alada message_id-teo skip.
+    {
+        const base3 = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-main-dup-'));
+        const f3 = path.join(base3, 'channelToWhatsApp.json');
+        cw.addMapping({ channelUsername: 'msknet0', groupJid: '111@g.us', groupName: 'LM' }, f3);
+        // Ek-i group alada JID format-e duplicate mapping (haate file-e)
+        const d3 = cw.load(f3);
+        d3.mappings.push({ id: 'cwDupMap', channelId: '-1001', channelUsername: 'msknet0',
+            channelTitle: '', groupJid: '111:5@g.us', groupName: 'LM', enabled: true, createdAt: Date.now() });
+        cw.save(d3, f3);
+        assert.strictEqual(cw.matchMappings({ id: -1001, username: 'msknet0' }, f3).length, 1,
+            'ek-i group-e duplicate mapping ekta-i cholbe');
+        const sent3 = [], relay3 = [];
+        const sock3 = { user: { id: '8801:5@s.whatsapp.net', lid: '777:5@lid' },
+            sendMessage: async (jid, payload) => { sent3.push([jid, payload.fileName]);
+                return { key: { id: 'WA3' + sent3.length, remoteJid: jid, fromMe: true },
+                    message: { documentMessage: { caption: payload.caption || '' } } }; },
+            relayMessage: async (jid, msg) => { relay3.push([jid, msg]); } };
+        const deps3 = { file: f3, getSock: () => sock3, token: 'T', albumDelayMs: 40,
+            generateReply: async (o) => ({ ok: true, text: o.userText.replace('<<<POST>>>\n', '').replace('\n<<<END>>>', '') }),
+            tgApi: async () => ({ file_path: 'docs/a.dark' }),
+            fetchImpl: async () => ({ ok: true, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer }) };
+        const now3 = Math.floor(Date.now() / 1000);
+        const cap3 = 'File by MSK Apps Dark Tunnel Server VPS Validity 2 Days Config : 1034 Admin @MSKBro0';
+        const mk3 = (id, name, caption) => ({ channel_post: { message_id: id, media_group_id: 'gmain',
+            date: now3, chat: { id: -1001, username: 'msknet0' },
+            document: { file_id: 'fd' + id, file_unique_id: 'ud' + id, file_name: name,
+                mime_type: 'application/octet-stream', file_size: 10 },
+            ...(caption ? { caption } : {}) } });
+        await cw.processChannelPost(mk3(701, 'Ryze Bypass .dark', cap3), deps3);
+        // In-flight obosthay ek-i message abar (redelivery) skip
+        const inflight = await cw.processChannelPost(mk3(701, 'Ryze Bypass .dark', cap3), deps3);
+        assert.strictEqual(inflight.skipped, 'duplicate-inflight', JSON.stringify(inflight));
+        await cw.processChannelPost(mk3(702, 'Robi Airtel Bypass .dark'), deps3);
+        await new Promise(r => setTimeout(r, 300));
+        assert.deepStrictEqual(sent3.map(x => x[1]), ['Ryze Bypass .dark', 'Robi Airtel Bypass .dark'],
+            'album prottek file ekbar-i: ' + JSON.stringify(sent3));
+        // 1 minute por unchanged edited post (probe/edit_date bodol):
+        // caption+media ek-i, relay-o na, notun post-o na.
+        const ed3 = await cw.processEditedChannelPost({ edited_channel_post: {
+            message_id: 701, media_group_id: 'gmain', date: now3, edit_date: now3 + 60,
+            chat: { id: -1001, username: 'msknet0' }, caption: cap3,
+            document: { file_id: 'fd701x', file_unique_id: 'ud701', file_name: 'Ryze Bypass .dark',
+                mime_type: 'application/octet-stream', file_size: 10 } } }, deps3);
+        assert.strictEqual(ed3.results[0].skipped, 'unchanged-edit', JSON.stringify(ed3));
+        assert.strictEqual(relay3.length, 0, 'unchanged album edit-e relay hobe na');
+        assert.strictEqual(sent3.length, 2, 'unchanged edit-e duplicate file jabe na');
+        // Caption bodle edit: ager WhatsApp message-i edit (relay),
+        // notun post/file jabe na (Msk 2026-12-18: post edit kora
+        // hoyechilo, WhatsApp-e abar notun kore geche).
+        const edChanged = await cw.processEditedChannelPost({ edited_channel_post: {
+            message_id: 701, media_group_id: 'gmain', date: now3, edit_date: now3 + 120,
+            chat: { id: -1001, username: 'msknet0' },
+            caption: cap3.replace('Validity 2 Days', 'Validity 3 Days'),
+            document: { file_id: 'fd701y', file_unique_id: 'ud701', file_name: 'Ryze Bypass .dark',
+                mime_type: 'application/octet-stream', file_size: 10 } } }, deps3);
+        assert(edChanged.results[0].edited >= 1, JSON.stringify(edChanged));
+        assert(relay3.length >= 1, 'edit relay hobe');
+        assert.strictEqual(sent3.length, 2, 'edit-e notun file/post jabe na');
+        // Ek-i edit abar ele skip, relay-o na
+        const relayBeforeDupEdit = relay3.length;
+        const edDup = await cw.processEditedChannelPost({ edited_channel_post: {
+            message_id: 701, media_group_id: 'gmain', date: now3, edit_date: now3 + 120,
+            chat: { id: -1001, username: 'msknet0' },
+            caption: cap3.replace('Validity 2 Days', 'Validity 3 Days'),
+            document: { file_id: 'fd701y', file_unique_id: 'ud701', file_name: 'Ryze Bypass .dark',
+                mime_type: 'application/octet-stream', file_size: 10 } } }, deps3);
+        assert.strictEqual(edDup.results[0].skipped, 'duplicate-edit', JSON.stringify(edDup));
+        assert.strictEqual(relay3.length, relayBeforeDupEdit);
+        assert.strictEqual(sent3.length, 2);
+        // Ek-i file alada message_id diye abar eleo skip (10 minute)
+        const again3 = await cw.processChannelPost({ channel_post: { message_id: 703,
+            date: now3 + 60, chat: { id: -1001, username: 'msknet0' },
+            document: { file_id: 'fd703', file_unique_id: 'ud701', file_name: 'Ryze Bypass .dark',
+                mime_type: 'application/octet-stream', file_size: 10 } } },
+            { ...deps3, noAlbumCollect: true });
+        assert.strictEqual(again3.results[0].skipped, 'duplicate', JSON.stringify(again3));
+        assert.strictEqual(sent3.length, 2);
+        // Admin tag caption-e thakbe
+        const rec3 = Object.values(cw.load(f3).posts).find(e => e.messageId === 701);
+        assert(rec3 && rec3.rawText.includes('@MSKBro0'), 'Admin tag thakbe');
     }
 
     console.log('check-channel-whatsapp PASS');
