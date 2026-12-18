@@ -51,6 +51,12 @@ global.fetch = async (url, opts = {}) => {
     assert.strictEqual(items.length, 7, 'normalize count vul: ' + items.length);
     assert(bridge.hasQueues({ backups: ['backup_request'] }), 'hasQueues backup nai');
     assert(!bridge.hasQueues({ ok: true }), 'hasQueues false positive');
+    // Nested/boolean queue shape-eo backup request hariye jabe na.
+    assert.strictEqual(bridge.normalizeItems({ data: { backups: ['backup_request'] } }).length, 1,
+      'nested backup queue nai');
+    assert.strictEqual(bridge.normalizeItems({ backup_queue: true })[0].type, 'backup_request',
+      'boolean backup queue nai');
+    assert(bridge.hasQueues({ result: { backups: ['backup_request'] } }), 'nested hasQueues nai');
 
     // Fake main sock: buyer message + broadcast group.
     const sent = [];
@@ -95,6 +101,7 @@ global.fetch = async (url, opts = {}) => {
     assert(results[0].ok, 'backup fail: ' + JSON.stringify(results));
     const backupEvent = posted.map(p => p.body).find(b => b && b.event === 'backup');
     assert(backupEvent && backupEvent.backup_file && backupEvent.backup_url, 'backup event/file url nai');
+    assert(backupEvent.backup_base64 && backupEvent.file_base64, 'backup base64 field nai');
     assert(/^\d{1,2} [A-Z][a-z]{2} \d{4}, /.test(backupEvent.backup_time), 'backup tarikh sohoj na: ' + backupEvent.backup_time);
     assert(fs.existsSync(path.join(root, 'data', 'watchdog-last-backup.json.gz')), 'last backup save nai');
 
@@ -141,7 +148,9 @@ global.fetch = async (url, opts = {}) => {
     // callback_url automatic, nam/ping sob field-e, poll event.
     const savedBase = process.env.WATCHDOG_PUBLIC_BASE;
     delete process.env.WATCHDOG_PUBLIC_BASE;
-    delete process.env.SERVER_IP;
+    // Panel-er private SERVER_IP thakleo callback Altare host-ei
+    // jabe, private address-e na (live backup queue hariye geche).
+    process.env.SERVER_IP = '172.18.0.5';
     process.env.HOST_PROVIDER = 'Altare';
     process.env.SERVER_PORT = '30420';
     const autoCb = bridge.callbackUrl();
@@ -149,6 +158,10 @@ global.fetch = async (url, opts = {}) => {
       'Altare automatic callback_url nai: ' + autoCb);
     process.env.WATCHDOG_PUBLIC_BASE = savedBase;
     delete process.env.HOST_PROVIDER;
+    delete process.env.SERVER_IP;
+    // Status-e nam dubar na: bots lekhay nam thakbe na.
+    assert(!read('lib/watchdogHeartbeat.js').includes("names.join(', ')"),
+      'bots lekhay nam dubar jabe');
     assert(Array.isArray(extras.sub_bot_names) && Array.isArray(extras.bot_names) && 'ryze_ping' in extras,
       'nam/ping alias nai');
     posted.length = 0;
