@@ -156,8 +156,14 @@ global.fetch = async (url, opts = {}) => {
     const autoCb = bridge.callbackUrl();
     assert(autoCb && autoCb.startsWith('http://sg-sgp06.altare.global:30420/watchdog-callback/'),
       'Altare automatic callback_url nai: ' + autoCb);
-    process.env.WATCHDOG_PUBLIC_BASE = savedBase;
+    // HOST_PROVIDER export na thakleo (startup bodle gele) panel
+    // port thaklei callback_url Altare host-e hobe, faka na —
+    // live-e sondhyay backup queue asheni ei karonei hote pare.
     delete process.env.HOST_PROVIDER;
+    const autoCb2 = bridge.callbackUrl();
+    assert(autoCb2 && autoCb2.startsWith('http://sg-sgp06.altare.global:30420/watchdog-callback/'),
+      'HOST_PROVIDER chara callback_url nai: ' + autoCb2);
+    process.env.WATCHDOG_PUBLIC_BASE = savedBase;
     delete process.env.SERVER_IP;
     // Status-e nam dubar na: bots lekhay nam thakbe na.
     assert(!read('lib/watchdogHeartbeat.js').includes("names.join(', ')"),
