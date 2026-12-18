@@ -232,6 +232,13 @@ async function shopProofHandle(sock, chatId, message, senderId, text, senderCand
     } catch {}
   }
   if (!sent) await notify(sock, card, shop.orderKeyboard(updated));
+  // Watchdog order/payment notice (Msk 2026-12-18): proof-er porei,
+  // bot nam shoho; watchdog /orderbots-e sub bondho thakle oikhanei
+  // filter hobe. Buyer number jay na.
+  try {
+    void require('../lib/watchdogBridge').notifyOrderProof(updated, { sock, buffer, media })
+      .catch(e => console.warn('[SHOP] watchdog order notice warning:', e.message));
+  } catch {}
   return true;
 }
 /** Delivery: file/media/text/link buyer-er kache, na dile shudhu

@@ -2,7 +2,7 @@ const assert = require('assert');
 const fs = require('fs');
 const { backupCaption, fmtSize } = require('../lib/backupCard');
 const cap = backupCaption('🛡️ Pre-Update Backup', Buffer.alloc(792600));
-assert.match(cap, /^🛡️ Pre-Update Backup\n📏 774.0 KB\n🕒 \d{2}\/\d{2}\/\d{4}, \d{1,2}:\d{2} (AM|PM)$/);
+assert.match(cap, /^🛡️ Pre-Update Backup\n📏 774.0 KB\n🕒 \d{1,2} [A-Z][a-z]{2} \d{4}, \d{1,2}:\d{2} (AM|PM)$/);
 assert.ok(!cap.includes('.json.gz'), 'filename must not duplicate in caption');
 assert.strictEqual(fmtSize(2048), '2.0 KB');
 for (const f of ['commands/update.js','lib/telegramControl.js','lib/backupCleanup.js','commands/backup.js']) {

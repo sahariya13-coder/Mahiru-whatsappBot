@@ -115,6 +115,13 @@ async function sendBackup(sock, destination = null, label = 'ম্যানু�
         if (!delivery.sent.length) throw new Error('Backup could not be delivered to either inbox.');
     }
     markLastBackup(fileName);
+    // Watchdog-e backup event + file URL (Msk 2026-12-18): daily
+    // auto backup-o ei pothei watchdog-e pouchay, restore_last-er
+    // jonno shesh backup Mahiru-te save thake.
+    try {
+        void require('../lib/watchdogBridge').notifyBackup(buffer, fileName, label)
+            .catch(e => console.warn('[BACKUP] watchdog notice warning:', e.message));
+    } catch {}
     // Owner rule: backup Telegram-eo jabe, local copy hosting-e thakbe na.
     try {
         await require('../lib/backupCleanup').sendBackupToTelegram(buffer, fileName,
