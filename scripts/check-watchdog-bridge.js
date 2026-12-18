@@ -105,6 +105,13 @@ global.fetch = async (url, opts = {}) => {
     assert(/^\d{1,2} [A-Z][a-z]{2} \d{4}, /.test(backupEvent.backup_time), 'backup tarikh sohoj na: ' + backupEvent.backup_time);
     assert(fs.existsSync(path.join(root, 'data', 'watchdog-last-backup.json.gz')), 'last backup save nai');
 
+    // Khali order/buyer_message entry: nirobe bad, error noy
+    // (live 2026-12-18 rate proti minute error spam hochhilo).
+    results = await bridge.processQueues({ orders: [{}], decisions: [{ type: 'order' }], buyer_messages: [{}] });
+    assert(results.every(r => r.ok), 'khali entry-te error: ' + JSON.stringify(results));
+    results = await bridge.processQueues({ buyer_messages: [{ type: 'buyer_message', text: 'hi' }] });
+    assert(results[0].ok && results[0].skipped === 'empty-buyer-message', 'target chara buyer_message bad jayni');
+
     // Nosto restore file: restore hobe na, error asbe.
     results = await bridge.processQueues({ backups: [{ type: 'restore_file', content_base64: Buffer.from('not a backup').toString('base64') }] });
     assert(!results[0].ok, 'nosto restore file accept hoise');
