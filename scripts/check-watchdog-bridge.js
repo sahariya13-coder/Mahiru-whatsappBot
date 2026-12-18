@@ -135,6 +135,26 @@ global.fetch = async (url, opts = {}) => {
     assert(read('commands/backup.js').includes('notifyBackup'), 'backup wire nai');
     assert(read('lib/videoStickerServer.js').includes('watchdog-callback'), 'callback server wire nai');
     assert(read('index.js').includes('setMainSocketGetter'), 'index wire nai');
+    assert(read('lib/watchdogHeartbeat.js').includes('pollQueues'), 'queue poll wire nai');
+
+    // Live fix (2026-12-18): Altare-te SERVER_IP/env na thakleo
+    // callback_url automatic, nam/ping sob field-e, poll event.
+    const savedBase = process.env.WATCHDOG_PUBLIC_BASE;
+    delete process.env.WATCHDOG_PUBLIC_BASE;
+    delete process.env.SERVER_IP;
+    process.env.HOST_PROVIDER = 'Altare';
+    process.env.SERVER_PORT = '30420';
+    const autoCb = bridge.callbackUrl();
+    assert(autoCb && autoCb.startsWith('http://sg-sgp06.altare.global:30420/watchdog-callback/'),
+      'Altare automatic callback_url nai: ' + autoCb);
+    process.env.WATCHDOG_PUBLIC_BASE = savedBase;
+    delete process.env.HOST_PROVIDER;
+    assert(Array.isArray(extras.sub_bot_names) && Array.isArray(extras.bot_names) && 'ryze_ping' in extras,
+      'nam/ping alias nai');
+    posted.length = 0;
+    await bridge.pollQueues();
+    assert(posted.some(x => x.body && x.body.event === 'queue_poll' && x.body.callback_url),
+      'queue poll event nai');
 
     console.log('check-watchdog-bridge PASS');
   } finally {
