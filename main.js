@@ -3242,9 +3242,27 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                 await tiktokCommand(sock, chatId, message);
                 break;
 
-            case userMessage.startsWith('.gpt') || userMessage.startsWith('.gemini'):
+            case userMessage === '.ai' || userMessage.startsWith('.ai ') || userMessage.startsWith('.gpt') || userMessage.startsWith('.gemini'): {
+                // .ai <question> provider charai, .ai <provider> <question>-o
+                // (Msk 2026-12-19: .ai hello-te hello provider dhore error).
+                // Shudhu control/provider word (.ai reload, .ai gemini) owner
+                // control-e jabe, proshno thakle AI reply.
+                const aiRest = rawText.trim().replace(/^\.(?:ai|gpt|gemini)\s*/i, '').trim();
+                const aiWords = aiRest.split(/\s+/).filter(Boolean);
+                const aiFirst = (aiWords[0] || '').toLowerCase();
+                const AI_CONTROL = ['status','reload','refresh','discover','reset','sync'];
+                const AI_PROVIDERS = ['auto','gemini','groq','openrouter','backup','deepseek','gpt','gpts5','gpt5','cerebras','sambanova','mistral'];
+                if (userMessage.startsWith('.ai') && aiWords.length <= 1 && (AI_CONTROL.includes(aiFirst) || AI_PROVIDERS.includes(aiFirst))) {
+                    const configuredOwner = message.key.fromMe || await isOwnerOrSudo.isBotOwner(senderId, sock, chatId, message);
+                    if (configuredOwner) {
+                        const handled = await handleOwnerDotCommand(sock, chatId, message, 'ai', aiRest);
+                        if (handled) { commandExecuted = true; break; }
+                    }
+                }
                 await aiCommand(sock, chatId, message);
+                commandExecuted = true;
                 break;
+            }
 
             case userMessage.startsWith('.translate') || userMessage.startsWith('.trt'): {
                 const commandLength = userMessage.startsWith('.translate') ? 10 : 4;

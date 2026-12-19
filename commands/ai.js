@@ -4,7 +4,15 @@ async function aiCommand(sock, chatId, message) {
   let loading = null;
   try {
     const raw = message.message?.conversation || message.message?.extendedTextMessage?.text || '';
-    const query = raw.replace(/^\.(?:ai|gpt|gemini)\s*/i, '').trim();
+    let query = raw.replace(/^\.(?:ai|gpt|gemini)\s*/i, '').trim();
+    // .ai <provider> <question> — provider optional; first word question hole
+    // (jemon .ai hello) seta provider na, proshnoi. Provider thakle bad diye
+    // baki ongsho proshno (Msk 2026-12-19).
+    const PROVIDERS = new Set(['auto','gemini','groq','openrouter','backup','deepseek','gpt','gpts5','gpt5','cerebras','sambanova','mistral']);
+    const firstWord = (query.split(/\s+/)[0] || '').toLowerCase();
+    if (PROVIDERS.has(firstWord) && query.length > firstWord.length) {
+      query = query.slice(firstWord.length).trim();
+    }
     if (!query) return sock.sendMessage(chatId, { text: 'ব্যবহার: .ai <প্রশ্ন>' }, { quoted: message });
     loading = await startLoading(sock, chatId, { kind: 'Mahiru AI', icon: '🤖', quoted: message });
         await loading.set(20);
