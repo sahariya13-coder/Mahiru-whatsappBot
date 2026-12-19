@@ -24,14 +24,15 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
         info: '🎬 *Test*', kind: 'Video', intervalMs: 10,
     });
     assert.ok(sent[0].image, 'thumbnail image jayni');
-    assert.ok(sent[0].caption.includes('Loading: *1%*'), 'loading 1% theke suru na');
+    assert.ok(sent[0].caption.includes('অপেক্ষা করুন'), 'screenshot style opekha korun nai');
+    assert.ok(/[▓░]{10} \*1%\*/.test(sent[0].caption), 'daag daag segmented bar 1% nai');
     assert.ok(sent[0].caption.includes('Mahiru Shiina'), 'frame/branding nai');
     await sleep(60);
     assert.strictEqual(edits.length, 0, 'andaje somoy dhore loading barche');
     await loading.setBytes(5 * 1048576, 10 * 1048576, 10, 90);
     await loading.set(80);
     const pcts = edits.map(e =>
-        Number(e.protocolMessage.editedMessage.imageMessage.caption.match(/Loading: \*(\d+)%\*/)[1]));
+        Number(e.protocolMessage.editedMessage.imageMessage.caption.match(/[▓░]{10} \*(\d+)%\*/)[1]));
     assert.ok(pcts.length >= 2, 'caption edit kom: ' + pcts.length);
     assert.ok(pcts[0] >= 49 && pcts[0] <= 51, 'byte shotangsho bhul: ' + pcts);
     assert.ok(pcts.every((p, i) => i === 0 || p > pcts[i - 1]), 'shothangsho bare ni: ' + pcts);
@@ -41,9 +42,8 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     await loading.complete();
     const last = edits[edits.length - 1]
         .protocolMessage.editedMessage.imageMessage.caption;
-    assert.ok(last.includes('Loading: *100%*'), '100% edit hoyni');
-    assert.ok(last.includes('━'.repeat(20)), 'progress bar purno na');
-    assert.ok(!/[▓░▬▱]/.test(last), 'kata kata segmented bar ache');
+    assert.ok(last.includes('*100%*'), '100% edit hoyni');
+    assert.ok(last.includes('▓'.repeat(10)), 'daag daag bar purno na');
     await loading.remove();
     assert.strictEqual(deletes.length, 1, 'thumbnail delete hoyni');
     assert.strictEqual(deletes[0].id, 'LOAD1', 'bhul message delete');
@@ -83,7 +83,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     await sleep(50);
     await l3.complete();
     await l3.remove();
-    assert.ok(sent3.some(c => c.edit && c.text.includes('Loading')),
+    assert.ok(sent3.some(c => c.edit && c.text.includes('অপেক্ষা করুন')),
         'text loading edit hoyni');
     assert.strictEqual(deletes3.length, 1, 'text loading delete hoyni');
 

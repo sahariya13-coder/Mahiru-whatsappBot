@@ -61,3 +61,11 @@ assert(src.includes('SAPISIDHASH'), 'cookies header auth ache');
 assert(src.includes('105000'), 'loading watchdog deadline ache');
 assert(!src.includes('90000'), '90s attempt timeout nei');
 console.log('check-video-download timeout/format PASS');
+
+// 2026-12-19 Altare fail fix: cookies chara age, pore owner cookies
+assert(src.includes("label: 'cookies=none'"), 'innertube cookies chara pass age ache');
+assert(src.indexOf("label: 'cookies=none'") < src.indexOf("label: 'cookies=owner'"), 'cookies pass pore');
+assert(src.includes("mkAttempt('android_vr', null"), 'yt-dlp cookies chara age');
+assert(src.includes('innertube player client='), 'player stage log ache');
+assert(src.includes('signatureCipher'), 'cipher count log ache');
+console.log('check-video-download cookies-order PASS');
