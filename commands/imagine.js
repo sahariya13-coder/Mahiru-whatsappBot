@@ -56,13 +56,13 @@ async function imagineCommand(sock, chatId, message) {
         // Enhance the prompt with quality keywords
         const enhancedPrompt = enhancePrompt(basePrompt);
 
-        // Make API request
-        const response = await axios.get(`https://shizoapi.onrender.com/api/ai/imagine?apikey=shizo&query=${encodeURIComponent(enhancedPrompt)}`, {
-            responseType: 'arraybuffer'
-        });
-
-        // Convert response to buffer
-        const imageBuffer = Buffer.from(response.data);
+        // Image API: pollinations primary (shizoapi 2026-12-19 theke
+        // "Payment Required" 500 dey, tai fallback-e rakha holo).
+        // Asol image kina magic byte diye jachai — error JSON/HTML
+        // ele porer API-te jabe, bhul file pathano hobe na.
+        await loading.set(60);
+        const imageBuffer = await fetchImagineImage(enhancedPrompt);
+        await loading.set(90);
 
         await loading.complete();
         await sock.sendMessage(chatId, {
@@ -81,6 +81,40 @@ async function imagineCommand(sock, chatId, message) {
             quoted: message
         });
     }
+}
+
+function isImageBuffer(buf) {
+    if (!buf || buf.length < 1024) return false;
+    const jpeg = buf[0] === 0xff && buf[1] === 0xd8;
+    const png = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+    const webp = buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP';
+    return jpeg || png || webp;
+}
+
+async function fetchImagineImage(prompt) {
+    const seed = Math.floor(Math.random() * 1000000);
+    const urls = [
+        `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt.slice(0, 500))}?width=1024&height=1024&nologo=true&seed=${seed}`,
+        `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt.slice(0, 300))}?width=768&height=768&nologo=true&model=turbo&seed=${seed + 1}`,
+        `https://shizoapi.onrender.com/api/ai/imagine?apikey=shizo&query=${encodeURIComponent(prompt)}`
+    ];
+    let lastErr = null;
+    for (const url of urls) {
+        try {
+            const response = await axios.get(url, {
+                responseType: 'arraybuffer',
+                timeout: 90000,
+                headers: { 'User-Agent': 'Mozilla/5.0 (compatible; MahiruBot/3.0)' }
+            });
+            const buf = Buffer.from(response.data);
+            if (isImageBuffer(buf)) return buf;
+            lastErr = new Error(`not an image (${buf.length} bytes) from ${new URL(url).hostname}`);
+        } catch (e) {
+            lastErr = e;
+            console.warn('[IMAGINE] image api fail:', new URL(url).hostname, e?.response?.status || e?.message || e);
+        }
+    }
+    throw lastErr || new Error('all image APIs failed');
 }
 
 // Function to enhance the prompt
