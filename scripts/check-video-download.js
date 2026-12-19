@@ -147,3 +147,10 @@ const ranked = vd.rankSearchResults([
 assert.deepStrictEqual(ranked.map((r) => r.id), ['normal12345', 'short123456', 'mid12345678'], '1-10min normal age, live/lomba bad');
 assert(!vd.sanitizeStreamText('x pot=SECRET123 y').includes('SECRET123'), 'pot man log-e jay na');
 console.log('check-video-download stream-error/search-rank PASS');
+
+// 2026-12-19: endpoint duration header 0 jeto (samplecut/snapyt
+// pothe duration 0), ffprobe diye asol duration mapa hobe
+assert(src.includes('probeDuration'), 'ffprobe duration probe ache');
+assert(src.includes("'X-Mahiru-Duration': String(duration)"), 'header-e probed duration jay');
+assert(!src.includes("'X-Mahiru-Duration': String(out.duration)"), 'header-e sorasori out.duration na');
+console.log('check-video-download ffprobe-duration PASS');
