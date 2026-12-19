@@ -174,7 +174,7 @@ const pingCommand = require('./commands/ping');
 const { apitestCommand } = require('./commands/apitest');
 const aliveCommand = require('./commands/alive');
 const blurCommand = require('./commands/img-blur');
-const { welcomeCommand, handleJoinEvent } = require('./commands/welcome');
+const { welcomeCommand, testWelcomeCommand, handleJoinEvent } = require('./commands/welcome');
 const { rulesCommand, shouldDeleteTapBubble, isRulesTriggerText, extractTapDisplayText, isButtonTapMessage } = require('./commands/rules');
 const menuIndex = require('./lib/menuIndex');
 const { goodbyeCommand, handleLeaveEvent } = require('./commands/goodbye');
@@ -2876,6 +2876,32 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
             // Group rules (welcome Rules button / .rules)
             case userMessage === '.rules' || userMessage.startsWith('.rules '): {
                 await rulesCommand(sock, chatId, message, userMessage);
+                break;
+            }
+
+            // Welcome preview test (Msk 2026-12-20): .testwelcome / .twelc
+            // group-e asol welcome-er preview (tag, chhobi, lekha, rules).
+            // .welcome-er motoi admin/owner gate; main/sub ek-i handler.
+            case userMessage === '.testwelcome' || userMessage === '.twelc': {
+                if (isGroup) {
+                    if (!isSenderAdmin) {
+                        const twAdminStatus = await isAdmin(sock, chatId, senderId);
+                        isSenderAdmin = twAdminStatus.isSenderAdmin;
+                    }
+                    if (isSenderAdmin || message.key.fromMe || senderIsOwnerOrSudo) {
+                        await testWelcomeCommand(sock, chatId, message);
+                    } else {
+                        await sock.sendMessage(chatId, {
+                            text: 'Sorry, only group admins can use this command.',
+                            ...channelInfo
+                        }, { quoted: message });
+                    }
+                } else {
+                    await sock.sendMessage(chatId, {
+                        text: '❌ .testwelcome শুধু গ্রুপে ব্যবহার করা যাবে — গ্রুপে দিলে welcome preview আসবে।',
+                        ...channelInfo
+                    }, { quoted: message });
+                }
                 break;
             }
 

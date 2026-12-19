@@ -2,6 +2,8 @@ const { handleWelcome } = require('../lib/welcome');
 const { sendInteractiveCard } = require('../lib/buttonEngine');
 const settings = require('../settings');
 const { isWelcomeOn, getWelcome } = require('../lib/index');
+const { groupCardImage } = require('../lib/ownThumbnail');
+const { getGroupRules } = require('./rules');
 
 async function welcomeCommand(sock, chatId, message, match) {
     if (!chatId.endsWith('@g.us')) {
@@ -18,6 +20,7 @@ async function welcomeCommand(sock, chatId, message, match) {
 
     const matchText = text.trim().split(/\s+/).slice(1).join(' ');
 
+    if (matchText.trim().toLowerCase() === 'test') return testWelcomeCommand(sock, chatId, message);
     await handleWelcome(sock, chatId, message, matchText);
 }
 
@@ -85,6 +88,71 @@ function releaseWelcome(groupId, jids) {
     for (const j of jids) welcomedRecently.delete(groupId + '|' + j);
 }
 
+
+// Asol welcome lekha render — join event o .testwelcome preview
+// duitai ek-i function use kore, tai preview = join-e ja asbe tai.
+function renderWelcomeMessage({ customMessage, groupName, groupDesc, participant, groupMetadata, mentionJid, participantPhoneJid }) {
+            const mentionToken = `@${mentionJid.split('@')[0].split(':')[0]}`;
+
+            // New member's own name / username / ID for the welcome (number na).
+            const metaParticipant = (groupMetadata.participants || []).find(p =>
+                normalizeJid(p.id) === mentionJid ||
+                normalizeJid(p.lid) === mentionJid ||
+                normalizeJid(p.phoneNumber) === mentionJid
+            ) || {};
+            const memberName = participant?.name || participant?.notify || participant?.username
+                || metaParticipant.name || metaParticipant.notify || metaParticipant.username || '';
+            const phoneJid = [participantPhoneJid, participant?.phoneNumber, participant?.pn,
+                metaParticipant.phoneNumber,
+                mentionJid.endsWith('@s.whatsapp.net') ? mentionJid : '']
+                .map(normalizeJid).find(j => j.endsWith('@s.whatsapp.net')) || '';
+            const memberNumber = phoneJid ? `+${phoneJid.split('@')[0]}` : '';
+            const memberId = mentionJid;
+            // ID line LID-only: PN-only joiner-er number ID diyeo leak na.
+            const displayId = memberId.endsWith('@lid') ? memberId : '';
+
+            let finalMessage = String(customMessage || '');
+
+            // {user} is the recommended placeholder. Older custom messages
+            // may contain a fixed @Name instead, which is not a real mention.
+            if (/{user}/i.test(finalMessage)) {
+                finalMessage = finalMessage.replace(/{user}/gi, mentionToken);
+            } else if (/@[\w.-]+/.test(finalMessage)) {
+                // Turn the first existing @Name into a real mention of the joiner.
+                finalMessage = finalMessage.replace(/@[\w.-]+/, mentionToken);
+            } else if (/স্বাগতম/i.test(finalMessage)) {
+                finalMessage = finalMessage.replace(/(স্বাগতম\s*)/i, `$1${mentionToken}!`);
+            } else {
+                finalMessage += `\n\n🌸 স্বাগতম ${mentionToken}!`;
+            }
+
+            finalMessage = finalMessage
+                .replace(/{group}/gi, groupName)
+                .replace(/{description}/gi, groupDesc)
+                .replace(/{name}/gi, memberName || mentionToken)
+                .replace(/{username}/gi, memberName || mentionToken)
+                .replace(/{id}/gi, displayId || mentionToken)
+                .replace(/{member}/gi, String((groupMetadata.participants || []).length))
+                .replace(/{count}/gi, String((groupMetadata.participants || []).length));
+
+            finalMessage = stripWelcomeNumber(finalMessage, memberNumber);
+            // Always show the new member's own name/ID/Member with the
+            // welcome (number kokhonoi na), unless already included.
+            if (!displayId || !finalMessage.includes(displayId)) {
+                const infoLines = [];
+                if (memberName) infoLines.push(`👤 Name: ${memberName}`);
+                if (displayId) infoLines.push(`🆔 ID: ${displayId}`);
+                infoLines.push(`👥 Member: #${(groupMetadata.participants || []).length}`);
+                // Name/ID go right under the স্বাগতম line; rest unchanged.
+                const lines = finalMessage.split('\n');
+                let insertAt = lines.findIndex(line => line.includes('স্বাগতম') || line.includes(mentionToken));
+                insertAt = insertAt >= 0 ? insertAt + 1 : lines.length;
+                lines.splice(insertAt, 0, '', ...infoLines);
+                finalMessage = lines.join('\n');
+            }
+    return { finalMessage, mentions: [mentionJid].filter(Boolean), memberName };
+}
+
 async function handleJoinEvent(sock, id, participants) {
     try {
         if (!id.endsWith('@g.us')) return;
@@ -149,64 +217,7 @@ async function handleJoinEvent(sock, id, participants) {
                 console.log(`[WELCOME] duplicate join event for ${mentionJid} in ${id}; already welcomed, skipping`);
                 continue;
             }
-            const mentionToken = `@${mentionJid.split('@')[0].split(':')[0]}`;
-
-            // New member's own name / username / ID for the welcome (number na).
-            const metaParticipant = (groupMetadata.participants || []).find(p =>
-                normalizeJid(p.id) === mentionJid ||
-                normalizeJid(p.lid) === mentionJid ||
-                normalizeJid(p.phoneNumber) === mentionJid
-            ) || {};
-            const memberName = participant?.name || participant?.notify || participant?.username
-                || metaParticipant.name || metaParticipant.notify || metaParticipant.username || '';
-            const phoneJid = [participantPhoneJid, participant?.phoneNumber, participant?.pn,
-                metaParticipant.phoneNumber,
-                mentionJid.endsWith('@s.whatsapp.net') ? mentionJid : '']
-                .map(normalizeJid).find(j => j.endsWith('@s.whatsapp.net')) || '';
-            const memberNumber = phoneJid ? `+${phoneJid.split('@')[0]}` : '';
-            const memberId = mentionJid;
-            // ID line LID-only: PN-only joiner-er number ID diyeo leak na.
-            const displayId = memberId.endsWith('@lid') ? memberId : '';
-
-            let finalMessage = String(customMessage || '');
-
-            // {user} is the recommended placeholder. Older custom messages
-            // may contain a fixed @Name instead, which is not a real mention.
-            if (/{user}/i.test(finalMessage)) {
-                finalMessage = finalMessage.replace(/{user}/gi, mentionToken);
-            } else if (/@[\w.-]+/.test(finalMessage)) {
-                // Turn the first existing @Name into a real mention of the joiner.
-                finalMessage = finalMessage.replace(/@[\w.-]+/, mentionToken);
-            } else if (/স্বাগতম/i.test(finalMessage)) {
-                finalMessage = finalMessage.replace(/(স্বাগতম\s*)/i, `$1${mentionToken}!`);
-            } else {
-                finalMessage += `\n\n🌸 স্বাগতম ${mentionToken}!`;
-            }
-
-            finalMessage = finalMessage
-                .replace(/{group}/gi, groupName)
-                .replace(/{description}/gi, groupDesc)
-                .replace(/{name}/gi, memberName || mentionToken)
-                .replace(/{username}/gi, memberName || mentionToken)
-                .replace(/{id}/gi, displayId || mentionToken)
-                .replace(/{member}/gi, String((groupMetadata.participants || []).length))
-                .replace(/{count}/gi, String((groupMetadata.participants || []).length));
-
-            finalMessage = stripWelcomeNumber(finalMessage, memberNumber);
-            // Always show the new member's own name/ID/Member with the
-            // welcome (number kokhonoi na), unless already included.
-            if (!displayId || !finalMessage.includes(displayId)) {
-                const infoLines = [];
-                if (memberName) infoLines.push(`👤 Name: ${memberName}`);
-                if (displayId) infoLines.push(`🆔 ID: ${displayId}`);
-                infoLines.push(`👥 Member: #${(groupMetadata.participants || []).length}`);
-                // Name/ID go right under the স্বাগতম line; rest unchanged.
-                const lines = finalMessage.split('\n');
-                let insertAt = lines.findIndex(line => line.includes('স্বাগতম') || line.includes(mentionToken));
-                insertAt = insertAt >= 0 ? insertAt + 1 : lines.length;
-                lines.splice(insertAt, 0, '', ...infoLines);
-                finalMessage = lines.join('\n');
-            }
+            const { finalMessage, mentions } = renderWelcomeMessage({ customMessage, groupName, groupDesc, participant, groupMetadata, mentionJid, participantPhoneJid });
 
             // Welcome = native-flow interactive card (proven to render on
             // current WhatsApp) with a RULES quick-reply button every
@@ -215,7 +226,7 @@ async function handleJoinEvent(sock, id, participants) {
             // render it, so the welcome silently never appears and no
             // error/fallback ever triggers. mentions makes the স্বাগতম
             // @<lid> token render as a real name tag.
-            const mentions = [mentionJid].filter(Boolean); // phone JID mention na — number render hote pare
+            // phone JID mention na — number render hote pare
             try {
                 const sent = await sendInteractiveCard(sock, id, {
                     body: finalMessage,
@@ -255,8 +266,99 @@ async function handleJoinEvent(sock, id, participants) {
     }
 }
 
+
+// .testwelcome / .twelc (Msk 2026-12-20): group-e dile asol welcome
+// message-er preview — sender-ke notun member dhore tag/mention,
+// group-er chhobi (na thakle bot logo) image header, welcome lekha,
+// niche Group Rules. Welcome OFF thakleo preview asbe (status note
+// soho), jate on korar agei dekha jay. Data: getWelcome +
+// getGroupRules — dutai botScope/localData diye main/sub/prottek
+// sub-bot-er alada file theke pore, notun data file lage na.
+async function welcomeImageBuffer(sock, chatId) {
+    try {
+        const img = await groupCardImage(sock, chatId);
+        if (Buffer.isBuffer(img)) return img;
+        if (img && img.url && typeof fetch === 'function') {
+            const res = await fetch(img.url, { signal: AbortSignal.timeout(8000) });
+            if (res.ok) return Buffer.from(await res.arrayBuffer());
+        }
+    } catch (e) {
+        console.warn('[WELCOME] preview image failed, logo fallback:', e?.message || e);
+    }
+    try { return require('fs').readFileSync(require('path').join(__dirname, '..', 'assets', 'bot_image.jpg')); }
+    catch { return null; }
+}
+
+async function testWelcomeCommand(sock, chatId, message) {
+    if (!String(chatId || '').endsWith('@g.us')) {
+        return sock.sendMessage(chatId, {
+            text: '❌ .testwelcome শুধু গ্রুপে ব্যবহার করা যাবে — গ্রুপে দিলে welcome preview আসবে।',
+            quoted: message
+        });
+    }
+    const enabled = await isWelcomeOn(chatId);
+    const customMessage = await getWelcome(chatId);
+    let groupMetadata = null;
+    try { groupMetadata = await sock.groupMetadata(chatId); } catch {}
+    if (!groupMetadata) {
+        groupMetadata = { subject: sock.store?.chats?.[chatId]?.name || sock.store?.chats?.[chatId]?.subject || '', desc: '', participants: [] };
+    }
+    const groupName = groupMetadata.subject || 'Our Group';
+    const groupDesc = groupMetadata.desc || 'No description available';
+    // Sender-i preview-r "notun member": tar tag/mention asbe.
+    const key = message?.key || {};
+    const participant = {
+        id: key.participant || '',
+        lid: key.participantLid || '',
+        pn: key.participantPn || key.participantAlt || '',
+        name: message?.pushName || ''
+    };
+    let { mentionJid, phoneJid: participantPhoneJid } = resolveParticipantJids(participant);
+    if (!mentionJid) {
+        // fromMe / self-chat style: bot-owner account-i member.
+        const self = resolveParticipantJids({ lid: sock?.user?.lid, pn: sock?.user?.id });
+        mentionJid = self.mentionJid;
+        participantPhoneJid = self.phoneJid;
+    }
+    if (!mentionJid) {
+        return sock.sendMessage(chatId, { text: '❌ Welcome preview বানানো যায়নি — আবার চেষ্টা করুন।', quoted: message });
+    }
+    const { finalMessage, mentions } = renderWelcomeMessage({
+        customMessage, groupName, groupDesc, participant, groupMetadata, mentionJid, participantPhoneJid
+    });
+    const rules = String(getGroupRules(chatId) || '').trim();
+    const body = [
+        '🧪 *Welcome Preview* (.testwelcome)',
+        enabled ? '' : '⚠️ Welcome এখন OFF — join-এ আসবে না। চালু করতে: .welcome on',
+        '',
+        finalMessage,
+        ...(rules ? ['', '📜 *Group Rules*', rules] : [])
+    ].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');
+    const imageBuffer = await welcomeImageBuffer(sock, chatId);
+    try {
+        const sent = await sendInteractiveCard(sock, chatId, {
+            body,
+            mentions,
+            headerType: imageBuffer ? 'image' : 'none',
+            imageBuffer,
+            buttons: [{ text: 'RULES 📜', id: '.rules', type: 'quick_reply' }],
+            quoted: message
+        });
+        console.log(`[WELCOME] preview sent to ${chatId} via ${sent?.mode || 'interactive'}`);
+        return sent;
+    } catch (e) {
+        console.error('[WELCOME] preview card failed, fallback:', e?.message || e);
+        if (imageBuffer) {
+            return sock.sendMessage(chatId, { image: imageBuffer, caption: body, mentions }, { quoted: message });
+        }
+        return sock.sendMessage(chatId, { text: body, mentions }, { quoted: message });
+    }
+}
+
 module.exports = {
     welcomeCommand,
+    testWelcomeCommand,
+    renderWelcomeMessage,
     handleJoinEvent,
     resolveParticipantJids,
     stripWelcomeNumber
