@@ -2,6 +2,9 @@ const yts = require('yt-search');
 const api = require('../lib/api');
 const youtubeApi = require('../lib/mahiruYoutube');
 const { startLoading } = require('../lib/loadingCard');
+// Nijer Altare yt-dlp download (MSK): bahirer API bondho hoileo
+// WhatsApp .play/.song cholbe; prothom poth, fail hoile bahirer chain.
+const { downloadMedia } = require('../lib/videoDownload');
 
 const songBusyChats = new Set();
 
@@ -168,6 +171,28 @@ async function songCommand(sock, chatId, message, commandText = '') {
         await loading.set(20);
 
     await loading.set(20);
+    // Prothom poth: nijer yt-dlp (ek-i server, token/HTTP lagbe na)
+    let own = null;
+    try {
+      await loading.set(50);
+      own = await downloadMedia(video.url, 'audio');
+    } catch (error) {
+      console.log('[song] Mahiru yt-dlp failed, bahirer API try:', error?.message || error);
+    }
+    if (own) {
+      await loading.set(92);
+      await loading.complete();
+      const fileRule = require('../lib/fileRule');
+      await sock.sendMessage(chatId, fileRule.waContent({
+        buffer: own.data, size: own.data.length, mime: own.mime || 'audio/mp4',
+        fileName: (String(own.title || video.title || 'Mahiru-Song')
+          .replace(/[^\w\s-]/g, '').trim().slice(0, 80) || 'Mahiru-Song') + '.m4a',
+        caption: songCaption,
+      }), { quoted: message });
+      await loading.remove();
+      console.log('[song] Audio sent via Mahiru yt-dlp');
+      return;
+    }
     const audio = await getAudioDownload(video.url);
     await loading.set(35);
     // Boro hoileo file-i (document), link na (Msk file rule)

@@ -7,6 +7,12 @@ const { snapytVideoCandidates } = require('../lib/snapyt');
 const fileRule = require('../lib/fileRule');
 const { hasAudioTrack } = require('../lib/videoFormat');
 const { startLoading } = require('../lib/loadingCard');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+// Nijer Altare yt-dlp download (MSK): bahirer API bondho hoileo
+// WhatsApp .video cholbe; prothom poth, fail hoile bahirer chain.
+const { downloadMedia } = require('../lib/videoDownload');
 
 function isYouTubeUrl(text) {
   return /youtube\.com|youtu\.be/i.test(text);
@@ -80,6 +86,21 @@ async function downloadWithRetry(name, candidate, onProgress) {
 }
 
 async function resolveVideo(videoUrl, onProgress) {
+  // Prothom poth: nijer yt-dlp (ek-i server, token/HTTP lagbe na)
+  try {
+    onProgress?.(0, 0, 'stage:50');
+    const out = await downloadMedia(videoUrl, 'video');
+    const tmp = path.join(os.tmpdir(), 'mahiru-wa-video-' + Date.now() + '.mp4');
+    fs.writeFileSync(tmp, out.data);
+    onProgress?.(0, 0, 'stage:92');
+    console.log('[video] Downloaded via Mahiru yt-dlp');
+    return {
+      title: out.title || 'Video', provider: 'Mahiru yt-dlp',
+      file: { path: tmp, size: out.data.length, cleanup: () => { try { fs.unlinkSync(tmp); } catch {} } },
+    };
+  } catch (error) {
+    console.log('[video] Mahiru yt-dlp failed, bahirer API try:', error?.message || error);
+  }
   const steps = [
     ['Mahiru YouTube API', async () => {
       const result = await youtubeApi.getFormats(videoUrl);
