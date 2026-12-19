@@ -54,7 +54,8 @@ console.log('check-video-download PASS');
 
 assert(src.includes('formats=missing_pot'), 'PO token chara format ashar poth ache');
 assert(src.includes('--concurrent-fragments'), 'concurrent fragments ache');
-assert(src.includes('height<=480'), 'halka 480p format age');
+assert(src.includes('height<=720'), 'halka format age, jekono available fallback');
+assert(src.includes('best/worst'), 'jekono available format fallback ache');
 assert(src.includes('100000'), 'mot 100s deadline ache');
 assert(src.includes('innertubeDownload'), 'Innertube direct poth ache');
 assert(src.includes('SAPISIDHASH'), 'cookies header auth ache');
@@ -62,10 +63,17 @@ assert(src.includes('105000'), 'loading watchdog deadline ache');
 assert(!src.includes('90000'), '90s attempt timeout nei');
 console.log('check-video-download timeout/format PASS');
 
-// 2026-12-19 Altare fail fix: cookies chara age, pore owner cookies
-assert(src.includes("label: 'cookies=none'"), 'innertube cookies chara pass age ache');
-assert(src.indexOf("label: 'cookies=none'") < src.indexOf("label: 'cookies=owner'"), 'cookies pass pore');
-assert(src.includes("mkAttempt('android_vr', null"), 'yt-dlp cookies chara age');
+// 2026-12-19 4:26 PM owner error: owner hoile cookies sob client-e age,
+// bot-check cookies chara attempt theke report hobe na
+assert(src.includes("label: 'cookies=owner'"), 'innertube owner cookies pass ache');
+assert(src.indexOf("label: 'cookies=owner'") < src.indexOf("label: 'cookies=none'"), 'owner cookies pass age');
+for (const c of ['web_safari', 'web', 'mweb', 'tv', 'android_vr', 'ios', 'android', 'tv_embedded']) {
+  assert(src.includes(`mkAttempt('${c}', ck`), `yt-dlp cookies sob client-e: ${c}`);
+}
+assert(src.includes('cookies load FAIL'), 'cookies load fail sposhto log ache');
+assert(src.includes('cookies load hoyeche'), 'cookies load success log ache');
+assert(src.includes('bot-check esheche'), 'bot-check retry log ache');
+assert(src.includes('vcands'), 'innertube jekono video format candidate loop ache');
 assert(src.includes('innertube player client='), 'player stage log ache');
 assert(src.includes('signatureCipher'), 'cipher count log ache');
 console.log('check-video-download cookies-order PASS');
