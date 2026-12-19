@@ -10,7 +10,12 @@ assert(src.includes('MAX_BYTES'), 'size cap ache');
 assert(src.includes('[VIDEO-DOWNLOAD]'), 'fail hoile console log ache');
 assert(src.includes('detail.slice(0, 500)'), 'response-e error detail ache');
 assert(src.includes('--js-runtimes'), 'node JS runtime deoa ache');
-assert(src.includes('yt-dlp[default]'), 'yt-dlp default extra install');
+assert(src.includes('yt-dlp[default]'), 'pip fallback-e yt-dlp default extra');
+assert(src.includes('installWheel'), 'pip chara PyPI wheel poth ache');
+assert(src.includes('yt-dlp-ejs'), 'JS challenge script wheel ache');
+assert(src.includes('yt-dlp_linux'), 'standalone binary fallback ache');
+assert(src.includes('yt-dlp.zipapp'), 'zipapp fallback ache');
+assert(src.includes('unzipTo'), 'pip chara wheel kholar unzip ache');
 assert(src.includes('player_client=android'), 'android client fallback ache');
 // WhatsApp .video/.play-eo nijer poth (MSK): prothom poth,
 // fail hoile bahirer API chain thakbe
