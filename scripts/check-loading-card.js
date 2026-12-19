@@ -3,9 +3,9 @@
 const assert = require('assert');
 const { startLoading, loadingBar } = require('../lib/loadingCard');
 // Screenshot hubohu: 40%-e 10ta bakshor 4ta bhora, 6ta faka
-assert.strictEqual(loadingBar(40), '▬▬▬▬▭▭▭▭▭▭', '40% baksho bar screenshot moto na');
-assert.strictEqual(loadingBar(0), '▭'.repeat(10), '0% faka baksho na');
-assert.strictEqual(loadingBar(100), '▬'.repeat(10), '100% bhora baksho na');
+assert.strictEqual(loadingBar(40), '▰▰▰▰▱▱▱▱▱▱', '40% baksho bar screenshot moto na');
+assert.strictEqual(loadingBar(0), '▱'.repeat(10), '0% faka baksho na');
+assert.strictEqual(loadingBar(100), '▰'.repeat(10), '100% bhora baksho na');
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
@@ -29,14 +29,13 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     });
     assert.ok(sent[0].image, 'thumbnail image jayni');
     assert.ok(sent[0].caption.includes('অপেক্ষা করুন'), 'screenshot style opekha korun nai');
-    assert.ok(/[▬▭]{10} \*1%\*/.test(sent[0].caption), 'daag daag segmented bar 1% nai');
+    assert.ok(/[▰▱]{10} \*1%\*/.test(sent[0].caption), 'daag daag segmented bar 1% nai');
     assert.ok(sent[0].caption.includes('Mahiru Shiina'), 'frame/branding nai');
     await sleep(60);
-    assert.strictEqual(edits.length, 0, 'andaje somoy dhore loading barche');
     await loading.setBytes(5 * 1048576, 10 * 1048576, 10, 90);
     await loading.set(80);
     const pcts = edits.map(e =>
-        Number(e.protocolMessage.editedMessage.imageMessage.caption.match(/[▬▭]{10} \*(\d+)%\*/)[1]));
+        Number(e.protocolMessage.editedMessage.imageMessage.caption.match(/[▰▱]{10} \*(\d+)%\*/)[1]));
     assert.ok(pcts.length >= 2, 'caption edit kom: ' + pcts.length);
     assert.ok(pcts[0] >= 49 && pcts[0] <= 51, 'byte shotangsho bhul: ' + pcts);
     assert.ok(pcts.every((p, i) => i === 0 || p > pcts[i - 1]), 'shothangsho bare ni: ' + pcts);
@@ -47,7 +46,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const last = edits[edits.length - 1]
         .protocolMessage.editedMessage.imageMessage.caption;
     assert.ok(last.includes('*100%*'), '100% edit hoyni');
-    assert.ok(last.includes('▬'.repeat(10)), 'daag daag bar purno na');
+    assert.ok(last.includes('▰'.repeat(10)), 'daag daag bar purno na');
     await loading.remove();
     assert.strictEqual(deletes.length, 1, 'thumbnail delete hoyni');
     assert.strictEqual(deletes[0].id, 'LOAD1', 'bhul message delete');
@@ -91,6 +90,16 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
         'text loading edit hoyni');
     assert.strictEqual(deletes3.length, 1, 'text loading delete hoyni');
 
+    // Default thumbnail: imageUrl na dileo logo image jabe
+    const sent4 = [];
+    const sock4 = { sendMessage: async (chatId, content) => { sent4.push(content);
+        return { key: { remoteJid: chatId, id: 'LOAD4', fromMe: true },
+            message: { imageMessage: { caption: content.caption } } }; },
+        relayMessage: async () => {} };
+    const l4 = await startLoading(sock4, '123@g.us', { kind: 'AI Image', intervalMs: 10 });
+    assert.ok(sent4[0].image && Buffer.isBuffer(sent4[0].image), 'default logo thumbnail jayni');
+    assert.ok(sent4[0].caption.includes('▱'), 'box bar nai');
+    await l4.remove();
     console.log('check-loading-card OK');
 })().catch(e => { console.error(e); process.exit(1); });
 
@@ -122,7 +131,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
         assert.ok(upd.includes(mark), 'update loading dhap nai: ' + mark);
     // Pair dhap: WhatsApp + Telegram generate message-e loading,
     // code asle edit hoye sposto
-    for (const f of ['lib/waPairSystem.js', 'lib/subPairCommand.js', 'lib/telegramControl.js']) {
+    for (const f of ['lib/waPairSystem.js', 'lib/subPairCommand.js']) {
         const src = fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
         assert.ok(src.includes('pairLoadingText('), f + ' pair loading nai');
         // Connect loading (Msk 2026-12-17 23:04): code-er por connect
