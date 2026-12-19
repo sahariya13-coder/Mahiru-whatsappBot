@@ -13,10 +13,13 @@ const { WATERMARK_TEXT, watermarkBox, addWatermark, withWatermark, guardImageWat
         const b = watermarkBox(w, h);
         assert.strictEqual(b.left + b.boxW, w, 'box dan kinare flush ' + w + 'x' + h);
         assert.strictEqual(b.top + b.boxH, h, 'box nicher kinare flush ' + w + 'x' + h);
-        assert.ok(b.boxH >= Math.round(w * 0.06), 'box provider lekha dhakar moto lomba');
+        assert.ok(b.boxH >= Math.round(w * 0.035), 'strip provider lekha dhakar moto lomba');
+        assert.ok(b.fontSize <= Math.round(w * 0.025), 'halka choto lekha, ghono boro na');
     }
     const wmSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'imageWatermark.js'), 'utf8');
-    assert.ok(wmSrc.includes('fill-opacity="1"'), 'ghono box, provider lekha vitor diye dekha jabe na');
+    assert.ok(!wmSrc.includes('<rect'), 'ghono kalo box thakbe na');
+    assert.ok(wmSrc.includes('fill-opacity="0.65"'), 'halka sada lekha');
+    assert.ok(wmSrc.includes('.flip()'), 'provider lekha uporer ongsho flip kore dhaka');
     const src = fs.readFileSync(path.join(__dirname, '..', 'assets', 'bot_image.jpg'));
     const out = await addWatermark(src);
     assert.ok(Buffer.isBuffer(out) && out.length > 1000, 'watermarked jpeg buffer');
