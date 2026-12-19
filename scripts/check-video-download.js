@@ -66,7 +66,8 @@ console.log('check-video-download timeout/format PASS');
 // 2026-12-19 4:26 PM owner error: owner hoile cookies sob client-e age,
 // bot-check cookies chara attempt theke report hobe na
 assert(src.includes("label: 'cookies=owner'"), 'innertube owner cookies pass ache');
-assert(src.indexOf("label: 'cookies=owner'") < src.indexOf("label: 'cookies=none'"), 'owner cookies pass age');
+const playerPart = src.slice(src.indexOf('async function innertubeDownload'));
+assert(playerPart.indexOf("label: 'cookies=owner'") < playerPart.indexOf("label: 'cookies=none'"), 'player-e owner cookies pass age');
 for (const c of ['web_safari', 'web', 'mweb', 'tv', 'android_vr', 'ios', 'android', 'tv_embedded']) {
   assert(src.includes(`mkAttempt('${c}', ck`), `yt-dlp cookies sob client-e: ${c}`);
 }
@@ -77,3 +78,20 @@ assert(src.includes('vcands'), 'innertube jekono video format candidate loop ach
 assert(src.includes('innertube player client='), 'player stage log ache');
 assert(src.includes('signatureCipher'), 'cipher count log ache');
 console.log('check-video-download cookies-order PASS');
+
+// 2026-12-19 4:29-4:30 PM owner error: search cookies chara alada,
+// cookies health (nam/meyad), majher attempt error owner report-e na
+assert(!/console\.error\(/.test(src), 'videoDownload-e console.error nei, majher fail shudhu log');
+assert(src.includes('resolveSearchIds'), 'search alada function ache');
+const searchPart = src.slice(src.indexOf('async function resolveSearchIds'), src.indexOf('async function innertubeDownload'));
+assert(searchPart.indexOf("label: 'cookies=none'") < searchPart.indexOf("label: 'cookies=owner'"), 'search cookies chara age');
+assert(src.includes('extractVideoIds'), 'search structure theke videoId parse ache');
+assert(src.includes('ytsearch fallback'), 'yt-dlp ytsearch fallback ache');
+assert(src.includes('inspectCookies'), 'cookies health inspect ache');
+assert(src.includes('LOGIN_INFO'), 'LOGIN_INFO check ache');
+assert(src.includes('truncated='), 'truncated row log ache');
+assert(src.includes('duplicate=['), 'duplicate cookie nam log ache');
+assert(src.includes('youtube\\.com$/i'), 'cookie header shudhu youtube domain');
+const idx = fs.readFileSync('index.js', 'utf8');
+assert(idx.includes('VIDEO-DOWNLOAD'), 'index-e video-download majher error report guard ache');
+console.log('check-video-download search/cookies/report PASS');
