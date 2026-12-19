@@ -75,13 +75,16 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     waBehavior = async () => { throw new Error('connection closed'); };
     sent.length = 0;
     r = await tc.handleTelegramUpdate(msg('hello fail'), deps);
-    assert.strictEqual(r.action, 'inbox-reply-failed');
+    assert.strictEqual(r.action, 'custbtn-screen', 'button preview before send');
+    sent.length = 0;
+    r = await tc.handleTelegramUpdate(cb('custbtn:send'), deps);
+    assert.strictEqual(r.action, 'custbtn-screen', 'failure keeps draft screen');
     assert.ok(!tgTexts().some(t => t.includes('confirm দিছে')), 'failure: no fake confirm');
     assert.ok(tgTexts().some(t => t.includes('confirm হয় নাই')), 'failure: Bangla error');
     // Context kept: retype succeeds once WhatsApp acks.
     waBehavior = async () => ({ key: { id: 'ack2' } });
-    r = await tc.handleTelegramUpdate(msg('hello again'), deps);
-    assert.strictEqual(r.action, 'inbox-reply-sent', 'retry with kept context');
+    r = await tc.handleTelegramUpdate(cb('custbtn:send'), deps);
+    assert.strictEqual(r.action, 'custbtn-sent', 'retry with kept context');
 
     // Integration: ack timeout -> no confirm, timeout message.
     await tc.handleTelegramUpdate(cb('inbox'), deps);
@@ -89,12 +92,15 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     waBehavior = () => new Promise(() => {});
     sent.length = 0;
     r = await tc.handleTelegramUpdate(msg('timeout test'), deps);
-    assert.strictEqual(r.action, 'inbox-reply-failed');
+    assert.strictEqual(r.action, 'custbtn-screen', 'button preview before send');
+    sent.length = 0;
+    r = await tc.handleTelegramUpdate(cb('custbtn:send'), deps);
+    assert.strictEqual(r.action, 'custbtn-screen', 'timeout keeps draft screen');
     assert.ok(tgTexts().some(t => t.includes('confirm পাওয়া যায়নি')), 'timeout wording');
     assert.ok(!tgTexts().some(t => t.includes('confirm দিছে')), 'timeout: no fake confirm');
     waBehavior = async () => ({ key: { id: 'ack3' } });
-    r = await tc.handleTelegramUpdate(msg('after timeout'), deps);
-    assert.strictEqual(r.action, 'inbox-reply-sent');
+    r = await tc.handleTelegramUpdate(cb('custbtn:send'), deps);
+    assert.strictEqual(r.action, 'custbtn-sent');
 
     // Album partial: 3 files, middle fails -> confirm 2/3 + failure listed.
     await tc.handleTelegramUpdate(cb('inbox'), deps);
@@ -112,6 +118,9 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
         assert.strictEqual(r.action, 'media-group-collecting');
     }
     await sleep(900);
+    sent.length = 0;
+    r = await tc.handleTelegramUpdate(cb('custbtn:send'), deps);
+    assert.strictEqual(r.action, 'custbtn-sent', 'album partial still confirms acked');
     const albumText = tgTexts().join('\n');
     assert.ok(albumText.includes('পাঠানো হচ্ছে'), 'album pending shown');
     assert.ok(albumText.includes('2/3'), 'album confirm counts acked only: ' + albumText.slice(-400));

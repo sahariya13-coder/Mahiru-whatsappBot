@@ -215,7 +215,7 @@ assert.ok(fs.readFileSync('STYLE.md', 'utf8').includes('ঘর/table'), 'STYLE t
 // Help ek message dropdown row (Msk 2026-12-17 22:54): nijer
 // Show more inline button/paging NA, Show more card-er vitore
 // Telegram-er nijer-tai; shudhu Back/Main Menu footer.
-assert.ok(tg.includes('richHtml: chunk.html'), 'Help send nai');
+assert.ok(tg.includes('richHtml: chunks[i].html'), 'Help send nai');
 assert.ok(!tg.includes("callback_data: 'help:p:'"), 'Help-e nijer Show more/paging button thakbe na');
 assert.ok(!tg.includes("text: 'Show more'"), 'Help-e Show more inline button thakbe na');
 assert.ok(tg.includes('helpChunks'), 'Help chunk nai');

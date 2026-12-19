@@ -42,9 +42,9 @@ console.log('check-expand-short OK');
   assert.ok(g.slice(gd).includes('Line 20')&&!g.slice(gd).includes('Line 1:'),'generic rest in details, no dup');
   assert.ok(html.includes('<table'),'arranged tables kept');
   assert.ok(!/sajano ache|Category select koro|Bot: Main Bot|Back = আগের/.test(html),'no filler');
-  const kb=JSON.stringify(last().reply_markup||{});
+  const kb=JSON.stringify(last().reply_markup||{})+html;
   assert.ok(!/Expand|Collapse|statusfull/.test(kb),'no expand/collapse button');
-  assert.ok(kb.includes('Status & Info')&&kb.includes('WhatsApp')&&kb.includes('Control')&&kb.includes('Bots & Backup'),'category buttons kept');
+  assert.ok(kb.includes('Status &amp; Info')&&kb.includes('WhatsApp')&&kb.includes('Control')&&kb.includes('Bots &amp; Backup'),'category buttons kept');
   // small text: no details
   assert.ok(!tc.richFromText('🏓 Pong!\n📡 Ping: 5 ms').includes('<details'),'small no details');
   // filler stripped

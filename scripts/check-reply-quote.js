@@ -41,7 +41,9 @@ const lastBody = () => JSON.stringify(sent[sent.length - 1]?.body || {});
     assert.strictEqual(r.action, 'inbox-reply-prompt');
     assert.ok(lastBody().includes('Murad') && lastBody().includes('original question?'), 'reply screen quote on top');
     r = await tc.handleTelegramUpdate(msg('my answer'), deps);
-    assert.strictEqual(r.action, 'inbox-reply-sent');
+    assert.strictEqual(r.action, 'custbtn-screen', 'button preview before send');
+    r = await tc.handleTelegramUpdate(cb('custbtn:send'), deps);
+    assert.strictEqual(r.action, 'custbtn-sent');
     assert.strictEqual(waSent[waSent.length - 1].opts.quoted.key.id, 'm1', 'WhatsApp quoted original');
     assert.ok(lastBody().includes('original question?'), 'confirm keeps quote');
     // Preset reply confirm also keeps quote.

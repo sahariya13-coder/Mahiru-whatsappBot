@@ -40,7 +40,7 @@ const firstDone = (async () => {
         const sent = [];
         await animu.animeCommand(mockSock(sent), '120363@g.us', msg(), [type]);
         // Loading card (Msk 2026-12-17) alada send/edit/delete — content ekta-i
-        const content = sent.filter(s => !String(s.payload.text || '').includes('Loading') && !s.payload.edit && !s.payload.delete);
+        const content = sent.filter(s => !/Loading|অপেক্ষা করুন/.test(String(s.payload.text || s.payload.caption || '')) && !s.payload.edit && !s.payload.delete);
         assert.strictEqual(content.length, 1, `${type}: exactly one content send`);
         const p = content[0].payload;
         if (type === 'quote') {
@@ -122,7 +122,7 @@ const firstDone = (async () => {
         telegramInbox: { listChats: () => [chat], getChat: () => chat }
     };
     const cb = (data) => ({ callback_query: { id: 'cb1', from: { id: 111 }, data, message: { message_id: 5, chat: { id: 111, type: 'private' } } } });
-    const lastKb = () => tgSent[tgSent.length - 1].body.reply_markup.inline_keyboard;
+    const lastKb = () => { const b = tgSent[tgSent.length - 1].body; if (b.reply_markup?.inline_keyboard) return b.reply_markup.inline_keyboard; const html = String(b.rich_message?.html || ''); const rows = [...html.matchAll(/<tg-button-row>([\s\S]*?)<\/tg-button-row>/g)].map(r => [...r[1].matchAll(/<tg-button[^>]*?(?:data|callback_data)="([^"]*)"[^>]*>([^<]*)<\/tg-button>/g)].map(m => ({ callback_data: m[1], text: m[2], style: (m[0].match(/style="([^"]*)"/) || [])[1] }))); return rows.length ? rows : [[...html.matchAll(/<tg-button[^>]*?(?:data|callback_data)="([^"]*)"[^>]*>([^<]*)<\/tg-button>/g)].map(m => ({ callback_data: m[1], text: m[2] }))]; };
     const lastText = () => String(tgSent[tgSent.length - 1].body.text || tgSent[tgSent.length - 1].body.rich_message?.html || '');
 
     animu._setFetchForTest(async () => ({ ok: true, status: 200, json: async () => ({ results: [{ url: 'https://nekos.best/api/v2/hug/x.gif' }] }) }));

@@ -53,7 +53,7 @@ const BANGLA = /[\u0980-\u09FF]/;
     const deps = { config: { token: 'test-token', chatId: '111', adminIds: ['111'] }, fetchImpl,
         getSock: () => waSock, telegramInbox: { listChats: () => [chat], getChat: () => chat } };
     const cb = (data) => ({ callback_query: { id: 'cb1', from: { id: 111 }, data, message: { message_id: 5, chat: { id: 111, type: 'private' } } } });
-    const lastKb = () => tgSent[tgSent.length - 1].body.reply_markup.inline_keyboard;
+    const lastKb = () => { const b = tgSent[tgSent.length - 1].body; if (b.reply_markup?.inline_keyboard) return b.reply_markup.inline_keyboard; const html = String(b.rich_message?.html || ''); const btns = [...html.matchAll(/<tg-button[^>]*?(?:data|callback_data)="([^"]*)"[^>]*>([^<]*)<\/tg-button>/g)].map(m => ({ callback_data: m[1], text: m[2], style: (m[0].match(/style="([^"]*)"/) || [])[1] })); return [btns]; };
     const lastText = () => String(tgSent[tgSent.length - 1].body.text || tgSent[tgSent.length - 1].body.rich_message?.html || '');
 
     // Fun menu Shayari is index 13.

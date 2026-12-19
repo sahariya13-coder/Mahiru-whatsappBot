@@ -31,7 +31,7 @@ must(read('ryze/ryze_bot.py'), '12-hour format with AM/PM', 'Ryze 12-hour input 
 mustNot(read('lib/telegramControl.js'), 'sokal ${pw.hour}:00', 'prayer raw 24-hour display');
 // Dupur 12 / raat 12 = 12, 0 na (0:13 PM bug, Msk 2026-12-15)
 const { formatDhaka, formatDhakaTime } = require('../lib/timeFormat');
-if (formatDhaka(new Date('2026-12-15T06:13:00Z')) !== '15/12/2026, 12:13 PM') throw new Error('noon not 12 PM: ' + formatDhaka(new Date('2026-12-15T06:13:00Z')));
+if (formatDhaka(new Date('2026-12-15T06:13:00Z')) !== '15 Dec 2026, 12:13 PM') throw new Error('noon not 12 PM: ' + formatDhaka(new Date('2026-12-15T06:13:00Z')));
 if (formatDhakaTime(new Date('2026-12-15T18:13:00Z')) !== '12:13 AM') throw new Error('midnight not 12 AM: ' + formatDhakaTime(new Date('2026-12-15T18:13:00Z')));
 must(read('lib/timeFormat.js'), "hourCycle: 'h12'", 'timeFormat h12 cycle');
 console.log('check-timezone-12h OK');

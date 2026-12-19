@@ -19,7 +19,7 @@ must(tc, 'richFromText(text, { open: !!opts.richOpen', 'send() rich default ever
 must(tc, '<details', 'details/summary long screens'); must(tc, 'stripFiller', 'no filler'); if (tc.includes("Screen: 'Start / Main Menu'")) throw new Error('bot/screen chip filler');
 must(tc, 'sendRichNotice(fetch, token, chatId, rcptBody, keyboard)', 'notices rich card');
 must(tc, 'editRichNotice(fetch, token, ex.chatId', 'notice edit-in-place');
-must(tc, 'richCaptionHtml(caption)', 'media/file rich caption card');
+must(tc, 'richCaptionHtml', 'media/file rich caption card');
 must(tc, 'sendRichMessage', 'rich message API');
 if (tc.includes('await send(HELP_TEXT, mainKeyboard())')) throw new Error('/start still HELP_TEXT');
 must(ryze, '_t = rich_card(args_list[text_idx])', 'ryze rich always');
