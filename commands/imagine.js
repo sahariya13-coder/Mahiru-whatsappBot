@@ -8,17 +8,20 @@ async function imagineCommand(sock, chatId, message) {
         // Prompt: text, chobir caption, ba quoted chobi + prompt
         // (Msk 2026-12-19: chobi diye prompt dile oi chobi onujayi
         // notun chobi). Caption-e .imagine thakleo cholbe.
-        const inner = message.message?.ephemeralMessage?.message || message.message || {};
+        const unwrap = (m) => { let x = m || {}; for (let i = 0; i < 5; i++) { const n = x.ephemeralMessage?.message || x.viewOnceMessage?.message || x.viewOnceMessageV2?.message || x.viewOnceMessageV2Extension?.message; if (!n) break; x = n; } return x; };
+        const inner = unwrap(message.message);
         const prompt = inner.conversation?.trim() ||
                       inner.extendedTextMessage?.text?.trim() ||
                       inner.imageMessage?.caption?.trim() || '';
         const imagePrompt = prompt.replace(/^\.(imagine|flux|dalle)\b/i, '').trim();
         const quoted = inner.extendedTextMessage?.contextInfo?.quotedMessage;
-        const quotedInner = quoted?.ephemeralMessage?.message || quoted || {};
-        const sourceImageMsg = inner.imageMessage ? message
-            : (quotedInner.imageMessage ? { key: message.key, message: quoted } : null);
+        const quotedInner = unwrap(quoted);
+        const ctx = inner.extendedTextMessage?.contextInfo || inner.imageMessage?.contextInfo || {};
+        const sourceImageMsg = inner.imageMessage ? { key: message.key, message: inner }
+            : (quotedInner.imageMessage ? { key: { remoteJid: chatId, id: ctx.stanzaId || message.key?.id, participant: ctx.participant, fromMe: false }, message: quotedInner } : null);
         
-        if (!imagePrompt) {
+        const effectivePrompt = imagePrompt || (sourceImageMsg ? 'recreate this image in the same style' : '');
+        if (!effectivePrompt) {
             await sock.sendMessage(chatId, {
                 text: 'ছবি তৈরির বর্ণনা দিন।\nউদাহরণ: .imagine পাহাড়ের ওপর সুন্দর সূর্যাস্ত'
             }, {
@@ -32,7 +35,7 @@ async function imagineCommand(sock, chatId, message) {
 
         // Chobi thakle age vision diye bornona, tarpor prompt miliye
         // notun chobi (asol chobi edit na, bornona-vittik generate).
-        let basePrompt = imagePrompt;
+        let basePrompt = effectivePrompt;
         if (sourceImageMsg) {
             try {
                 let downloadMediaMessage = null;
@@ -48,9 +51,15 @@ async function imagineCommand(sock, chatId, message) {
                     visionPersona: false,
                     image: { data: buf, mimeType: (inner.imageMessage || quotedInner.imageMessage)?.mimetype || 'image/jpeg' }
                 });
-                if (desc) basePrompt = `${desc}. Change/apply: ${imagePrompt}`;
+                if (!desc) throw new Error('source image describe empty');
+                basePrompt = `${desc}. Change/apply: ${effectivePrompt}`;
                 await loading.set(45);
-            } catch (e) { console.warn('[IMAGINE] source image describe fail:', e?.message || e); }
+            } catch (e) {
+                // Chobi deya hoyeche kintu pora jayni — somporkohin chobi
+                // baniye deya jabe na, sothik error dite hobe.
+                console.warn('[IMAGINE] source image describe fail:', e?.message || e);
+                throw new Error('source image could not be read');
+            }
         }
 
         // Enhance the prompt with quality keywords
@@ -67,7 +76,7 @@ async function imagineCommand(sock, chatId, message) {
         await loading.complete();
         await sock.sendMessage(chatId, {
             image: imageBuffer,
-            caption: `🎨 আপনার বর্ণনা অনুযায়ী তৈরি ছবি: "${imagePrompt}"`
+            caption: `🎨 আপনার বর্ণনা অনুযায়ী তৈরি ছবি: "${effectivePrompt}"`
         }, {
             quoted: message
         });
