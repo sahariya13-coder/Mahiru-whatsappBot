@@ -65,12 +65,15 @@ async function imagineCommand(sock, chatId, message) {
         // Enhance the prompt with quality keywords
         const enhancedPrompt = enhancePrompt(basePrompt);
 
-        // Image API: pollinations primary (shizoapi 2026-12-19 theke
-        // "Payment Required" 500 dey, tai fallback-e rakha holo).
-        // Asol image kina magic byte diye jachai — error JSON/HTML
-        // ele porer API-te jabe, bhul file pathano hobe na.
+        // Image API: Mahiru-ai nijer endpoint primary (Msk 2026-12-20),
+        // pollinations + shizo fallback. Asol image kina magic byte
+        // diye jachai — error JSON/HTML ele porer API-te jabe.
         await loading.set(60);
-        const imageBuffer = await fetchImagineImage(enhancedPrompt);
+        const rawImage = await fetchImagineImage(enhancedPrompt);
+        // Image gen chobite kono watermark-i na (Msk 2026-12-20):
+        // provider-er (pollinations.ai) lekha niche crop kore bad,
+        // owner watermark-o bosbe na (socket guard bypass mark).
+        const imageBuffer = await require('../lib/imageWatermark').stripProviderWatermark(rawImage);
         await loading.set(90);
 
         await loading.complete();
@@ -103,6 +106,7 @@ function isImageBuffer(buf) {
 async function fetchImagineImage(prompt) {
     const seed = Math.floor(Math.random() * 1000000);
     const urls = [
+        `https://mahiru-shiina-ai.vercel.app/api/imagine?text=${encodeURIComponent(prompt.slice(0, 500))}`,
         `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt.slice(0, 500))}?width=1024&height=1024&nologo=true&seed=${seed}`,
         `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt.slice(0, 300))}?width=768&height=768&nologo=true&model=turbo&seed=${seed + 1}`,
         `https://shizoapi.onrender.com/api/ai/imagine?apikey=shizo&query=${encodeURIComponent(prompt)}`

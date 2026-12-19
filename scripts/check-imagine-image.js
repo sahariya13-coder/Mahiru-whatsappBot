@@ -1,8 +1,10 @@
-// .imagine asol image: pollinations primary, shizo fallback (Msk 2026-12-19 shizo 500 Payment Required)
+// .imagine: Mahiru-ai endpoint primary, pollinations/shizo fallback (Msk 2026-12-20); image gen-e kono watermark na
 const fs = require('fs'); const assert = require('assert');
 const src = fs.readFileSync('commands/imagine.js', 'utf8');
-assert(src.includes('image.pollinations.ai/prompt/'), 'pollinations primary nai');
-assert(src.indexOf('https://image.pollinations.ai') < src.indexOf('https://shizoapi'), 'shizo primary hoye geche');
+assert(src.includes('mahiru-shiina-ai.vercel.app/api/imagine?text='), 'Mahiru-ai endpoint primary nai');
+assert(src.indexOf('mahiru-shiina-ai.vercel.app/api/imagine') < src.indexOf('https://image.pollinations.ai'), 'Mahiru-ai primary na');
+assert(src.indexOf('https://image.pollinations.ai') < src.indexOf('https://shizoapi'), 'shizo fallback order bhul');
+assert(src.includes('stripProviderWatermark'), 'image gen watermark strip nai');
 assert(src.includes('isImageBuffer'), 'image magic-byte jachai nai');
 assert(src.includes('fetchImagineImage(enhancedPrompt)'), 'fetch helper call nai');
 // magic byte mirror
