@@ -18,7 +18,7 @@ const { WATERMARK_TEXT, watermarkBox, addWatermark, withWatermark, guardImageWat
     }
     const wmSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'imageWatermark.js'), 'utf8');
     assert.ok(!wmSrc.includes('<rect'), 'ghono kalo box thakbe na');
-    assert.ok(wmSrc.includes('fill-opacity="0.65"'), 'halka sada lekha');
+    assert.ok(wmSrc.includes('fill-opacity="0.38"'), 'provider-er cheyeo halka sada lekha');
     assert.ok(wmSrc.includes('.flip()'), 'provider lekha uporer ongsho flip kore dhaka');
     const src = fs.readFileSync(path.join(__dirname, '..', 'assets', 'bot_image.jpg'));
     const out = await addWatermark(src);
