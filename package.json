@@ -27,6 +27,7 @@
     "@whiskeysockets/baileys": "7.2.3",
     "awesome-phonenumber": "^5.9.0",
     "axios": "^1.8.4",
+    "bgutils-js": "3.2.0",
     "chalk": "^4.1.2",
     "cheerio": "^1.0.0-rc.12",
     "cookie": "^0.5.0",
@@ -44,6 +45,7 @@
     "libsignal": "^2.0.1",
     "link-preview-js": "^3.0.5",
     "moment-timezone": "^0.5.43",
+    "msedge-tts": "^1.2.4",
     "mumaker": "^2.0.0",
     "node-cache": "^5.1.2",
     "node-fetch": "^2.7.0",
@@ -69,8 +71,7 @@
     "youtube-yts": "^2.0.0",
     "youtubedl-core": "^4.11.7",
     "yt-search": "^2.12.1",
-    "ytdl-core": "^4.11.5",
-    "msedge-tts": "^1.2.4"
+    "ytdl-core": "^4.11.5"
   },
   "overrides": {
     "jimp": "^1.6.0"

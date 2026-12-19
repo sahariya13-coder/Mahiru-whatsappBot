@@ -95,3 +95,18 @@ assert(src.includes('youtube\\.com$/i'), 'cookie header shudhu youtube domain');
 const idx = fs.readFileSync('index.js', 'utf8');
 assert(idx.includes('VIDEO-DOWNLOAD'), 'index-e video-download majher error report guard ache');
 console.log('check-video-download search/cookies/report PASS');
+
+// 2026-12-19 PO token: BotGuard diye token banano, sts, GVS per video
+assert(src.includes('mintPoToken'), 'PO token mint ache');
+assert(src.includes('bgutils-js'), 'bgutils-js diye BotGuard');
+assert(src.includes('serviceIntegrityDimensions'), 'innertube player-e poToken ache');
+assert(src.includes('signatureTimestamp'), 'sts player payload-e ache');
+assert(src.includes('getSignatureTimestamp'), 'sts player JS theke ana hoy');
+assert(src.includes('.gvs+'), 'yt-dlp GVS PO token ache');
+assert(src.includes("['mweb', 'web']"), 'mweb+pot age (local proman)');
+assert(src.includes('EgIYAQ=='), 'short search filter ache');
+assert(src.includes('vd.isLiveContent'), 'live stream bad deoa hoy');
+const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+assert(pkg.dependencies['bgutils-js'], 'package-e bgutils-js ache');
+assert(pkg.dependencies.jsdom, 'package-e jsdom ache');
+console.log('check-video-download PO-token PASS');
