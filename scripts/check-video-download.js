@@ -1,0 +1,10 @@
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const src = fs.readFileSync('lib/videoDownload.js', 'utf8');
+const srv = fs.readFileSync('lib/videoStickerServer.js', 'utf8');
+assert(srv.includes("'/video-download'"), 'route ache');
+assert(src.includes('tokenOk'), 'token check ache');
+assert(!/VIDEO_STICKER_TOKEN\s*=\s*['"][^'"]+['"]/.test(src), 'secret code-e nei');
+assert(src.includes('MAX_BYTES'), 'size cap ache');
+console.log('check-video-download PASS');
