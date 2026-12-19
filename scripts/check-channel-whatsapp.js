@@ -253,6 +253,16 @@ const cw = require('../lib/channelToWhatsApp');
     assert.strictEqual(edA.results[0].edited, 2, JSON.stringify(edA));
     const albEdits = relayed.slice(relayBeforeAlbum).map(r => r[1].protocolMessage.editedMessage.documentMessage.caption);
     assert(albEdits[0].includes('Config : 1025') && albEdits[1].includes('Config : 1026'), JSON.stringify(albEdits));
+    // Group edit key-te participant + timestampMs (Msk 2026-12-19:
+    // caption edit-e caption chara duplicate file): participant na
+    // thakle WhatsApp client edit ager post-e melate pare na.
+    for (const r of relayed.slice(relayBeforeAlbum)) {
+        const pm = r[1].protocolMessage;
+        assert.strictEqual(pm.key.participant, '8801000000000@s.whatsapp.net',
+            'edit key participant: ' + JSON.stringify(pm.key));
+        assert.strictEqual(pm.key.remoteJid, '111@g.us');
+        assert(pm.timestampMs > 0, 'edit timestampMs thakbe');
+    }
     // caption chara album file edit -> skip, duplicate na
     const edNoText = await cw.processEditedChannelPost({ edited_channel_post: { message_id: 42, media_group_id: 'g1',
         chat: { id: -1001, username: 'msknet0' },
