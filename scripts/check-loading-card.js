@@ -28,9 +28,9 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
         info: '🎬 *Test*', kind: 'Video', intervalMs: 10,
     });
     assert.ok(sent[0].image, 'thumbnail image jayni');
-    assert.ok(sent[0].caption.includes('অপেক্ষা করুন'), 'screenshot style opekha korun nai');
+    assert.ok(!sent[0].caption.includes('অপেক্ষা করুন'), 'info caption-e double lekha roye geche');
     assert.ok(/[▰▱]{10} \*1%\*/.test(sent[0].caption), 'daag daag segmented bar 1% nai');
-    assert.ok(sent[0].caption.includes('Mahiru Shiina'), 'frame/branding nai');
+    assert.ok((sent[0].caption.match(/Mahiru Shiina/g) || []).length <= 1, 'Mahiru Shiina double lekha');
     await sleep(60);
     await loading.setBytes(5 * 1048576, 10 * 1048576, 10, 90);
     await loading.set(80);
@@ -86,7 +86,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     await sleep(50);
     await l3.complete();
     await l3.remove();
-    assert.ok(sent3.some(c => c.edit && c.text.includes('অপেক্ষা করুন')),
+    assert.ok(sent3.some(c => c.edit && /[▰▱]{10}/.test(c.text)),
         'text loading edit hoyni');
     assert.strictEqual(deletes3.length, 1, 'text loading delete hoyni');
 
@@ -169,3 +169,16 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     console.log('check-loading-card audit OK: loading ' + LOADING.length +
         ' + baki ' + rest.length + ' = mot ' + all.length + ' command file');
 }
+
+// Views sohoj format + double lekha na (Msk 2026-12-20)
+const { formatViews } = require('../lib/formatViews');
+assert.strictEqual(formatViews(803965031), '803.9M', 'views 803.9M format na');
+assert.strictEqual(formatViews(1000000), '1M', 'views 1M format na');
+assert.strictEqual(formatViews('803,965,031 views'), '803.9M', 'views string format na');
+assert.strictEqual(formatViews(12345), '12.3K', 'views K format na');
+const { loadingCaption } = require('../lib/loadingCard');
+const cap = loadingCaption('🎵 Downloading: *Saiyaara*\n👀 Views: 803.9M\n✨ *Mahiru Shiina*', 'Audio', 1);
+assert.strictEqual((cap.match(/Mahiru Shiina/g) || []).length, 1, 'loading caption-e double Mahiru Shiina');
+assert.ok(!cap.includes('অপেক্ষা করুন'), 'loading caption-e double opekha lekha');
+assert.ok(cap.includes('▱'.repeat(10) + ' *1%*'), 'loading bar nai');
+console.log('check-loading-card PASS');

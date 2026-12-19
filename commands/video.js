@@ -7,6 +7,7 @@ const { snapytVideoCandidates } = require('../lib/snapyt');
 const fileRule = require('../lib/fileRule');
 const { hasAudioTrack } = require('../lib/videoFormat');
 const { startLoading } = require('../lib/loadingCard');
+const { formatViews } = require('../lib/formatViews');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -27,7 +28,7 @@ function extractUrl(text) {
 function formatInfo(video) {
   return '🎬 Downloading: *' + (video.title || 'YouTube Video') +
     '*\n⏱ Duration: ' + fmtDuration(video.timestamp || video.duration) +
-    '\n👀 Views: ' + fmtViews(video.views ?? video.viewCount ?? video.view_count);
+    '\n👀 Views: ' + formatViews(video.views ?? video.viewCount ?? video.view_count);
 }
 function fmtDuration(x) {
   if(typeof x==='string'&&x.trim()&&x!=='[object Object]') return x.trim();
@@ -36,12 +37,6 @@ function fmtDuration(x) {
   return '—';
 }
 function fmtSeconds(n) { n=Math.floor(n); const h=Math.floor(n/3600),m=Math.floor(n%3600/60),s=n%60; return h?h+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0'):m+':'+String(s).padStart(2,'0'); }
-function fmtViews(x) {
-  if(x&&typeof x==='object') x=x.text||x.simpleText||x.display||x.value||x.count;
-  if(typeof x==='number'&&Number.isFinite(x)) return x.toLocaleString('en-US');
-  if(typeof x==='string'&&x.trim()) { const t=x.trim(); if(/\bviews?\b/i.test(t)||/[KMB]\b/i.test(t)) return t; const n=Number(t.replace(/,/g,'')); if(Number.isFinite(n)) return n.toLocaleString('en-US'); }
-  return 'Unavailable';
-}
 
 // Size জানা না থাকলে HEAD/range দিয়া আগে মাপি — limit-এর বাইরের
 // বড় format পুরা download না কইরাই পরের quality-তে যাওয়া যায়.

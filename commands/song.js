@@ -2,6 +2,7 @@ const yts = require('yt-search');
 const api = require('../lib/api');
 const youtubeApi = require('../lib/mahiruYoutube');
 const { startLoading } = require('../lib/loadingCard');
+const { formatViews } = require('../lib/formatViews');
 // Nijer Altare yt-dlp download (MSK): bahirer API bondho hoileo
 // WhatsApp .play/.song cholbe; prothom poth, fail hoile bahirer chain.
 const { downloadMedia } = require('../lib/videoDownload');
@@ -49,12 +50,6 @@ function formatDuration(x) {
   return 'Unavailable';
 }
 function fmtSeconds(n) { n=Math.floor(n); const h=Math.floor(n/3600),m=Math.floor(n%3600/60),s=n%60; return h?h+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0'):m+':'+String(s).padStart(2,'0'); }
-function fmtViews(x) {
-  if(x&&typeof x==='object') x=x.text||x.simpleText||x.display||x.value||x.count;
-  if(typeof x==='number'&&Number.isFinite(x)) return x.toLocaleString('en-US');
-  if(typeof x==='string'&&x.trim()) { const t=x.trim(); if(/\bviews?\b/i.test(t)||/[KMB]\b/i.test(t)) return t; const n=Number(t.replace(/,/g,'')); if(Number.isFinite(n)) return n.toLocaleString('en-US'); }
-  return 'Unavailable';
-}
 
 async function samplecutSongDownload(videoUrl) {
   const response = await fetch('https://api.samplecut.app/v1/downloads', {
@@ -157,7 +152,7 @@ async function songCommand(sock, chatId, message, commandText = '') {
     const songCaption =
       '🎵 Downloading: *' + (video.title || 'YouTube Audio') + '*\n' +
       '⏱ Duration: ' + duration + '\n' +
-      '👀 Views: ' + fmtViews(video.views ?? video.viewCount ?? video.view_count) + '\n' +
+      '👀 Views: ' + formatViews(video.views ?? video.viewCount ?? video.view_count) + '\n' +
       '✨ *Mahiru Shiina*';
 
     // Thumbnail + loading 1-100 edit (Msk 2026-12-17); 100 hole
