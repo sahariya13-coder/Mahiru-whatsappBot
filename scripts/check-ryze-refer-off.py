@@ -46,4 +46,11 @@ assert "Your Invited Friends" in text, "invited list nai"
 # credit-er age verified mark hobe na: finalize-e save verified credit block-er pore
 fin = text.split("def finalize_pending_referral_if_verified")[1].split("_PENDING_REF_LOCK")[0]
 assert fin.index("referral_count=new_total") < fin.rindex("save_user(uid, _sync_sim=False, referral_verified=1)"), "verified age, reward harabe"
+
+# Refer note grammar (Msk 2026-12-20): "Every 1 referrals unlocks" vul,
+# note kata/grammar thakbe na — puro porishkar lekha, singular/plural thik.
+assert "Every {get_required_referrals()} referrals unlocks" not in text
+assert "friend(s)" not in text
+assert "Complete {get_required_referrals()} verified" in text
+assert "def _plural(" in text
 print("check-ryze-refer-off PASS")

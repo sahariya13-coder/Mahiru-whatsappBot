@@ -462,6 +462,9 @@ def referral_enabled():
     return get_referral_settings()["enabled"]
 def get_reward_days():
     return get_referral_settings()["reward_days"]
+def _plural(n, singular, plural=None):
+    # Grammar (Msk 2026-12-20): "Every 1 referrals unlocks" vul chilo.
+    return singular if int(n) == 1 else (plural or singular + "s")
 
 # Bot pause + whitelist + admin-alert toggle: admin-settable,
 # persisted in DATA_DIR/ryze_admin_settings.json (merged feature set).
@@ -4607,10 +4610,10 @@ def expire_overdue_subscriptions(now_ts=None):
             f"📱 <b>{L(lang, 'Logged Out Number', 'লগআউট হওয়া নম্বর')}:</b> <code>{esc(old_msisdn)}</code>\n"
             f"🔒 <b>{L(lang, 'Status', 'স্ট্যাটাস')}:</b> {L(lang, f'Auto-logged out after {SUBSCRIPTION_DAYS} days', f'{days_bn} দিন পূর্ণ হওয়ায় স্বয়ংক্রিয়ভাবে লগআউট করা হয়েছে')}\n"
             f"👥 <b>{L(lang, 'Renewal Progress', 'রিনিউ প্রোগ্রেস')}:</b> <code>{cycle}/{get_required_referrals()}</code> "
-            f"<i>({L(lang, f'{rem} more referrals needed', f'আরও {to_bn_digits(rem)}টি রেফার প্রয়োজন')})</i>\n\n"
+            f"<i>({L(lang, f'{rem} more {_plural(rem, "referral")} needed', f'আরও {to_bn_digits(rem)}টি রেফার প্রয়োজন')})</i>\n\n"
             f"📌 <b>{L(lang, 'Your Referral Link', 'আপনার রেফারেল লিংক')}:</b>\n<code>{esc(ref_link)}</code>"
             f"</blockquote>\n\n"
-            f"💡 <i>{L(lang, f'Invite {get_required_referrals()} friends (who join the channels) to unlock another {SUBSCRIPTION_DAYS} days of Login & Auto-Claim!', f'আবার {days_bn} দিনের লগইন ও অটো-ক্লেইম চালু করতে {to_bn_digits(get_required_referrals())} জন বন্ধুকে আপনার লিংক থেকে চ্যানেলে জয়েন করান!')}</i>"
+            f"💡 <i>{L(lang, f'Invite {get_required_referrals()} {_plural(get_required_referrals(), "friend")} (who join the channels) to unlock another {SUBSCRIPTION_DAYS} days of Login & Auto-Claim!', f'আবার {days_bn} দিনের লগইন ও অটো-ক্লেইম চালু করতে {to_bn_digits(get_required_referrals())} জন বন্ধুকে আপনার লিংক থেকে চ্যানেলে জয়েন করান!')}</i>"
         )
         mk = InlineKeyboardMarkup()
         mk.row(copy_btn("Link", ref_link))
@@ -5004,7 +5007,7 @@ def show_referral_view(chat_id, user, message_id=None, gate_notice=False, expire
     else:
         plan_line = (
             f"🔒 <b>{L(lang, 'Plan Status', 'প্ল্যান স্ট্যাটাস')}:</b> 🔴 "
-            f"{L(lang, f'Locked ({rem} more referrals needed)', f'লক করা ({to_bn_digits(rem)}টি রেফার বাকি)')}"
+            f"{L(lang, f'Locked ({rem} more {_plural(rem, "referral")} needed)', f'লক করা ({to_bn_digits(rem)}টি রেফার বাকি)')}"
         )
 
     days_bn = to_bn_digits(SUBSCRIPTION_DAYS)
@@ -5012,11 +5015,11 @@ def show_referral_view(chat_id, user, message_id=None, gate_notice=False, expire
     if expired_notice:
         notice_banner = (
             f"⏰ <b>{L(lang, f'Your {SUBSCRIPTION_DAYS}-day subscription expired and your account was logged out.', f'আপনার {days_bn} দিনের সাবস্ক্রিপশন শেষ হওয়ায় অ্যাকাউন্ট লগআউট হয়েছে।')}</b>\n"
-            f"{L(lang, f'Invite {rem} more friend(s) below to unlock another {SUBSCRIPTION_DAYS} days!', f'আবার {days_bn} দিনের জন্য আনলক করতে আরও {to_bn_digits(rem)} জন বন্ধুকে রেফার করুন!')}\n\n"
+            f"{L(lang, f'Invite {rem} more {_plural(rem, "friend")} below to unlock another {SUBSCRIPTION_DAYS} days!', f'আবার {days_bn} দিনের জন্য আনলক করতে আরও {to_bn_digits(rem)} জন বন্ধুকে রেফার করুন!')}\n\n"
         )
     elif gate_notice and not sub_active:
         notice_banner = (
-            f"🔒 <b>{L(lang, f'Login requires {get_required_referrals()} verified referrals ({cycle}/{get_required_referrals()} done).', f'নম্বর লগইন করতে {to_bn_digits(get_required_referrals())}টি ভেরিফাইড রেফার লাগবে ({to_bn_digits(cycle)}/{to_bn_digits(get_required_referrals())} সম্পন্ন)।')}</b>\n\n"
+            f"🔒 <b>{L(lang, f'Login requires {get_required_referrals()} verified {_plural(get_required_referrals(), "referral")} ({cycle}/{get_required_referrals()} done).', f'নম্বর লগইন করতে {to_bn_digits(get_required_referrals())}টি ভেরিফাইড রেফার লাগবে ({to_bn_digits(cycle)}/{to_bn_digits(get_required_referrals())} সম্পন্ন)।')}</b>\n\n"
         )
 
     text = build_header(f"👥 <b>REFERRAL & {SUBSCRIPTION_DAYS}-DAY PLAN</b>", f"👥 <b>রেফারেল ও {days_bn}-দিনের প্ল্যান</b>", lang) + notice_banner + (
@@ -5028,7 +5031,7 @@ def show_referral_view(chat_id, user, message_id=None, gate_notice=False, expire
         f"📌 <b>{L(lang, 'Your Personal Referral Link', 'আপনার ব্যক্তিগত রেফারেল লিংক')}:</b>\n"
         f"<code>{esc(ref_link)}</code>"
         f"</blockquote>\n\n"
-        f"💡 <i>{L(lang, f'Referrals count only after your friend starts the bot and joins all {len(get_required_channels())} channels. Every {get_required_referrals()} referrals unlocks {SUBSCRIPTION_DAYS} days (3 months) of Login & Auto-Claim.', f'আপনার বন্ধু বট স্টার্ট করে {to_bn_digits(len(get_required_channels()))}টি চ্যানেলে জয়েন করলেই রেফারেল গণ্য হবে। প্রতি {to_bn_digits(get_required_referrals())}টি রেফারে {days_bn} দিনের (৩ মাস) লগইন ও অটো-ক্লেইম পাবেন।')}</i>"
+        f"💡 <i>{L(lang, f'A referral counts only after your friend starts the bot and joins all {len(get_required_channels())} {_plural(len(get_required_channels()), "channel")}. Complete {get_required_referrals()} verified {_plural(get_required_referrals(), "referral")} to unlock {SUBSCRIPTION_DAYS} days (3 months) of Login & Auto-Claim.', f'আপনার বন্ধু বট স্টার্ট করে {to_bn_digits(len(get_required_channels()))}টি চ্যানেলেই জয়েন করলে তবেই রেফারেল গণ্য হবে। {to_bn_digits(get_required_referrals())}টি ভেরিফাইড রেফার পূর্ণ হলেই {days_bn} দিনের (৩ মাস) লগইন ও অটো-ক্লেইম চালু হবে।')}</i>"
     )
 
     try:
@@ -5301,7 +5304,7 @@ def build_main_menu(user=None):
             style="primary"
         ))
         markup.row(pbtn(
-            L(lang, f"🔒 Login ({rem} Referrals Left)", f"🔒 লগইন ({to_bn_digits(rem)}টি রেফার বাকি)"),
+            L(lang, f"🔒 Login ({rem} {_plural(rem, 'Referral')} Left)", f"🔒 লগইন ({to_bn_digits(rem)}টি রেফার বাকি)"),
             callback_data="start_login",
             style="primary"
         ))
@@ -5468,7 +5471,7 @@ def _ensure_login_flow_eligible(
         _ans(
             L(
                 lang,
-                f"Invite {rem} more friend(s) to unlock login ({cycle}/{get_required_referrals()})!",
+                f"Invite {rem} more {_plural(rem, 'friend')} to unlock login ({cycle}/{get_required_referrals()})!",
                 f"লগইন আনলক করতে আরও {to_bn_digits(rem)}টি রেফার প্রয়োজন ({to_bn_digits(cycle)}/{to_bn_digits(get_required_referrals())})!",
             )
         )
@@ -6054,14 +6057,14 @@ def build_main_menu_text(user):
         )
     return build_header("🤖 <b>RYZE AUTOMATION HUB</b>", "🤖 <b>RYZE অটোমেশন হাব</b>", lang) + (
         "<blockquote>"
-        f"🔒 <b>{L(lang, 'Status', 'স্ট্যাটাস')}:</b> {L(lang, '5 Referrals Required to Login', 'লগইন করতে ৫টি রেফার প্রয়োজন')}\n"
+        f"🔒 <b>{L(lang, 'Status', 'স্ট্যাটাস')}:</b> {L(lang, f'{get_required_referrals()} {_plural(get_required_referrals(), "Referral")} Required to Login', f'লগইন করতে {to_bn_digits(get_required_referrals())}টি রেফার প্রয়োজন')}\n"
         f"👥 <b>{L(lang, 'Progress', 'অগ্রগতি')}:</b> <code>{cycle}/{get_required_referrals()}</code> "
         f"<i>({L(lang, f'{rem} more needed', f'আরও {to_bn_digits(rem)}টি বাকি')})</i>\n"
         f"📊 <b>{L(lang, 'Total Referrals', 'মোট রেফার')}:</b> <code>{total}</code>\n\n"
         f"📌 <b>{L(lang, 'Your Referral Link', 'আপনার রেফারেল লিংক')}:</b>\n"
         f"<code>{esc(ref_link)}</code>"
         "</blockquote>\n\n"
-        f"💡 <i>{L(lang, f'Invite {get_required_referrals()} friends who join all {len(get_required_channels())} channels to unlock Login + {SUBSCRIPTION_DAYS} Days (3 Months) of Auto-Claim.', f'{to_bn_digits(get_required_referrals())} জন বন্ধুকে আপনার লিংক থেকে {to_bn_digits(len(get_required_channels()))}টি চ্যানেলেই জয়েন করালেই লগইন ও {to_bn_digits(SUBSCRIPTION_DAYS)} দিনের (৩ মাস) অটো-ক্লেইম চালু হবে।')}</i>"
+        f"💡 <i>{L(lang, f'Invite {get_required_referrals()} {_plural(get_required_referrals(), "friend")} who join all {len(get_required_channels())} {_plural(len(get_required_channels()), "channel")} to unlock Login + {SUBSCRIPTION_DAYS} Days (3 Months) of Auto-Claim.', f'{to_bn_digits(get_required_referrals())} জন বন্ধুকে আপনার লিংক থেকে {to_bn_digits(len(get_required_channels()))}টি চ্যানেলেই জয়েন করালেই লগইন ও {to_bn_digits(SUBSCRIPTION_DAYS)} দিনের (৩ মাস) অটো-ক্লেইম চালু হবে।')}</i>"
     )
 
 @bot.message_handler(commands=["start", "menu"])
