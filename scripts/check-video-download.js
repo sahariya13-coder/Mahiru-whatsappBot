@@ -29,7 +29,7 @@ const songCmd = fs.readFileSync('commands/song.js', 'utf8');
 assert(videoCmd.includes("downloadMedia(videoUrl, 'video', { owner:"), 'WhatsApp video nijer poth');
 assert(songCmd.includes("downloadMedia(video.url, 'audio', { owner:"), 'WhatsApp song nijer poth');
 assert(videoCmd.includes('snapytVideoCandidates'), 'video bahirer fallback ache');
-assert(songCmd.includes('getAudioDownload'), 'song bahirer fallback ache');
+assert(songCmd.includes('tryAudioProviders'), 'song bahirer fallback ache (URL 403 hoile porer provider)');
 // Owner-er personal cookies: sudhu owner request-e (MSK shorto)
 assert(src.includes('YT_COOKIES_B64'), 'cookies env poth ache');
 assert(src.includes("'--cookies'"), 'yt-dlp --cookies deoa hoy');

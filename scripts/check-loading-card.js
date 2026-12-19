@@ -100,6 +100,32 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     assert.ok(sent4[0].image && Buffer.isBuffer(sent4[0].image), 'default logo thumbnail jayni');
     assert.ok(sent4[0].caption.includes('▱'), 'box bar nai');
     await l4.remove();
+
+    // Error edit na hole loading delete hobe, roye jabe na
+    // (.play pal pal download http 403, Msk 2026-12-19)
+    const deletes5 = [];
+    const sock5 = {
+        sendMessage: async (chatId, content) => {
+            if (content.delete) { deletes5.push(content.delete); return {}; }
+            return { key: { remoteJid: chatId, id: 'LOAD5', fromMe: true },
+                message: { imageMessage: { caption: content.caption } } };
+        },
+        // relayMessage nai: image caption edit hobe na
+    };
+    const l5 = await startLoading(sock5, '123@g.us', {
+        imageUrl: 'https://i.ytimg.com/vi/z/hqdefault.jpg',
+        info: '🎵 *Pal Pal*', kind: 'Audio', intervalMs: 10,
+    });
+    const shown5 = await l5.fail('download http 403');
+    assert.strictEqual(shown5, false, 'edit na hole fail false na');
+    assert.strictEqual(deletes5.length, 1, 'error-e loading delete hoyni, roye geche');
+    assert.strictEqual(deletes5[0].id, 'LOAD5', 'bhul loading delete');
+
+    // .play provider URL 403 hoile porer provider try (source check)
+    const songSrc = require('fs').readFileSync(
+        require('path').join(__dirname, '..', 'commands', 'song.js'), 'utf8');
+    assert.ok(songSrc.includes('tryAudioProviders'), 'song provider download retry nai');
+    assert.ok(songSrc.includes('await attempt({'), 'provider URL diye asol download attempt nai');
     console.log('check-loading-card OK');
 })().catch(e => { console.error(e); process.exit(1); });
 

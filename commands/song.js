@@ -80,7 +80,12 @@ async function samplecutSongDownload(videoUrl) {
   return { url, title: data.title || null, filename: data.filename || null };
 }
 
-async function getAudioDownload(videoUrl) {
+// Provider URL paoa manei download hobe na: googlevideo/proxy URL
+// majhe majhe download-e http 403 dey (.play pal pal, Msk
+// 2026-12-19). Tai prottek provider-er URL diye asol download+send
+// attempt hobe, fail hoile porer provider — prothom URL-ei atke
+// loading shoho error na.
+async function tryAudioProviders(videoUrl, attempt) {
   const providers = [
     ['Mahiru YouTube API', async () => {
       const result = await youtubeApi.getFormats(videoUrl);
@@ -107,12 +112,14 @@ async function getAudioDownload(videoUrl) {
       if (!url || !/^https?:\/\//i.test(url)) throw new Error('API returned no valid audio URL');
       if (api.isIpLockedCdn?.(url)) throw new Error('API returned an IP-locked YouTube URL');
       console.log('[song] Provider selected:', name);
-      return {
+      await attempt({
         url,
         title: result.title || null,
         filename: result.filename || null,
         thumbnail: result.thumbnail || null
-      };
+      });
+      console.log('[song] Audio sent through provider:', name);
+      return;
     } catch (error) {
       console.log('[song] ' + name + ' failed:', error.message);
     }
@@ -185,19 +192,20 @@ async function songCommand(sock, chatId, message, commandText = '') {
       console.log('[song] Audio sent via Mahiru yt-dlp');
       return;
     }
-    const audio = await getAudioDownload(video.url);
     await loading.set(35);
-    // Boro hoileo file-i (document), link na (Msk file rule)
-    await require('../lib/fileRule').sendUrlAsWaFile(sock, chatId, audio.url, {
-      mime: 'audio/mpeg', caption: songCaption, quoted: message,
-      onProgress: (b, total) => loading.setBytes(b, total, 35, 92),
-      onBeforeSend: () => loading.complete(),
-      fileName: (String(audio.title || video.title || 'Mahiru-Song')
-        .replace(/[^\w\s-]/g, '').trim().slice(0, 80) || 'Mahiru-Song') + '.mp3',
+    // Boro hoileo file-i (document), link na (Msk file rule).
+    // Ek provider-er URL download-e 403 hoile porer provider try.
+    await tryAudioProviders(video.url, async (audio) => {
+      await require('../lib/fileRule').sendUrlAsWaFile(sock, chatId, audio.url, {
+        mime: 'audio/mpeg', caption: songCaption, quoted: message,
+        onProgress: (b, total) => loading.setBytes(b, total, 35, 92),
+        onBeforeSend: () => loading.complete(),
+        fileName: (String(audio.title || video.title || 'Mahiru-Song')
+          .replace(/[^\w\s-]/g, '').trim().slice(0, 80) || 'Mahiru-Song') + '.mp3',
+      });
     });
 
     await loading.remove();
-    console.log('[song] Audio sent through API URL');
   } catch (error) {
     console.error('[song] Command failed:', error.message);
     const errText = error.message === 'সব Audio API ব্যর্থ হয়েছে।'
