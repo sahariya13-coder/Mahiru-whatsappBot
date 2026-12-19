@@ -124,3 +124,26 @@ assert(src.includes('samplecutDownload'), 'samplecut fallback ache');
 assert(src.includes('snapytDownload'), 'snapyt fallback ache');
 assert(src.indexOf('externalFallback(text') < src.indexOf('const yt = await ensureYtDlp()'), 'samplecut/snapyt yt-dlp-r age');
 assert(src.includes("pick(['WEB', 'MWEB'])"), 'innertube WEB/MWEB primary');
+console.log('check-video-download direct-stream PASS');
+
+// 2026-12-19 live fail: itag=18 stream HTTP error karon log-e chilo na,
+// samplecut live stream 422/timeout
+assert(src.includes('stream HTTP ${res.statusCode} ${res.statusMessage'), 'stream puro HTTP status log ache');
+assert(src.includes('sanitizeStreamText'), 'stream error body sanitize kore log');
+assert(src.includes("h.Origin = 'https://www.youtube.com'"), 'WEB/MWEB stream-e Origin header');
+assert(src.includes("h.Referer = 'https://www.youtube.com/'"), 'WEB/MWEB stream-e Referer header');
+assert(src.includes('pot chara retry'), '403 hoile pot chara retry ache');
+assert(src.includes('potLen='), 'pot length/charset log ache, man na');
+assert(src.includes('rankSearchResults'), 'search duration diye sajano ache');
+assert(src.includes('durations=['), 'search durations log ache');
+const vd = require('../lib/videoDownload')._test;
+const ranked = vd.rankSearchResults([
+  { id: 'live1234567', len: 0, live: true },
+  { id: 'long1234567', len: 3600, live: false },
+  { id: 'short123456', len: 30, live: false },
+  { id: 'normal12345', len: 225, live: false },
+  { id: 'mid12345678', len: 900, live: false },
+]);
+assert.deepStrictEqual(ranked.map((r) => r.id), ['normal12345', 'short123456', 'mid12345678'], '1-10min normal age, live/lomba bad');
+assert(!vd.sanitizeStreamText('x pot=SECRET123 y').includes('SECRET123'), 'pot man log-e jay na');
+console.log('check-video-download stream-error/search-rank PASS');
