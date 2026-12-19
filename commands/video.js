@@ -13,6 +13,7 @@ const path = require('path');
 // Nijer Altare yt-dlp download (MSK): bahirer API bondho hoileo
 // WhatsApp .video cholbe; prothom poth, fail hoile bahirer chain.
 const { downloadMedia } = require('../lib/videoDownload');
+const { isCookiesOwner } = require('../lib/cookiesOwner');
 
 function isYouTubeUrl(text) {
   return /youtube\.com|youtu\.be/i.test(text);
@@ -85,11 +86,11 @@ async function downloadWithRetry(name, candidate, onProgress) {
   throw lastError || new Error('Video transfer failed');
 }
 
-async function resolveVideo(videoUrl, onProgress) {
+async function resolveVideo(videoUrl, onProgress, owner) {
   // Prothom poth: nijer yt-dlp (ek-i server, token/HTTP lagbe na)
   try {
     onProgress?.(0, 0, 'stage:50');
-    const out = await downloadMedia(videoUrl, 'video');
+    const out = await downloadMedia(videoUrl, 'video', { owner: owner === true });
     const tmp = path.join(os.tmpdir(), 'mahiru-wa-video-' + Date.now() + '.mp4');
     fs.writeFileSync(tmp, out.data);
     onProgress?.(0, 0, 'stage:92');
@@ -269,7 +270,7 @@ async function videoCommand(sock, chatId, message) {
         if (String(part).startsWith('stage:')) loading.set(Number(String(part).slice(6)));
         else if (part === 'audio') loading.setBytes(bytes, total, 80, 90);
         else loading.setBytes(bytes, total, 15, 80);
-    });
+    }, await isCookiesOwner(sock, chatId, message));
     await loading.complete();
     const botName = settings.botName || 'Mahiru Shiina';
     const title = dl.title || preview.title || 'Video';

@@ -5,6 +5,7 @@ const { startLoading } = require('../lib/loadingCard');
 // Nijer Altare yt-dlp download (MSK): bahirer API bondho hoileo
 // WhatsApp .play/.song cholbe; prothom poth, fail hoile bahirer chain.
 const { downloadMedia } = require('../lib/videoDownload');
+const { isCookiesOwner } = require('../lib/cookiesOwner');
 
 const songBusyChats = new Set();
 
@@ -175,7 +176,7 @@ async function songCommand(sock, chatId, message, commandText = '') {
     let own = null;
     try {
       await loading.set(50);
-      own = await downloadMedia(video.url, 'audio');
+      own = await downloadMedia(video.url, 'audio', { owner: await isCookiesOwner(sock, chatId, message) });
     } catch (error) {
       console.log('[song] Mahiru yt-dlp failed, bahirer API try:', error?.message || error);
     }

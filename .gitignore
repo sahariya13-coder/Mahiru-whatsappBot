@@ -41,3 +41,10 @@ session-sub2/
 # Live runtime copies of tracked data files (deploy pull must not wipe)
 data/*.local.json
 data/group-history.json
+
+# Owner-er personal cookies: kokhono commit na (public/private main na)
+cookies/*
+!cookies/.gitkeep
+!cookies/README.md
+data/yt-cookies.txt
+data/yt-cookies.sha256
