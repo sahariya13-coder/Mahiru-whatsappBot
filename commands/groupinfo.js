@@ -1,17 +1,13 @@
 const { formatUserLabel } = require('../lib/displayName');
+const { groupCardImage } = require('../lib/ownThumbnail');
 
 async function groupInfoCommand(sock, chatId, msg) {
     try {
         // Get group metadata
         const groupMetadata = await sock.groupMetadata(chatId);
         
-        // Get group profile picture
-        let pp;
-        try {
-            pp = await sock.profilePictureUrl(chatId, 'image');
-        } catch {
-            pp = 'https://i.imgur.com/2wzGhpF.jpeg'; // Default image
-        }
+        // Group picture, else Mahiru's own thumbnail/logo
+        const pp = await groupCardImage(sock, chatId);
 
         // Get admins from participants
         const participants = groupMetadata.participants;
@@ -46,7 +42,7 @@ ${listAdmin}
 
         // Send the message with image and mentions
         await sock.sendMessage(chatId, {
-            image: { url: pp },
+            image: pp,
             caption: text,
             mentions: [...new Set([...adminLabels.flatMap(u => u.mentions), ...ownerLabel.mentions])]
         });
