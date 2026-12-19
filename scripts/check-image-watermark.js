@@ -1,11 +1,22 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { WATERMARK_TEXT, addWatermark, withWatermark, guardImageWatermark, markAlreadyWatermarked } = require('../lib/imageWatermark');
+const { WATERMARK_TEXT, watermarkBox, addWatermark, withWatermark, guardImageWatermark, markAlreadyWatermarked } = require('../lib/imageWatermark');
 
 (async () => {
     try { require.resolve('sharp'); } catch (e) { console.log('check-image-watermark SKIP (sharp nai)'); return; }
     assert.strictEqual(WATERMARK_TEXT, 'MSK • Mahiru Shiina');
+    // Provider lekha (pollinations.ai) chobir ekdom nicher kinare thake:
+    // owner watermark box niche-dan kone flush boshe oita dheke debe,
+    // niche alada kore provider lekha dekha jabe na (Msk 2026-12-19)
+    for (const [w, h] of [[1024, 1024], [768, 768], [512, 512], [1280, 720]]) {
+        const b = watermarkBox(w, h);
+        assert.strictEqual(b.left + b.boxW, w, 'box dan kinare flush ' + w + 'x' + h);
+        assert.strictEqual(b.top + b.boxH, h, 'box nicher kinare flush ' + w + 'x' + h);
+        assert.ok(b.boxH >= Math.round(w * 0.06), 'box provider lekha dhakar moto lomba');
+    }
+    const wmSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'imageWatermark.js'), 'utf8');
+    assert.ok(wmSrc.includes('fill-opacity="1"'), 'ghono box, provider lekha vitor diye dekha jabe na');
     const src = fs.readFileSync(path.join(__dirname, '..', 'assets', 'bot_image.jpg'));
     const out = await addWatermark(src);
     assert.ok(Buffer.isBuffer(out) && out.length > 1000, 'watermarked jpeg buffer');
