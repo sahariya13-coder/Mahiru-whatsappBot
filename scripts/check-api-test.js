@@ -30,5 +30,15 @@ const { runApiTests, formatApiTestCard, judge } = require('../lib/apiTest');
   const main = fs.readFileSync('main.js', 'utf8');
   assert.ok(main.includes("userMessage === '.apitest'"), 'main dispatch');
   assert.ok(fs.readFileSync('lib/subBots.js', 'utf8').includes('same handleMessages'), 'sub ek-i handler');
+  // Telegram control bot-eo API Test (Msk 2026-12-19)
+  const tg = fs.readFileSync('lib/telegramControl.js', 'utf8');
+  assert.ok(tg.includes("['🧪 API Test','apitest']"), 'tools menu button');
+  assert.ok(tg.includes("'/apitest': 'apitest'"), 'slash command');
+  assert.ok(tg.includes("action === 'apitest'"), 'handler');
+  assert.ok(tg.includes("callback_data: 'apitest', style: 'success'"), 'in-card rongin button');
+  assert.ok(fs.readFileSync('lib/telegramRoles.js', 'utf8').includes("'apitest'"), 'owner-only');
+  let prog = [];
+  await runApiTests({ fetchImpl: fakeFetch, getKeys: () => [], onProgress: (d, t) => prog.push([d, t]) });
+  assert.ok(prog.length >= 20 && prog[prog.length - 1][0] === prog[prog.length - 1][1], 'progress sesh porjonto');
   console.log('check-api-test PASS');
 })().catch((e) => { console.error(e); process.exit(1); });
