@@ -67,4 +67,37 @@ assert ns["_rich_buttons_html"](None) == ""
 # Refer page: blockquote <p>-er bhitore gele rich reject (live fail)
 assert '<p>{rest}</p>' not in text
 assert "refer_menu view failed" in text and "refer_menu verify failed" in text
+assert "পেজ লোড হতে সমস্যা হয়েছে" in text, "fallback Bangla horofe nai"
+
+# Refer page-er asol text diye rich body chaliye jachai (Msk 2026-12-20
+# load error): blockquote-er 3rd line theke <p>-te dhuke invalid
+# nesting hoto, raw & ar strip("<br>")-e tag-er > kata jeto.
+import sys as _sys
+_sys.path.insert(0, str(root / "ryze"))
+from flow_card import rich_card as _rich_card
+_ns = {"html": html, "re": re, "rich_card": _rich_card}
+for _node in tree.body:
+    if isinstance(_node, ast.FunctionDef) and _node.name in (
+            "_rich_details_html", "_rich_body_html"):
+        exec(compile(ast.Module([_node], []), "ryze_bot.py", "exec"), _ns)
+_refer = (
+    "👥 <b>REFERRAL & 90-DAY PLAN</b>\n"
+    "<blockquote>🔓 <b>Plan Status:</b> 🟢 Admin Unlimited\n"
+    "👥 <b>Current Cycle:</b> <code>0/5</code>\n"
+    "📊 <b>Total Verified Referrals:</b> <code>0</code>\n\n"
+    "📌 <b>Your Personal Referral Link:</b>\n"
+    "<code>https://t.me/Msk_Auto_claimBot?start=ref_123</code></blockquote>\n\n"
+    "💡 <i>Login & Auto-Claim.</i>\n\n"
+    "👥 <b>Your Invited Friends:</b>\n"
+    "<blockquote>✅ Friend (@friend)\n⏳ Friend2</blockquote>"
+)
+_out = re.sub(r"&(?!(amp|lt|gt|quot|#\d+|#x[0-9a-fA-F]+);)", "&amp;",
+              _ns["_rich_body_html"](_refer))
+assert _out.count("<blockquote>") == _out.count("</blockquote>") == 2, _out
+assert _out.count("<p>") == _out.count("</p>"), _out
+assert "</code></blockquote>" in _out, _out
+assert "REFERRAL &amp; 90-DAY" in _out and "Login &amp; Auto-Claim" in _out, _out
+assert "Your Invited Friends:</b>" in _out, _out
+for _m in re.finditer(r"<p>(.*?)</p>", _out, re.S):
+    assert "blockquote" not in _m.group(1), _out
 print("check-ryze-in-card-buttons PASS (central hook, callback/url/copy, Back ok)")

@@ -2107,21 +2107,58 @@ def _rich_body_html(text):
         if not lines:
             return ""
         head = re.sub(r"</?b>", "", lines.pop(0).strip())
-        # Blockquote/details <p>-er bhitore bosale rich reject kore
-        # (Refer page live fail 2026-12-20) -- block alada, baki line <p>.
+        # Blockquote/details state dhore rakha lage: ager code shudhu
+        # parts[-1] dekhto, tai blockquote-er 3rd line theke <p>-te
+        # dhuke invalid nesting (<p>...</blockquote>...</p>) hoye rich
+        # reject hoto -- Refer page load error (Msk 2026-12-20).
+        # Ekhon block-er bhitore line block-ei thake (<br> diye),
+        # bairer line <p>-te, tag thikmoto bondho hoy.
         parts, buf = [], []
+        block_tag, block_open, block_lines = None, "", []
         def _flush():
             if buf:
-                seg = "<br>".join(buf).strip("<br> ")
+                seg = "<br>".join(buf).strip()
                 if seg: parts.append(f"<p>{seg}</p>")
                 buf.clear()
+        def _close_block():
+            nonlocal block_tag, block_open, block_lines
+            inner = re.sub(r"^(<br>)+|(<br>)+$", "", "<br>".join(block_lines))
+            parts.append(f"{block_open}{inner}</{block_tag}>")
+            block_tag, block_open, block_lines = None, "", []
         for l in lines:
             s = l.strip()
-            if s.startswith(("<blockquote", "<details")) or s.startswith(("</blockquote", "</details")) or (parts and parts[-1].startswith("<blockquote") and not parts[-1].endswith("</blockquote>")):
-                _flush(); parts.append(l)
+            if block_tag:
+                close = f"</{block_tag}>"
+                if close in s:
+                    before, after = s.split(close, 1)
+                    if before.strip(): block_lines.append(before.strip())
+                    _close_block()
+                    if after.strip(): buf.append(after.strip())
+                else:
+                    block_lines.append(s)
+                continue
+            m = re.search(r"<(blockquote|details)(\s[^>]*)?>", s)
+            if m:
+                _flush()
+                before = s[:m.start()].strip()
+                if before: parts.append(f"<p>{before}</p>")
+                rest = s[m.end():]
+                close = f"</{m.group(1)}>"
+                if close in rest:
+                    inner, after = rest.split(close, 1)
+                    parts.append(f"<{m.group(1)}{m.group(2) or ''}>{inner}</{m.group(1)}>")
+                    if after.strip(): buf.append(after.strip())
+                else:
+                    block_tag = m.group(1)
+                    block_open = f"<{m.group(1)}{m.group(2) or ''}>"
+                    block_lines = [rest.strip()] if rest.strip() else []
             elif s:
-                buf.append(l)
+                buf.append(s)
+            else:
+                _flush()
         _flush()
+        if block_tag:
+            _close_block()
         return f"<h2>{head}</h2>" + "".join(parts)
     return _rich_details_html(text)
 
@@ -2136,7 +2173,9 @@ def _try_rich_card(chat_id, text, reply_markup=None, message_id=None, reply_to_m
     if buttons is None:
         return None
     try:
-        html_body = apply_premium_emojis(_rich_body_html(text)) + buttons
+        _body = re.sub(r"&(?!(amp|lt|gt|quot|#\d+|#x[0-9a-fA-F]+);)", "&amp;",
+                       _rich_body_html(text))
+        html_body = apply_premium_emojis(_body) + buttons
         payload = {"chat_id": chat_id,
                    "rich_message": {"html": html_body[:30000], "skip_entity_detection": True}}
         method = "sendRichMessage"
@@ -6209,9 +6248,13 @@ def handle_callbacks(call):
             _mk = InlineKeyboardMarkup()
             _mk.row(pbtn("🔄 Refresh Progress", callback_data="refer_menu", style="primary"))
             add_footer_buttons(_mk, lang=lang)
-            render_view(call.message.chat.id,
-                        "👥 <b>REFERRAL & PLAN</b>\n• Page load hote somossa hoyeche, Refresh chap dao.",
-                        reply_markup=_mk, message_id=call.message.message_id)
+            _err_text = "👥 <b>REFERRAL &amp; PLAN</b>\n• পেজ লোড হতে সমস্যা হয়েছে, Refresh চাপ দিন।"
+            try:
+                render_view(call.message.chat.id, _err_text,
+                            reply_markup=_mk, message_id=call.message.message_id)
+            except Exception:
+                logger.exception("refer_menu fallback edit failed uid=%s", user_id)
+                ui_send(call.message.chat.id, _err_text, reply_markup=_mk)
 
     elif data == "start_login":
         ok, user = _ensure_login_flow_eligible(
