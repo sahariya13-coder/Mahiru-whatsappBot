@@ -171,6 +171,7 @@ const { truthCommand } = require('./commands/truth');
 const fun15 = require('./commands/fun15');
 const { clearCommand } = require('./commands/clear');
 const pingCommand = require('./commands/ping');
+const { apitestCommand } = require('./commands/apitest');
 const aliveCommand = require('./commands/alive');
 const blurCommand = require('./commands/img-blur');
 const { welcomeCommand, handleJoinEvent } = require('./commands/welcome');
@@ -2843,6 +2844,10 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
 
             case userMessage === '.ping':
                 await pingCommand(sock, chatId, message);
+                break;
+
+            case userMessage === '.apitest' || userMessage === '.api':
+                await apitestCommand(sock, chatId, message, Boolean(message.key.fromMe || senderIsOwnerOrSudo));
                 break;
 
             case userMessage === '.alive':

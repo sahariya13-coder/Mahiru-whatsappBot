@@ -68,6 +68,7 @@ const MENU_CATEGORIES = Object.freeze({
             { cmd: 'menu / help', desc: 'মেইন ইন্টারঅ্যাক্টিভ মেনু' },
             { cmd: 'alive', desc: 'বটের লাইভ স্ট্যাটাস' },
             { cmd: 'ping', desc: 'রেসপন্স টাইম ও স্পিড' },
+            { cmd: 'apitest', desc: 'সব API চালু/বন্ধ test (Owner)' },
             { cmd: 'owner', desc: 'বট Owner-এর তথ্য' },
             { cmd: 'jid / uid', desc: 'চ্যাট বা ইউজারের আইডি' }
         ]
