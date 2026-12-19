@@ -1,7 +1,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { WATERMARK_TEXT, addWatermark, withWatermark, guardImageWatermark } = require('../lib/imageWatermark');
+const { WATERMARK_TEXT, addWatermark, withWatermark, guardImageWatermark, markAlreadyWatermarked } = require('../lib/imageWatermark');
 
 (async () => {
     try { require.resolve('sharp'); } catch (e) { console.log('check-image-watermark SKIP (sharp nai)'); return; }
@@ -22,6 +22,15 @@ const { WATERMARK_TEXT, addWatermark, withWatermark, guardImageWatermark } = req
     guardImageWatermark(sock);
     await sock.sendMessage('x@s.whatsapp.net', { image: src });
     assert.ok(Buffer.isBuffer(sent.image) && sent.image.length > 1000, 'sendMessage wraps image');
+
+    // Double watermark na: marked buffer abar pathale (retry) eki thakbe
+    const retry = await withWatermark({ image: marked.image });
+    assert.strictEqual(retry.image, marked.image, 'retry-te double watermark na');
+    const preMarked = markAlreadyWatermarked(Buffer.from(src));
+    const pre = await withWatermark({ image: preMarked });
+    assert.strictEqual(pre.image, preMarked, 'age theke watermark thakle abar na');
+    const flagged = { image: src, __mahiruWatermarked: true };
+    assert.strictEqual(await withWatermark(flagged), flagged, 'flag thakle abar na');
 
     const gate = fs.readFileSync(path.join(__dirname, '..', 'lib', 'pairingGate.js'), 'utf8');
     assert.ok(gate.includes('guardImageWatermark'), 'main/sub socket factory wired');

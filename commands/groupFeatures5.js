@@ -636,8 +636,10 @@ async function onGroupMessage(sock, chatId, message, userMessage, senderId, ctx 
             if (buf) {
                 const out = await F.applyWatermark(buf, c.wm).catch(() => null);
                 if (out) {
+                    // Purano group watermark boshe geche — socket wrap
+                    // abar bosale double hobe, tai flag diye ekta-i rakha.
                     await sock.sendMessage(chatId,
-                        { image: out, caption: msg.imageMessage.caption || '' });
+                        { image: out, caption: msg.imageMessage.caption || '', __mahiruWatermarked: true });
                     await del();
                     return true;
                 }
