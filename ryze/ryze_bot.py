@@ -283,6 +283,30 @@ def safe_telegram_call(fn, *args, user_id=None, max_retries=2, raise_on_other=Tr
             kwargs = dict(kwargs)
             kwargs["text"] = apply_premium_emojis(rich_card(kwargs["text"]))
 
+    # In-card buttons (Msk 2026-12-20): EVERY send/edit with buttons goes
+    # rich first -- real colored tg-button rows INSIDE the card, no inline
+    # keyboard below it, no text/link buttons. Click still sends the same
+    # callback_query, so handlers/Back/edit-in-place are unchanged. Rich
+    # rejected -> classic path below with the inline keyboard, button
+    # kokhono harabe na. Central ekhane, tai ui_send/ui_edit/render_view/
+    # direct send -- sob screen auto pabe, ektao bad na.
+    if (fn in (bot.send_message, bot.edit_message_text) and not _plain_retry
+            and kwargs.get("parse_mode", "HTML") is not None):
+        try:
+            _txt = args[1] if fn == bot.send_message and len(args) > 1 else (
+                args[0] if fn == bot.edit_message_text and args else kwargs.get("text"))
+            _chat = args[0] if fn == bot.send_message and args else (
+                args[1] if fn == bot.edit_message_text and len(args) > 1 else kwargs.get("chat_id"))
+            _mid = args[2] if fn == bot.edit_message_text and len(args) > 2 else kwargs.get("message_id")
+            if isinstance(_txt, str) and _chat is not None:
+                _rid = _try_rich_card(_chat, _txt, kwargs.get("reply_markup"),
+                                      message_id=_mid,
+                                      reply_to_message_id=kwargs.get("reply_to_message_id"))
+                if _rid is not None:
+                    return _rid
+        except Exception:
+            logger.exception("rich in-card attempt failed, classic fallback")
+
     attempt = 0
     while True:
         try:
@@ -892,9 +916,9 @@ def enforce_force_sub_message(message):
     if _sent is None:
         try:
             _links = "\n".join(s.get("url", "") for s in statuses if s.get("url"))
-            bot.send_message(message.chat.id,
-                             rich_card("🔒 <b>Please join all channels first</b>\n• Then send /start again:\n" + _links),
-                             parse_mode="HTML")
+            ui_send(message.chat.id,
+                    "🔒 <b>Please join all channels first</b>\n• Then send /start again:\n" + _links,
+                    reply_markup=markup, parse_mode="HTML")
         except Exception:
             logger.exception("Force-join plain fallback failed uid=%s", uid)
     return False
@@ -1800,10 +1824,6 @@ def ui_send(chat_id, text, **kwargs):
     if kwargs.get("reply_markup") is not None:
         kwargs["reply_markup"] = _nav_inject(_gridify(kwargs["reply_markup"]))
     text = _with_toggle_state_list(text, kwargs.get("reply_markup"))
-    if kwargs.get("parse_mode", "HTML") is not None:
-        _rid = _try_rich_details(chat_id, text, kwargs.get("reply_markup"))
-        if _rid is not None:
-            return _rid
     text = rich_card(text)
     parse_mode = kwargs.get("parse_mode", "HTML")
     if parse_mode is not None and isinstance(text, str):
@@ -1815,10 +1835,6 @@ def ui_edit(text, chat_id, message_id, **kwargs):
     if kwargs.get("reply_markup") is not None:
         kwargs["reply_markup"] = _nav_inject(_gridify(kwargs["reply_markup"]))
     text = _with_toggle_state_list(text, kwargs.get("reply_markup"))
-    if kwargs.get("parse_mode", "HTML") is not None:
-        _rid = _try_rich_details(chat_id, text, kwargs.get("reply_markup"), message_id)
-        if _rid is not None:
-            return _rid
     text = rich_card(text)
     parse_mode = kwargs.get("parse_mode", "HTML")
     if parse_mode is not None and isinstance(text, str):
@@ -2013,29 +2029,119 @@ def _rich_details_html(text):
     if partial and rest:
         return (f"<h2>{head}</h2>{partial}<details><summary>{summary}</summary>{rest}</details>")[:30000]
     return (f"<h2>{head}</h2>" + "".join(x[0] for x in body))[:30000]
-def _try_rich_details(chat_id, text, reply_markup=None, message_id=None):
-    """Long screen -> sendRichMessage/edit rich_message with details row.
-    Returns message_id on success, None to fall back to classic path."""
-    if not _is_long_text(text) or "<details" in str(text): return None
+def _rich_attr(v):
+    return html.escape(str(v), quote=True)
+
+def _rich_button_label(btn):
+    label = str(getattr(btn, "text", "") or "")
+    # pbtn leading emoji-ta icon_custom_emoji_id-te soriye dey; in-card
+    # button-e icon field nai, tai emoji-ta label-e firiye ana hoy.
+    icon = getattr(btn, "icon_custom_emoji_id", None)
+    if icon:
+        for em, (cid, _fb) in PREMIUM_EMOJI_MAP.items():
+            if str(cid) == str(icon) and not label.startswith(em):
+                label = em + " " + label
+                break
+    return html.escape(label)
+
+def _rich_buttons_html(markup):
+    """Inline keyboard -> in-card tg-button rows (Msk 2026-12-20).
+    Returns None when a button cannot live in-card (caller classic-e jabe,
+    button harabe na); '' when there are no buttons."""
+    rows = getattr(markup, "keyboard", None) or []
+    if not rows:
+        return ""
+    # Lomba label ek row-te chapachapi hole Telegram label kete dey --
+    # row label-er doirgho onujayi venge sajano (control bot-er niyom).
+    split = []
+    for row in rows:
+        cur, width = [], 0
+        for btn in row:
+            w = len(str(getattr(btn, "text", "") or "")) + 2
+            if cur and width + w > 32:
+                split.append(cur); cur, width = [], 0
+            cur.append(btn); width += w
+        if cur:
+            split.append(cur)
+    out = []
+    for row in split:
+        btns = []
+        for btn in row:
+            if not getattr(btn, "text", None):
+                continue
+            style = getattr(btn, "style", None)
+            if style not in ("primary", "success", "danger"):
+                style = "danger" if getattr(btn, "callback_data", None) == "close_message" else "primary"
+            st = f' style="{style}"'
+            label = _rich_button_label(btn)
+            cb = getattr(btn, "callback_data", None)
+            url = getattr(btn, "url", None)
+            copy_text = getattr(btn, "copy_text", None)
+            if cb:
+                btns.append(f'<tg-button type="callback_data"{st} data="{_rich_attr(cb)}">{label}</tg-button>')
+            elif url:
+                btns.append(f'<tg-button type="url"{st} data="{_rich_attr(url)}">{label}</tg-button>')
+            elif isinstance(copy_text, dict) and copy_text.get("text"):
+                btns.append(f'<tg-button type="copy_text"{st} data="{_rich_attr(copy_text["text"])}">{label}</tg-button>')
+            else:
+                return None
+        if btns:
+            out.append("<tg-button-row>" + "".join(btns) + "</tg-button-row>")
+    return "".join(out)
+
+def _rich_body_html(text):
+    if "<details" in str(text) or "<blockquote" in str(text):
+        # Blockquote/details screen: tag-gulo rekhe heading h2, baki
+        # line <br> diye -- <p>-er bhitore blockquote bosale rich reject
+        # kore classic-e button card-er niche chole jeto.
+        lines = [l.rstrip() for l in rich_card(str(text)).split("\n")]
+        lines = [l for l in lines if not re.fullmatch(r"[━─—\-=_]{6,}", l.strip())]
+        while lines and not lines[0].strip():
+            lines.pop(0)
+        if not lines:
+            return ""
+        head = re.sub(r"</?b>", "", lines.pop(0).strip())
+        rest = "<br>".join(lines).strip("<br> ")
+        return f"<h2>{head}</h2>" + (f"<p>{rest}</p>" if rest else "")
+    return _rich_details_html(text)
+
+def _try_rich_card(chat_id, text, reply_markup=None, message_id=None, reply_to_message_id=None):
+    """Rich card + in-card colored buttons, no reply_markup below the card.
+    Returns message_id on success, None -> classic fallback (inline kb)."""
+    if not isinstance(text, str) or not text.strip():
+        return None
+    if "<tg-button" in text:
+        return None  # already in-card; classic path-e raw tag dekhabe na bole skip
+    buttons = _rich_buttons_html(reply_markup)
+    if buttons is None:
+        return None
     try:
-        html_body = apply_premium_emojis(_rich_details_html(text))
+        html_body = apply_premium_emojis(_rich_body_html(text)) + buttons
         payload = {"chat_id": chat_id,
-                   "rich_message": {"html": html_body, "skip_entity_detection": True}}
-        mk = _markup_dict(reply_markup)
-        if mk: payload["reply_markup"] = mk
+                   "rich_message": {"html": html_body[:30000], "skip_entity_detection": True}}
         method = "sendRichMessage"
         if message_id:
             method = "editMessageText"; payload["message_id"] = message_id
+        elif reply_to_message_id:
+            payload["reply_parameters"] = {"message_id": reply_to_message_id}
         r = requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/{method}",
                           json=payload, timeout=20)
         data = r.json()
         if data.get("ok"):
             res = data.get("result") or {}
-            return res.get("message_id", message_id) if isinstance(res, dict) else message_id
-        logger.warning("rich details rejected, classic fallback: %s", data.get("description"))
+            if isinstance(res, dict) and res.get("message_id"):
+                # Callers message_id/message object dutai handle kore;
+                # send-e object-i ferot jate .message_id kaj kore.
+                return SimpleNamespace(message_id=res["message_id"], chat=SimpleNamespace(id=chat_id))
+            return SimpleNamespace(message_id=message_id, chat=SimpleNamespace(id=chat_id))
+        desc = str(data.get("description") or "")
+        if "message is not modified" in desc.lower():
+            return SimpleNamespace(message_id=message_id, chat=SimpleNamespace(id=chat_id))
+        logger.warning("rich in-card rejected, classic fallback: %s", desc)
     except Exception as e:
-        logger.warning("rich details failed, classic fallback: %s", e)
+        logger.warning("rich in-card failed, classic fallback: %s", e)
     return None
+
 def _copy_markup(markup, top_row=None):
     mk = InlineKeyboardMarkup()
     rows = []
@@ -2050,16 +2156,6 @@ def render_view(chat_id, text, reply_markup=None, message_id=None, reply_to_mess
     """Edits the current message cleanly; sends a new message only when editing is unavailable."""
     if reply_markup is not None:
         reply_markup = _nav_inject(_gridify(reply_markup))
-    if not getattr(_EXPAND_TLS, "full", False) and isinstance(text, str) and _is_long_text(text):
-        _rich_id = _try_rich_details(chat_id, text, reply_markup, message_id)
-        if _rich_id is not None:
-            return _rich_id
-        _EXPAND_SEQ[0] += 1
-        _eid = str(_EXPAND_SEQ[0])
-        if len(_EXPAND_STORE) > 200:
-            _EXPAND_STORE.clear()
-        _EXPAND_STORE[_eid] = (text, reply_markup)
-        text = _collapsed_text(text)
     text = rich_card(text)
     text = apply_premium_emojis(text)
     if message_id:
@@ -3091,7 +3187,7 @@ def send_admin_alert(text, reply_markup=None):
         ui_send(ADMIN_ID, text, reply_markup=reply_markup, parse_mode="HTML")
     except Exception as e:
         try:
-            bot.send_message(ADMIN_ID, rich_card(re.sub(r"<[^>]+>", "", str(text))), reply_markup=reply_markup, parse_mode="HTML")
+            safe_telegram_call(bot.send_message, ADMIN_ID, re.sub(r"<[^>]+>", "", str(text)), reply_markup=reply_markup, parse_mode="HTML", user_id=ADMIN_ID, raise_on_other=False)
         except Exception:
             print(f"[!] Admin notification failed for ID {ADMIN_ID}:", e)
 
@@ -5877,9 +5973,9 @@ def cmd_start(message):
         logger.exception("/start handler failed; plain fallback")
     # Last resort: /start must never be silent.
     try:
-        bot.send_message(
+        ui_send(
             message.chat.id,
-            rich_card("🤖 <b>RYZE bot cholche</b>\n• Menu pete abar /start dao\n• Na hole /login dao"),
+            "🤖 <b>RYZE bot cholche</b>\n• Menu pete abar /start dao\n• Na hole /login dao",
             parse_mode="HTML",
         )
     except Exception:
