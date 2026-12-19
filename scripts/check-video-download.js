@@ -17,7 +17,7 @@ assert(src.includes('yt-dlp_linux'), 'standalone binary fallback ache');
 assert(src.includes('yt-dlp.zipapp'), 'zipapp fallback ache');
 assert(src.includes('unzipTo'), 'pip chara wheel kholar unzip ache');
 assert(src.includes('player_client='), 'player_client fallback ache');
-for (const c of ['tv_embedded', 'android_vr', 'mweb', 'ios', 'android', 'web']) {
+for (const c of ['tv_embedded', 'android_vr', 'mweb', 'ios', 'android', 'web', 'web_safari', 'tv']) {
   assert(src.includes(`'${c}'`), `bot-check client fallback ache: ${c}`);
 }
 assert(src.includes('YT_PO_TOKEN'), 'PO token env poth ache');
@@ -51,3 +51,10 @@ const gi = fs.readFileSync('.gitignore', 'utf8');
 assert(gi.includes('cookies/*'), 'asol cookies commit bondho gitignore-e');
 assert(src.includes("cookies', 'yt-cookies.txt'"), 'private theke asa cookies file poth ache');
 console.log('check-video-download PASS');
+
+assert(src.includes('formats=missing_pot'), 'PO token chara format ashar poth ache');
+assert(src.includes('--concurrent-fragments'), 'concurrent fragments ache');
+assert(src.includes('height<=480'), 'halka 480p format age');
+assert(src.includes('110000'), 'mot 110s deadline ache');
+assert(!src.includes('90000'), '90s attempt timeout nei');
+console.log('check-video-download timeout/format PASS');
