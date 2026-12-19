@@ -1,0 +1,36 @@
+'use strict';
+// Regression (Msk 2026-12-20): control notice-e raw lekha asto —
+// **Mahiru Error Report**, <b>Main Bot WhatsApp connected!</b>, ar
+// space chara tarikh "20 Dec 2026,12:00AM". Sob notice-e porishkar
+// lekha o sohoj tarikh space soho thakbe (central cleanNoticeText).
+const assert = require('assert');
+const tc = require('../lib/telegramControl');
+
+const err = [
+    '🚨 *MAHIRU ERROR REPORT*', '',
+    '🔴 Error Name: Error',
+    '📍 Source: Console / Command Log',
+    '🧾 Error: [song] Command failed: download http 403',
+    '⏰ সময়: 20 Dec 2026,12:00AM'
+].join('\n');
+const errHtml = tc.richFromText(err);
+assert.ok(!errHtml.includes('*MAHIRU'), errHtml);
+assert.ok(errHtml.includes('MAHIRU ERROR REPORT'), errHtml);
+assert.ok(errHtml.includes('20 Dec 2026, 12:00 AM'), errHtml);
+assert.ok(!errHtml.includes(',12:00'), errHtml);
+
+const connHtml = tc.richFromText('✅ <b>Main Bot WhatsApp connected!</b>\n🕒 20 Dec 2026,12:00AM\n⚙️ Version: 3.0.11');
+assert.ok(!connHtml.includes('&lt;b&gt;') && !connHtml.includes('<b>Main'), connHtml);
+assert.ok(connHtml.includes('Main Bot WhatsApp connected!'), connHtml);
+assert.ok(connHtml.includes('20 Dec 2026, 12:00 AM'), connHtml);
+
+const mdHtml = tc.richFromText('**Mahiru Error Report**\n• Source: Console');
+assert.ok(!mdHtml.includes('**'), mdHtml);
+assert.ok(mdHtml.includes('Mahiru Error Report'), mdHtml);
+
+assert.strictEqual(
+    tc.cleanNoticeText('**Mahiru Error Report** <b>Main Bot WhatsApp connected!</b> 20 Dec 2026,12:00AM'),
+    'Mahiru Error Report Main Bot WhatsApp connected! 20 Dec 2026, 12:00 AM');
+// Code/link markup thakbe, gun-chinho * vhangbe na
+assert.ok(tc.cleanNoticeText('<code>AB12</code> 2 * 3').includes('<code>AB12</code>'));
+console.log('check-notice-clean-text PASS (raw **/<b> nai, tarikh space soho)');

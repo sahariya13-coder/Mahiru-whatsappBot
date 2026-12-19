@@ -100,4 +100,10 @@ assert "REFERRAL &amp; 90-DAY" in _out and "Login &amp; Auto-Claim" in _out, _ou
 assert "Your Invited Friends:</b>" in _out, _out
 for _m in re.finditer(r"<p>(.*?)</p>", _out, re.S):
     assert "blockquote" not in _m.group(1), _out
+
+# Copy button dict hole telebot to_dict() crash -> classic fallback
+# more Refer page load error (Msk 2026-12-20 asol data simulation-e
+# dhora): copy_text obosshoi CopyTextButton object hobe.
+assert "copy_text=CopyTextButton" in text, "copy_btn dict crash firbe"
+assert "_copy_val" in text, "rich copy button object/dict dutai na"
 print("check-ryze-in-card-buttons PASS (central hook, callback/url/copy, Back ok)")

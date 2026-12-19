@@ -42,6 +42,10 @@ import telebot
 from telebot.apihelper import ApiTelegramException
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton, BotCommand
 try:
+    from telebot.types import CopyTextButton
+except Exception:  # purono telebot-e nai
+    CopyTextButton = None
+try:
     from backup_restore import inspect as _restore_inspect, safety_backup as _restore_safety
 except Exception:
     _restore_inspect = _restore_safety = None
@@ -349,6 +353,28 @@ def safe_telegram_call(fn, *args, user_id=None, max_retries=2, raise_on_other=Tr
             if raise_on_other:
                 raise
             logger.warning("Telegram API error (uid=%s): %s", user_id, e)
+            return None
+        except Exception as e:
+            # Serialization-er moto non-Api error (copy_text dict bug,
+            # Msk 2026-12-20): page load error na diye plain/no-markup
+            # retry, na hole raise_on_other onujayi.
+            logger.exception("Telegram call failed (uid=%s): %s", user_id, e)
+            if not _plain_retry and fn in (bot.send_message, bot.edit_message_text):
+                plain_args = list(args)
+                _idx = 1 if fn == bot.send_message else 0
+                if len(plain_args) > _idx and isinstance(plain_args[_idx], str):
+                    plain_args[_idx] = html.unescape(re.sub(r"<[^>]+>", "", plain_args[_idx]))
+                plain_kwargs = dict(kwargs); plain_kwargs["parse_mode"] = None
+                plain_kwargs.pop("reply_markup", None)
+                if isinstance(plain_kwargs.get("text"), str):
+                    plain_kwargs["text"] = html.unescape(re.sub(r"<[^>]+>", "", plain_kwargs["text"]))
+                try:
+                    return safe_telegram_call(fn, *plain_args, user_id=user_id,
+                                              raise_on_other=True, _plain_retry=True, **plain_kwargs)
+                except Exception:
+                    logger.exception("Plain no-markup fallback failed (uid=%s)", user_id)
+            if raise_on_other:
+                raise
             return None
 
 REQUIRED_CHANNELS = [
@@ -1763,7 +1789,13 @@ def pbtn(text, **kwargs):
 
 def copy_btn(label, text):
     """Copy button (Msk screenshot 2026-12-15): 📋 Copy <jinish>,
-    click-ei copy (Telegram copy_text). Sob copy jaygay ei design."""
+    click-ei copy (Telegram copy_text). Sob copy jaygay ei design.
+    copy_text obosshoi CopyTextButton object hobe, dict na: dict dile
+    telebot to_dict()-e AttributeError diye classic fallback-i mere
+    dito, Refer page load error hoto (Msk 2026-12-20 live)."""
+    if CopyTextButton is not None:
+        return InlineKeyboardButton("📋 Copy " + label,
+                                    copy_text=CopyTextButton(text=str(text or "")))
     b = InlineKeyboardButton("📋 Copy " + label)
     b.copy_text = {"text": str(text or "")}
     return b
@@ -1995,6 +2027,8 @@ def _markup_dict(markup):
             d = {"text": getattr(b, "text", "")}
             for k in ("callback_data", "url", "style", "icon_custom_emoji_id", "copy_text"):
                 v = getattr(b, k, None)
+                if k == "copy_text" and v and not isinstance(v, dict):
+                    v = {"text": getattr(v, "text", "")}
                 if v: d[k] = v
             out.append(d)
         if out: rows.append(out)
@@ -2083,12 +2117,13 @@ def _rich_buttons_html(markup):
             cb = getattr(btn, "callback_data", None)
             url = getattr(btn, "url", None)
             copy_text = getattr(btn, "copy_text", None)
+            _copy_val = copy_text.get("text") if isinstance(copy_text, dict) else getattr(copy_text, "text", None)
             if cb:
                 btns.append(f'<tg-button type="callback_data"{st} data="{_rich_attr(cb)}">{label}</tg-button>')
             elif url:
                 btns.append(f'<tg-button type="url"{st} data="{_rich_attr(url)}">{label}</tg-button>')
-            elif isinstance(copy_text, dict) and copy_text.get("text"):
-                btns.append(f'<tg-button type="copy_text"{st} data="{_rich_attr(copy_text["text"])}">{label}</tg-button>')
+            elif _copy_val:
+                btns.append(f'<tg-button type="copy_text"{st} data="{_rich_attr(_copy_val)}">{label}</tg-button>')
             else:
                 return None
         if btns:
