@@ -42,7 +42,8 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const last = edits[edits.length - 1]
         .protocolMessage.editedMessage.imageMessage.caption;
     assert.ok(last.includes('Loading: *100%*'), '100% edit hoyni');
-    assert.ok(last.includes('▓▓▓▓▓▓▓▓▓▓'), 'progress bar purno na');
+    assert.ok(last.includes('━'.repeat(20)), 'progress bar purno na');
+    assert.ok(!/[▓░▬▱]/.test(last), 'kata kata segmented bar ache');
     await loading.remove();
     assert.strictEqual(deletes.length, 1, 'thumbnail delete hoyni');
     assert.strictEqual(deletes[0].id, 'LOAD1', 'bhul message delete');
