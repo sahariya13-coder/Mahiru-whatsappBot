@@ -161,6 +161,23 @@ def _as_int(val, default=0):
 def _safe_int(val, default=0):
     return _as_int(val, default)
 
+def format_coins(val):
+    """Coin sohoj format-e (Msk 2026-12-20): 339,000 na, 339K — 1K/1M/1B.
+    Coin dekhanor sob jaygay ek-i helper, jate ek jaygay boro sonkha na thake."""
+    n = _as_int(val, 0)
+    sign = "-" if n < 0 else ""
+    n = abs(n)
+    if n < 1000:
+        return f"{sign}{n}"
+    for div, suffix in ((10**9, "B"), (10**6, "M"), (10**3, "K")):
+        if n >= div:
+            v = round(n / div, 1)
+            if v >= 1000 and suffix != "B":
+                continue
+            txt = f"{v:.1f}".rstrip("0").rstrip(".")
+            return f"{sign}{txt}{suffix}"
+    return f"{sign}{n}"
+
 def _as_float(val, default=0.0):
     if val is None or isinstance(val, bool):
         return default
@@ -3118,14 +3135,14 @@ def build_claim_summary_message(user, trigger_type, coins_gained, total_coins, s
 
     t_lower = str(trigger_type or "").lower()
     claim_type = "Auto" if "auto" in t_lower else "Manual"
-    gain_str = f"+{coins_gained:,} Coins"
+    gain_str = f"+{format_coins(coins_gained)} Coins"
 
     return (
         f"🎉 <b>User Coin Claimed!</b>\n"
         f"👤 <b>User:</b> {first_name}{uname} (<code>{uid}</code>)\n"
         f"📱 <b>SIM:</b> <code>{msisdn}</code>\n"
         f"🎁 <b>Gained:</b> <b>{gain_str}</b>\n"
-        f"💰 <b>Total Balance:</b> <code>{total_coins:,} Coins</code>\n"
+        f"💰 <b>Total Balance:</b> <code>{format_coins(total_coins)} Coins</code>\n"
         f"🔥 <b>Streak:</b> <b>Day {streak_days}</b>\n"
         f"⚡ <b>Type:</b> {claim_type}"
     )
@@ -3154,7 +3171,7 @@ def notify_admin_exchange(user, pack_name, coins_cost, validity="3 Days", tg_use
         uid = user.get("user_id")
         
         msg = (
-            f"👤 User: <b>{first_name}</b>{uname} (<code>{uid}</code>) exchanged <b>{coins_cost:,} Coins</b> for <b>{esc(pack_name)}</b> ({esc(validity)})."
+            f"👤 User: <b>{first_name}</b>{uname} (<code>{uid}</code>) exchanged <b>{format_coins(coins_cost)} Coins</b> for <b>{esc(pack_name)}</b> ({esc(validity)})."
         )
         send_admin_alert(msg)
     except Exception as e:
@@ -3230,7 +3247,7 @@ def send_admin_batch_report(
         f"✅ <b>Coins Claimed (&gt;0):</b> <code>{earned_count} SIMs</code>\n"
         f"ℹ️ <b>Already Claimed (0):</b> <code>{int(zero_coin_count or 0)} SIMs</code>\n"
         f"⚠️ <b>Failed / Expired:</b> <code>{failed_count} SIMs</code>\n"
-        f"🪙 <b>Batch Coins Earned:</b> <code>+{total_coins_batch:,} Coins</code>\n"
+        f"🪙 <b>Batch Coins Earned:</b> <code>+{format_coins(total_coins_batch)} Coins</code>\n"
         f"🎉 <b>Success Rate:</b> <code>{success_pct:.1f}%</code>\n\n"
         "📊 <b>System Overview:</b>\n"
         f"• Total Registered Users: <code>{total_reg} Users</code>\n"
@@ -3367,7 +3384,7 @@ def generate_admin_report_text(page=0, per_page=10):
         "<blockquote>"
         f"👥 <b>Total Users in DB:</b> <code>{total_reg}</code>\n"
         f"⚡ <b>Active SIM Sessions:</b> <code>{total_active_sims}</code>\n"
-        f"🪙 <b>Total Coins Collected:</b> <code>{total_coins_collected:,} Coins</code>\n"
+        f"🪙 <b>Total Coins Collected:</b> <code>{format_coins(total_coins_collected)} Coins</code>\n"
         f"🕒 <b>Report Time:</b> <code>{now_str} BST</code>"
         "</blockquote>\n\n"
         f"📋 <b>User Details & Coin Breakdown (Page {page + 1}/{total_pages}):</b>\n"
@@ -3397,7 +3414,7 @@ def generate_admin_report_text(page=0, per_page=10):
                 f"<blockquote>"
                 f"<b>{idx}. {fname}</b> ({uname}) | <code>{uid}</code>\n"
                 f"📱 <code>{phone}</code>{sim_badge} ({status})\n"
-                f"🪙 <b>Balance:</b> <code>{coins:,}</code> | 🏆 <b>Earned:</b> <code>+{earned:,}</code>\n"
+                f"🪙 <b>Balance:</b> <code>{format_coins(coins)}</code> | 🏆 <b>Earned:</b> <code>+{format_coins(earned)}</code>\n"
                 f"🔥 <b>Streak:</b> <code>{streak}d</code> | ⏰ <b>Last:</b> <code>{last_run}</code>"
                 f"</blockquote>\n"
             )
@@ -3811,7 +3828,7 @@ def _process_full_coin_claim_detailed(user, coins_before=None):
                 if streak_res.get("rewardWon") or streak_res.get("isRewarded") or "success" in str(msg or "").lower():
                     coins = _safe_int(streak_res.get("coins") if streak_res.get("coins") is not None else streak_res.get("points"), 0)
                     total_coins_gained += coins
-                    logs.append(f"🔥 <b>Daily Streak ({s_rule}):</b> Claimed successfully! (+{coins:,} Coins)")
+                    logs.append(f"🔥 <b>Daily Streak ({s_rule}):</b> Claimed successfully! (+{format_coins(coins)} Coins)")
                 elif msg and str(msg).lower() != "none":
                     logs.append(f"ℹ️ <b>Streak ({s_rule}):</b> {msg}")
 
@@ -3924,7 +3941,7 @@ def _process_full_coin_claim_detailed(user, coins_before=None):
                 credited_coins = won_coins_raw if won_coins_raw > 0 else reward_coins
                 if won_ok:
                     total_coins_gained += credited_coins
-                    logs.append(f"🎡 <b>Spin / Reward ({sp_rule}):</b> {msg or 'Claimed'} (+{credited_coins:,} Coins)")
+                    logs.append(f"🎡 <b>Spin / Reward ({sp_rule}):</b> {msg or 'Claimed'} (+{format_coins(credited_coins)} Coins)")
                 elif msg:
                     logs.append(f"🎡 <b>Spin / Reward ({sp_rule}):</b> {msg}")
             elif isinstance(disp_res, dict) and disp_res.get("message"):
@@ -4073,8 +4090,8 @@ def handle_milestone_claim(chat_id, message_id, user):
                 "🎯 <b>7-Day Milestone Jackpot (150K)</b>\n\n"
                 "<blockquote>"
                 "🎉 <b>Status:</b> Claimed Successfully!\n"
-                f"🎁 <b>Earned Coins:</b> <code>+{reward_coins:,} Coins</code>\n"
-                f"💰 <b>Current Balance:</b> <code>{coins_now:,} Coins</code>"
+                f"🎁 <b>Earned Coins:</b> <code>+{format_coins(reward_coins)} Coins</code>\n"
+                f"💰 <b>Current Balance:</b> <code>{format_coins(coins_now)} Coins</code>"
                 "</blockquote>\n\n"
                 "✨ <b>Select:</b>"
             )
@@ -4092,7 +4109,7 @@ def handle_milestone_claim(chat_id, message_id, user):
             "🎯 <b>7-Day Milestone Jackpot (150K)</b>\n\n"
             "<blockquote>"
             "📌 <b>Status:</b> Already Claimed for This Cycle!\n"
-            f"💰 <b>Current Balance:</b> <code>{coins_now:,} Coins</code>"
+            f"💰 <b>Current Balance:</b> <code>{format_coins(coins_now)} Coins</code>"
             "</blockquote>\n\n"
             "✨ <b>Select:</b>"
         )
@@ -4845,7 +4862,7 @@ def show_my_sims_view(chat_id, user, message_id=None, reply_to_message_id=None):
                 f"<blockquote><b>{i}. SIM</b> <code>{esc(sim.get('msisdn') or 'N/A')}</code> — {badge}\n"
                 f"• Auto-Claim: {auto}\n"
                 f"• {L(lang, 'Streak', 'স্ট্রিক')}: <code>{_as_int(sim.get('streak_days'), 0)}d</code> · "
-                f"{L(lang, 'Coins', 'কয়েন')}: <code>{_as_int(sim.get('current_coins'), 0):,}</code></blockquote>"
+                f"{L(lang, 'Coins', 'কয়েন')}: <code>{format_coins(_as_int(sim.get('current_coins'), 0))}</code></blockquote>"
             )
     else:
         lines.append(f"<i>{L(lang, 'No SIM connected yet. Login first.', 'এখনো কোনো SIM সংযুক্ত নাই। আগে login করো।')}</i>")
@@ -4873,10 +4890,10 @@ def show_streak_view(chat_id, user, message_id=None, reply_to_message_id=None):
     text = build_header("🔥 <b>STREAK & EARNINGS</b>", "🔥 <b>স্ট্রিক ও আয়</b>", lang) + (
         "<blockquote>"
         f"🔥 <b>{L(lang, 'Streak', 'স্ট্রিক')}:</b> <code>{streak} {L(lang, 'days', 'দিন')}</code>\n"
-        f"🏆 <b>{L(lang, 'Total Earned', 'মোট আয়')}:</b> <code>+{total:,} Coins</code>\n"
-        f"🪙 <b>{L(lang, 'Coin Balance', 'কয়েন ব্যালেন্স')}:</b> <code>{coins:,} Coins</code>\n"
+        f"🏆 <b>{L(lang, 'Total Earned', 'মোট আয়')}:</b> <code>+{format_coins(total)} Coins</code>\n"
+        f"🪙 <b>{L(lang, 'Coin Balance', 'কয়েন ব্যালেন্স')}:</b> <code>{format_coins(coins)} Coins</code>\n"
         f"📅 <b>{L(lang, 'Last Claim', 'শেষ claim')}:</b> <code>{last_date}</code>"
-        + (f" (+{last_coins:,} Coins)" if last_coins else "") + "\n"
+        + (f" (+{format_coins(last_coins)} Coins)" if last_coins else "") + "\n"
         f"🕒 <b>{L(lang, 'Time', 'সময়')}:</b> <code>{now_str}</code>"
         "</blockquote>"
     )
@@ -5427,7 +5444,7 @@ def show_coin_balance_view(chat_id, user, message_id=None):
         f"🌐 <b>{L(lang, 'Internet Data', 'ইন্টারনেট ডাটা')}:</b> {data_str}\n"
         f"📞 <b>{L(lang, 'Voice Minutes', 'ভয়েস মিনিট')}:</b> <code>{voice_bal} {L(lang, 'Mins', 'মিনিট')}</code>\n"
         f"💬 <b>{L(lang, 'SMS', 'এসএমএস')}:</b> <code>{sms_bal} SMS</code>\n"
-        f"🪙 <b>{L(lang, 'Ryze Coins', 'Ryze কয়েন')}:</b> <code>{coins:,}</code> <i>({esc(slab)})</i>\n"
+        f"🪙 <b>{L(lang, 'Ryze Coins', 'Ryze কয়েন')}:</b> <code>{format_coins(coins)}</code> <i>({esc(slab)})</i>\n"
         f"🔥 <b>{L(lang, 'Daily Streak', 'ডেইলি স্ট্রিক')}:</b> <code>{user.get('streak_days', 0)} {L(lang, 'Days', 'দিন')}</code>\n"
         f"⏰ <b>{L(lang, 'Auto-Claim', 'অটো-ক্লেইম')}:</b> {auto_str}"
     )
@@ -5468,7 +5485,7 @@ def show_coins_menu_view(chat_id, user, message_id=None, reply_to_message_id=Non
 
     text = build_header("🪙 <b>RYZE COINS PROFILE</b>", "🪙 <b>RYZE কয়েন প্রোফাইল</b>", lang) + (
         "<blockquote>"
-        f"🪙 <b>{L(lang, 'Ryze Coins Balance', 'Ryze কয়েন ব্যালেন্স')}:</b> <code>{coins:,}</code> Coins\n"
+        f"🪙 <b>{L(lang, 'Ryze Coins Balance', 'Ryze কয়েন ব্যালেন্স')}:</b> <code>{format_coins(coins)}</code> Coins\n"
         f"🏆 <b>{L(lang, 'Loyalty Tier', 'লয়্যালটি লেভেল')}:</b> <code>{esc(slab)}</code>"
         "</blockquote>\n\n"
         f"✨ <b>{L(lang, 'Select an option:', 'একটি অপশন বেছে নিন:')}</b>"
@@ -5504,14 +5521,14 @@ def show_coin_store_view(chat_id, user, message_id=None, reply_to_message_id=Non
         affordable = coins >= price_int
         icon = "✅" if affordable else "🔒"
         val_txt = val_bn if lang == "bn" else val_en
-        label = f"{icon} {name} — {price_int:,} Coins ({val_txt})"
+        label = f"{icon} {name} — {format_coins(price_int)} Coins ({val_txt})"
         markup.row(pbtn(label, callback_data=f"buy_coin_{pack_id}", style="success" if affordable else "primary"))
     add_footer_buttons(markup, lang=lang, back_callback="coins_menu", back_label=L(lang, "🪙 Coins", "🪙 কয়েন"))
 
     text = build_header("🛒 <b>EXCHANGE COIN STORE</b>", "🛒 <b>কয়েন এক্সচেঞ্জ স্টোর</b>", lang) + (
         "<blockquote>"
         f"📱 <b>{L(lang, 'SIM', 'সিম নম্বর')}:</b> <code>{esc(user.get('msisdn', 'N/A'))}</code>\n"
-        f"💰 <b>{L(lang, 'Available Coins', 'বর্তমান কয়েন')}:</b> <code>{coins:,} Coins</code>\n\n"
+        f"💰 <b>{L(lang, 'Available Coins', 'বর্তমান কয়েন')}:</b> <code>{format_coins(coins)} Coins</code>\n\n"
         f"💡 <i>{L(lang, '✅ = Enough coins | 🔒 = Need more coins. Tap any pack to review before confirming.', '✅ = কেনার মতো কয়েন আছে | 🔒 = কয়েন কম আছে। কনফার্ম করার আগে বিস্তারিত দেখতে যেকোনো প্যাকে ট্যাপ করুন।')}</i>"
         "</blockquote>\n\n"
         f"✨ <b>{L(lang, 'Select Package:', 'প্যাকেজ বেছে নিন:')}</b>"
@@ -5547,8 +5564,8 @@ def show_buy_confirm_view(chat_id, user, pack_id, call_id=None, message_id=None)
                 call_id,
                 L(
                     lang,
-                    f"⚠️ Not enough coins for {name}!\nYou have {coins:,} Coins and need {missing:,} more Coins.",
-                    f"⚠️ {name} নেওয়ার জন্য যথেষ্ট কয়েন নেই!\nআপনার আছে {coins:,} কয়েন, আরও {missing:,} কয়েন প্রয়োজন।"
+                    f"⚠️ Not enough coins for {name}!\nYou have {format_coins(coins)} Coins and need {format_coins(missing)} more Coins.",
+                    f"⚠️ {name} নেওয়ার জন্য যথেষ্ট কয়েন নেই!\nআপনার আছে {format_coins(coins)} কয়েন, আরও {format_coins(missing)} কয়েন প্রয়োজন।"
                 ),
                 show_alert=True
             )
@@ -5564,9 +5581,9 @@ def show_buy_confirm_view(chat_id, user, pack_id, call_id=None, message_id=None)
     text = build_header("🛒 <b>CONFIRM COIN EXCHANGE</b>", "🛒 <b>এক্সচেঞ্জ নিশ্চিত করুন</b>", lang) + (
         "<blockquote>"
         f"📦 <b>{L(lang, 'Package', 'প্যাকেজ')}:</b> <code>{esc(name)} ({esc(val_txt)})</code>\n"
-        f"💸 <b>{L(lang, 'Cost', 'খরচ')}:</b> <code>{price_int:,} Coins</code>\n"
-        f"💰 <b>{L(lang, 'Current Balance', 'বর্তমান ব্যালেন্স')}:</b> <code>{coins:,} Coins</code>\n"
-        f"🪙 <b>{L(lang, 'Balance After', 'কেনার পর বাকি থাকবে')}:</b> <code>{remaining:,} Coins</code>"
+        f"💸 <b>{L(lang, 'Cost', 'খরচ')}:</b> <code>{format_coins(price_int)} Coins</code>\n"
+        f"💰 <b>{L(lang, 'Current Balance', 'বর্তমান ব্যালেন্স')}:</b> <code>{format_coins(coins)} Coins</code>\n"
+        f"🪙 <b>{L(lang, 'Balance After', 'কেনার পর বাকি থাকবে')}:</b> <code>{format_coins(remaining)} Coins</code>"
         "</blockquote>\n\n"
         f"⚠️ <i>{L(lang, 'Confirm below to immediately redeem this package on your SIM.', 'আপনার সিমে প্যাকেজটি চালু করতে নিচে নিশ্চিত করুন বাটনে ট্যাপ করুন।')}</i>"
     )
@@ -5662,7 +5679,7 @@ def format_claim_result(user, logs, total_gained, current_coins, streak_days, to
     return (
         f"✅ <b>{L(lang, 'Already Claimed Today', 'আজকের রিওয়ার্ড ইতিমধ্যে নেওয়া হয়েছে')}</b>\n\n"
         "<blockquote>"
-        f"💰 <b>{L(lang, 'Total Balance', 'মোট ব্যালেন্স')}:</b> <code>{current_coins:,} Coins</code>\n"
+        f"💰 <b>{L(lang, 'Total Balance', 'মোট ব্যালেন্স')}:</b> <code>{format_coins(current_coins)} Coins</code>\n"
         f"🔥 <b>{L(lang, 'Daily Streak', 'ডেইলি স্ট্রিক')}:</b> <b>{streak_days} {L(lang, 'Days', 'দিন')}</b>"
         f"{details_block}{extra_banner}\n\n"
         f"{note_text}"
@@ -5780,7 +5797,7 @@ def build_main_menu_text(user):
             f"{title}\n{HUB_DIVIDER}\n\n"
             f"🆔 <b>{L(lang, 'User ID', 'ইউজার আইডি')}:</b> <b><code>{uid_val}</code></b>\n\n"
             f"📱 <b>{L(lang, 'Number', 'নম্বর')}:</b> <b><code>{esc(user['msisdn'])}</code></b>\n\n"
-            f"🪙 <b>{L(lang, 'Coins', 'কয়েন')}:</b> <b><code>{coins:,}</code></b>\n\n"
+            f"🪙 <b>{L(lang, 'Coins', 'কয়েন')}:</b> <b><code>{format_coins(coins)}</code></b>\n\n"
             f"⏰ <b>{L(lang, 'Auto-Claim', 'অটো-ক্লেইম')}:</b> {auto_status}\n\n"
             f"📅 <b>{L(lang, 'Plan', 'প্ল্যান')}:</b> {plan_txt}\n\n"
             f"✨ <b>{L(lang, 'Choose an option below:', 'নিচের মেনু থেকে একটি অপশন বেছে নিন:')}</b>"
@@ -6212,7 +6229,7 @@ def handle_callbacks(call):
                 reply = build_header("🎉 <b>PACK PURCHASE SUCCESSFUL!</b>", "🎉 <b>প্যাক সফলভাবে কেনা হয়েছে!</b>", lang) + (
                     "<blockquote>"
                     f"📦 <b>{L(lang, 'Package', 'প্যাকেজ')}:</b> <code>{esc(name)} ({esc(val_txt)})</code>\n"
-                    f"💸 <b>{L(lang, 'Spent', 'খরচ')}:</b> <code>{int(price_raw):,} Coins</code>\n"
+                    f"💸 <b>{L(lang, 'Spent', 'খরচ')}:</b> <code>{format_coins(int(price_raw))} Coins</code>\n"
                     f"📝 <b>{L(lang, 'Details', 'বিস্তারিত')}:</b> {msg}"
                     "</blockquote>\n\n"
                     f"✅ {L(lang, 'Data has been added to your Ryze SIM.', 'আপনার Ryze সিমে ডাটা যোগ করা হয়েছে।')}"
@@ -6393,7 +6410,7 @@ def handle_callbacks(call):
                 gained_total += gained
         ui_send(
             call.message.chat.id,
-            f"✅ Forced claim complete for <code>{target_uid}</code>: <b>{ok_cnt}/{len(sims)}</b> SIM(s), <code>+{gained_total:,} Coins</code>."
+            f"✅ Forced claim complete for <code>{target_uid}</code>: <b>{ok_cnt}/{len(sims)}</b> SIM(s), <code>+{format_coins(gained_total)} Coins</code>."
         )
         show_admin_user_view(call.message.chat.id, str(target_uid), message_id=call.message.message_id)
 
@@ -6705,7 +6722,7 @@ def run_admin_batch_claim_async(notify_chat_id):
             f"✅ <b>Coins Claimed (&gt;0):</b> <code>{batch_res['earned']}/{len(sims)}</code>\n"
             f"ℹ️ <b>Already Claimed (0):</b> <code>{batch_res['zero_ok']}</code>\n"
             f"⚠️ <b>Failed / Expired:</b> <code>{fail_count}</code>\n"
-            f"🪙 <b>Total Coins Collected:</b> <code>+{total_gained:,} Coins</code>\n"
+            f"🪙 <b>Total Coins Collected:</b> <code>+{format_coins(total_gained)} Coins</code>\n"
             f"🕒 <b>Completed At:</b> <code>{end_str} BST</code>"
             "</blockquote>"
             f"{fail_block}"
@@ -6814,7 +6831,7 @@ def show_admin_user_view(chat_id, query_str, message_id=None):
         mark = "✅ Active" if s.get("is_active") else "⚪ Saved"
         tok = "🔑" if s.get("access_token") else "❌"
         sim_lines.append(
-            f" • <code>{esc(s['msisdn'])}</code> ({mark}, {tok}, {s.get('current_coins') or 0:,} Coins, {s.get('streak_days') or 0}d)"
+            f" • <code>{esc(s['msisdn'])}</code> ({mark}, {tok}, {format_coins(s.get('current_coins') or 0)} Coins, {s.get('streak_days') or 0}d)"
         )
     sims_block = "\n".join(sim_lines) if sim_lines else " • <i>No linked SIMs</i>"
 
@@ -6836,7 +6853,7 @@ def show_admin_user_view(chat_id, query_str, message_id=None):
         f"👥 <b>Referrals:</b> <code>{_as_int(target_u.get('referral_count'), 0)}</code> | "
         f"📅 <b>Plan:</b> <code>{plan_lbl}</code>\n"
         f"⏰ <b>Auto-Claim:</b> {'🟢 Enabled' if auto_on else '⏸️ Paused'} ({format_time_human((target_u.get('claim_times') or '00:02').split(',')[0].strip() or '00:02', 'en')})\n"
-        f"🪙 <b>Coins:</b> <code>{target_u.get('current_coins') or 0:,}</code> | 🏆 <b>Lifetime:</b> <code>+{target_u.get('total_claimed') or 0:,}</code>\n"
+        f"🪙 <b>Coins:</b> <code>{format_coins(target_u.get('current_coins') or 0)}</code> | 🏆 <b>Lifetime:</b> <code>+{format_coins(target_u.get('total_claimed') or 0)}</code>\n"
         f"🔥 <b>Streak:</b> <code>{target_u.get('streak_days') or 0} Days</code> | 🕒 <b>Last Auto:</b> <code>{esc(target_u.get('last_auto_claim') or 'Never')}</code>\n\n"
         f"📱 <b>SIM Accounts ({len(sims)}/{MAX_SIMS_PER_USER}):</b>\n{sims_block}"
         "</blockquote>"
@@ -7599,7 +7616,7 @@ def _complete_login_session(
         f"✅ <b>{L(lang, 'Logged In Successfully!', 'সফলভাবে লগইন হয়েছে!')}</b>\n\n"
         f"<blockquote>"
         f"📱 <b>{L(lang, 'SIM', 'সিম নম্বর')}:</b> <code>{esc(user['msisdn'])}</code>\n"
-        f"🪙 <b>{L(lang, 'Ryze Coins', 'Ryze কয়েন')}:</b> <code>{coins_now:,} Coins</code>\n"
+        f"🪙 <b>{L(lang, 'Ryze Coins', 'Ryze কয়েন')}:</b> <code>{format_coins(coins_now)} Coins</code>\n"
         f"🌐 <b>{L(lang, 'Data', 'ডাটা')}:</b> <code>{data_str}</code> | 📞 <b>{L(lang, 'Minutes', 'মিনিট')}:</b> <code>{voice_bal} {L(lang, 'Mins', 'মিনিট')}</code>\n"
         f"⏰ <b>{L(lang, 'Auto-Claim', 'অটো-ক্লেইম')}:</b> 🟢 {L(lang, 'Active', 'চালু')} <i>({esc(sched_compact)})</i>"
         f"</blockquote>\n\n"
