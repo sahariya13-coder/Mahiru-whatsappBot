@@ -16,7 +16,12 @@ assert(src.includes('yt-dlp-ejs'), 'JS challenge script wheel ache');
 assert(src.includes('yt-dlp_linux'), 'standalone binary fallback ache');
 assert(src.includes('yt-dlp.zipapp'), 'zipapp fallback ache');
 assert(src.includes('unzipTo'), 'pip chara wheel kholar unzip ache');
-assert(src.includes('player_client=android'), 'android client fallback ache');
+assert(src.includes('player_client='), 'player_client fallback ache');
+for (const c of ['tv_embedded', 'android_vr', 'mweb', 'ios', 'android', 'web']) {
+  assert(src.includes(`'${c}'`), `bot-check client fallback ache: ${c}`);
+}
+assert(src.includes('YT_PO_TOKEN'), 'PO token env poth ache');
+assert(src.includes('YT_POT_PROVIDER_URL'), 'PO token provider env poth ache');
 // WhatsApp .video/.play-eo nijer poth (MSK): prothom poth,
 // fail hoile bahirer API chain thakbe
 const videoCmd = fs.readFileSync('commands/video.js', 'utf8');
