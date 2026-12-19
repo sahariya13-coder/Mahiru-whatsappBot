@@ -64,4 +64,7 @@ assert ns["_rich_buttons_html"](SimpleNamespace(
     keyboard=[[btn(text="X")]])) is None
 assert ns["_rich_buttons_html"](None) == ""
 
+# Refer page: blockquote <p>-er bhitore gele rich reject (live fail)
+assert '<p>{rest}</p>' not in text
+assert "refer_menu view failed" in text and "refer_menu verify failed" in text
 print("check-ryze-in-card-buttons PASS (central hook, callback/url/copy, Back ok)")
