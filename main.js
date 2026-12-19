@@ -1448,7 +1448,7 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
         try {
             const stepFlow = require('./lib/stepFlow');
             if (userMessage.startsWith('.')) {
-                const found = stepFlow.findFlow(rawText);
+                const found = stepFlow.findFlow(rawText, message);
                 if (found && (!found.flow.groupOnly || isGroup)) {
                     if (!isPublic && !isOwnerOrSudoCheck) return; // private: chup
                     let allowed = true;

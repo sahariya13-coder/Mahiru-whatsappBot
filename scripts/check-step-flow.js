@@ -107,6 +107,15 @@ for (const [cmd, id] of [['.watermark set','watermark-set'],['.duplicate set','d
     ['.mode step','mode-step'],['.pair','pair'],['.namecard','namecard'],
     ['.apk','single-apk'],['.play','single-play'],['.sajano','single-sajano']])
     assert.strictEqual(sf.findFlow(cmd)?.flow.id, id, cmd);
+// Reply/mention diye .sudo add: step flow atkabe na, sudo.js target pabe
+const replyMsg = { message: { extendedTextMessage: { text: '.sudo add',
+    contextInfo: { participant: '8801700000000@s.whatsapp.net', quotedMessage: { conversation: 'hi' } } } } };
+assert(!sf.findFlow('.sudo add', replyMsg), 'reply sudo add step flow-e atkabe na');
+const mentionMsg = { message: { extendedTextMessage: { text: '.sudo add',
+    contextInfo: { mentionedJid: ['8801700000000@s.whatsapp.net'] } } } };
+assert(!sf.findFlow('.sudo add', mentionMsg), 'mention sudo add step flow-e atkabe na');
+assert.strictEqual(sf.findFlow('.sudo add', { message: { conversation: '.sudo add' } })?.flow.id,
+    'sudo-add', 'khali sudo add-e number chaibe');
 assert(!sf.findFlow('.apk VLC')); // ek-line complete
 assert(!sf.findFlow('.mode group public'));
 
