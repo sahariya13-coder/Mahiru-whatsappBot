@@ -86,7 +86,7 @@ const MENU_CATEGORIES = Object.freeze({
             { cmd: 'mute / unmute', desc: 'গ্রুপ লক বা আনলক' },
             { cmd: 'antilink / antibadword / antitag', run: 'antilink toggle', desc: 'গ্রুপ প্রোটেকশন শিল্ড' },
             { cmd: 'welcome / goodbye / groupinfo', run: 'welcome toggle', desc: 'গ্রুপ ওয়েলকাম ও তথ্য' },
-            { cmd: 'testwelcome / twelc', run: 'testwelcome', desc: 'Welcome message preview test — tag, ছবি, লেখা, rules (Admin)' },
+            { cmd: 'testwelcome / twelc', run: 'testwelcome', desc: 'Welcome message preview test — tag, ছবি, লেখা, 📜 Group Rules button (Admin)' },
             { cmd: 'duplicate on / off / set', run: 'duplicate', desc: 'একই post দুইবার যাবে না' },
             { cmd: 'report (খারাপ message-এ reply)', desc: 'Admin-এর Telegram-এ Report Card — Delete/Warn/Kick/Ignore' },
             { cmd: 'antispam on / off / set / slow', run: 'antispam', desc: 'Flood ঠেকানো + Slowmode' },

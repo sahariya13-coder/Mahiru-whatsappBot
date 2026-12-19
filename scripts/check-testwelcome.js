@@ -1,8 +1,9 @@
 'use strict';
 // .testwelcome / .twelc (Msk 2026-12-20): group-e asol welcome-er
-// preview — sender-er tag/mention, chhobi, welcome lekha, Group
-// Rules. Main/sub ek-i handler; data getWelcome/getGroupRules diye
-// botScope/localData-r alada file theke (notun data file na).
+// preview — sender-er tag/mention, chhobi, welcome lekha. Rules-er
+// puro lekha card-e khola na (Msk 2026-12-20), shudhu 📜 Group
+// Rules button; chaplei rules asbe. Main/sub ek-i handler; data
+// getWelcome diye botScope/localData-r alada file theke.
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -33,7 +34,7 @@ function mockSock() {
 }
 
 (async () => {
-    // 1. Group-e preview: tag, chhobi, welcome lekha, rules.
+    // 1. Group-e preview: tag, chhobi, welcome lekha; rules khola na.
     let sock = mockSock();
     const msg = {
         key: { remoteJid: G, participant: '222222222222222@lid', participantPn: '8801999999999@s.whatsapp.net', id: 'M1' },
@@ -48,7 +49,8 @@ function mockSock() {
     assert.ok(body.includes('Welcome to the Bot test'), body);
     assert.ok(body.includes('স্বাগতম @222222222222222'), 'sender tag: ' + body);
     assert.ok((c.mentions || []).includes('222222222222222@lid'), 'real mention');
-    assert.ok(body.includes('Group Rules'), 'rules section: ' + body);
+    assert.ok(!body.includes('Group Rules'), 'rules heading khola na: ' + body);
+    assert.ok(!body.includes('গ্রুপের সকল সদস্যদের'), 'rules puro lekha khola na: ' + body);
     assert.ok(!body.includes('8801999999999'), 'no phone number: ' + body);
     assert.ok(c.image, 'preview-e chhobi (group pic na thakle bot logo)');
 
@@ -70,6 +72,9 @@ function mockSock() {
     const welcomeSrc = fs.readFileSync(path.join(ROOT, 'commands', 'welcome.js'), 'utf8');
     assert.ok(welcomeSrc.includes('renderWelcomeMessage'), 'join o preview ek-i render');
     assert.ok((welcomeSrc.match(/renderWelcomeMessage\(/g) || []).length >= 3, 'render used by join + preview');
+    assert.strictEqual((welcomeSrc.match(/text: '📜 Group Rules', id: '\.rules'/g) || []).length, 2,
+        'join + preview duitotei 📜 Group Rules button');
+    assert.ok(!welcomeSrc.includes('getGroupRules'), 'welcome card-e rules lekha tana hoy na');
 
     console.log('check-testwelcome: ALL PASS');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -3,7 +3,6 @@ const { sendInteractiveCard } = require('../lib/buttonEngine');
 const settings = require('../settings');
 const { isWelcomeOn, getWelcome } = require('../lib/index');
 const { groupCardImage } = require('../lib/ownThumbnail');
-const { getGroupRules } = require('./rules');
 
 async function welcomeCommand(sock, chatId, message, match) {
     if (!chatId.endsWith('@g.us')) {
@@ -231,7 +230,7 @@ async function handleJoinEvent(sock, id, participants) {
                 const sent = await sendInteractiveCard(sock, id, {
                     body: finalMessage,
                     mentions,
-                    buttons: [{ text: 'RULES 📜', id: '.rules', type: 'quick_reply' }],
+                    buttons: [{ text: '📜 Group Rules', id: '.rules', type: 'quick_reply' }],
                 });
                 console.log(`[WELCOME] sent to ${id} for ${mentionJid} via ${sent?.mode || 'interactive'}`);
             } catch (buttonError) {
@@ -269,11 +268,13 @@ async function handleJoinEvent(sock, id, participants) {
 
 // .testwelcome / .twelc (Msk 2026-12-20): group-e dile asol welcome
 // message-er preview — sender-ke notun member dhore tag/mention,
-// group-er chhobi (na thakle bot logo) image header, welcome lekha,
-// niche Group Rules. Welcome OFF thakleo preview asbe (status note
-// soho), jate on korar agei dekha jay. Data: getWelcome +
-// getGroupRules — dutai botScope/localData diye main/sub/prottek
-// sub-bot-er alada file theke pore, notun data file lage na.
+// group-er chhobi (na thakle bot logo) image header, welcome lekha.
+// Rules-er puro lekha card-e KHOLA asbe na (Msk 2026-12-20:
+// "Rule ai jagay kn") — shudhu 📜 Group Rules button thakbe,
+// button chaplei rules card asbe. Join welcome-eo eki niyom.
+// Welcome OFF thakleo preview asbe (status note soho), jate on
+// korar agei dekha jay. Data: getWelcome botScope/localData diye
+// main/sub/prottek sub-bot-er alada file theke pore.
 async function welcomeImageBuffer(sock, chatId) {
     try {
         const img = await groupCardImage(sock, chatId);
@@ -326,13 +327,11 @@ async function testWelcomeCommand(sock, chatId, message) {
     const { finalMessage, mentions } = renderWelcomeMessage({
         customMessage, groupName, groupDesc, participant, groupMetadata, mentionJid, participantPhoneJid
     });
-    const rules = String(getGroupRules(chatId) || '').trim();
     const body = [
         '🧪 *Welcome Preview* (.testwelcome)',
         enabled ? '' : '⚠️ Welcome এখন OFF — join-এ আসবে না। চালু করতে: .welcome on',
         '',
-        finalMessage,
-        ...(rules ? ['', '📜 *Group Rules*', rules] : [])
+        finalMessage
     ].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');
     const imageBuffer = await welcomeImageBuffer(sock, chatId);
     try {
@@ -341,7 +340,7 @@ async function testWelcomeCommand(sock, chatId, message) {
             mentions,
             headerType: imageBuffer ? 'image' : 'none',
             imageBuffer,
-            buttons: [{ text: 'RULES 📜', id: '.rules', type: 'quick_reply' }],
+            buttons: [{ text: '📜 Group Rules', id: '.rules', type: 'quick_reply' }],
             quoted: message
         });
         console.log(`[WELCOME] preview sent to ${chatId} via ${sent?.mode || 'interactive'}`);

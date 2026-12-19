@@ -74,6 +74,10 @@ function mockSock({ metadataFails = false } = {}) {
         assert.ok(!welcomeSrc.includes('📱 Number'), 'welcome source has no Number line');
         assert.ok((sock.sent[0].content.mentions || []).includes('222222222222222@lid'), 'real mention');
         assert.ok(body.includes('.rules') || body.includes('RULES'), 'RULES button/hint: ' + body);
+        // Rules-er puro lekha join welcome-e khola na (Msk
+        // 2026-12-20) — shudhu 📜 Group Rules button, chaplei asbe.
+        assert.ok(!body.includes('গ্রুপের সকল সদস্যদের'), 'rules lekha khola na: ' + body);
+        assert.ok(!body.includes('📜 *Group Rules*'), 'rules heading khola na: ' + body);
 
         // 3. Redelivered same add event: no duplicate welcome.
         await handleJoinEvent(sock, G, [{ lid: '222222222222222@lid', pn: '8801999999999@s.whatsapp.net' }]);

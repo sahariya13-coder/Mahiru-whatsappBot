@@ -41,7 +41,8 @@ async function isGroupAdmin(sock, chatId, message) {
 }
 
 // Exact / near-exact rules trigger only: 'rules', 'RULES 📜',
-// '.rules', '📜 rules' etc. A normal sentence that merely contains
+// '.rules', '📜 Group Rules' (welcome button label) etc. A normal
+// sentence that merely contains
 // the word rules ("group er rules ki?") must NOT trigger.
 function isRulesTriggerText(text) {
     const cleaned = String(text || '')
@@ -49,12 +50,12 @@ function isRulesTriggerText(text) {
         .toLowerCase()
         .replace(/[\u200b-\u200f\ufe0f]/g, '')
         .replace(/\s+/g, ' ');
-    return /^(?:📜\s*)?\.?rules\s*(?:📜|📋)?[.!]?$/.test(cleaned);
+    return /^(?:📜\s*)?(?:group\s+)?\.?rules\s*(?:📜|📋)?[.!]?$/.test(cleaned);
 }
 
 // Button taps do not arrive as conversation text. WhatsApp sends an
 // interactiveResponseMessage whose body text is the button label
-// ('RULES 📜'); the command id lives in paramsJson and extraction can
+// ('📜 Group Rules', age chilo 'RULES 📜'); the command id lives in paramsJson and extraction can
 // miss on some clients, leaving rawText empty and the tap ignored
 // (owner screenshot 2026-12-13 14:50, LM Discussion). Read every
 // display-text field a tap can carry so the label itself triggers.

@@ -9,7 +9,7 @@ const {
 } = require('../commands/rules');
 
 // Exact / near-exact triggers
-for (const text of ['rules', 'RULES', 'RULES 📜', 'Rules 📜', '.rules', '📜 RULES', ' rules ', 'RULES.']) {
+for (const text of ['rules', 'RULES', 'RULES 📜', 'Rules 📜', '.rules', '📜 RULES', '📜 Group Rules', 'Group Rules', ' rules ', 'RULES.']) {
     assert.strictEqual(isRulesTriggerText(text), true, 'should trigger: ' + JSON.stringify(text));
 }
 // No false triggers
@@ -23,13 +23,13 @@ const tap = {
     key: { remoteJid: '123@g.us', participant: '456@lid', id: 'TAP1' },
     message: {
         interactiveResponseMessage: {
-            body: { text: 'RULES 📜' },
+            body: { text: '📜 Group Rules' },
             nativeFlowResponseMessage: { name: 'quick_reply', paramsJson: '{"id":".rules"}' },
             contextInfo: { stanzaId: 'WELCOME1', quotedMessage: { conversation: 'welcome' } }
         }
     }
 };
-assert.strictEqual(extractTapDisplayText(tap), 'RULES 📜');
+assert.strictEqual(extractTapDisplayText(tap), '📜 Group Rules');
 assert.strictEqual(isRulesTriggerText(extractTapDisplayText(tap)), true);
 assert.strictEqual(isButtonTapMessage(tap), true);
 assert.strictEqual(isButtonTapMessage({ message: { conversation: 'RULES 📜' } }), false);
@@ -89,7 +89,7 @@ function mockSock() {
     // pore rulesCommand-er bhitore — main.js theke age delete na.
     const mainSrc = require('fs').readFileSync(require('path').join(__dirname, '../main.js'), 'utf8');
     const rulesIdx = mainSrc.indexOf('if (isRulesViewTrigger) {');
-    const gateIdx = mainSrc.indexOf('if (privateBlocked) return;');
+    const gateIdx = mainSrc.indexOf('if (privateBlocked) {');
     assert.ok(rulesIdx !== -1 && gateIdx !== -1 && rulesIdx < gateIdx,
         'rules handling must run before private-mode gate');
     assert.ok(!mainSrc.includes('shouldDeleteTapBubble(message.key'),
