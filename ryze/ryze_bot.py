@@ -283,30 +283,6 @@ def safe_telegram_call(fn, *args, user_id=None, max_retries=2, raise_on_other=Tr
             kwargs = dict(kwargs)
             kwargs["text"] = apply_premium_emojis(rich_card(kwargs["text"]))
 
-    # In-card buttons (Msk 2026-12-20): EVERY send/edit with buttons goes
-    # rich first -- real colored tg-button rows INSIDE the card, no inline
-    # keyboard below it, no text/link buttons. Click still sends the same
-    # callback_query, so handlers/Back/edit-in-place are unchanged. Rich
-    # rejected -> classic path below with the inline keyboard, button
-    # kokhono harabe na. Central ekhane, tai ui_send/ui_edit/render_view/
-    # direct send -- sob screen auto pabe, ektao bad na.
-    if (fn in (bot.send_message, bot.edit_message_text) and not _plain_retry
-            and kwargs.get("parse_mode", "HTML") is not None):
-        try:
-            _txt = args[1] if fn == bot.send_message and len(args) > 1 else (
-                args[0] if fn == bot.edit_message_text and args else kwargs.get("text"))
-            _chat = args[0] if fn == bot.send_message and args else (
-                args[1] if fn == bot.edit_message_text and len(args) > 1 else kwargs.get("chat_id"))
-            _mid = args[2] if fn == bot.edit_message_text and len(args) > 2 else kwargs.get("message_id")
-            if isinstance(_txt, str) and _chat is not None:
-                _rid = _try_rich_card(_chat, _txt, kwargs.get("reply_markup"),
-                                      message_id=_mid,
-                                      reply_to_message_id=kwargs.get("reply_to_message_id"))
-                if _rid is not None:
-                    return _rid
-        except Exception:
-            logger.exception("rich in-card attempt failed, classic fallback")
-
     attempt = 0
     while True:
         try:
@@ -416,7 +392,7 @@ def get_referral_settings():
     try:
         with open(_ref_settings_path(), encoding="utf-8") as f:
             d = json.load(f)
-        return {"enabled": bool(d.get("enabled", True)), "target": max(1, min(1000, int(d.get("target", 5)))), "reward_days": max(1, min(3650, int(d.get("reward_days", 90))))}
+        return {"enabled": d.get("enabled", True) not in (False, 0, "0", "false", "False", "off", "OFF"), "target": max(1, min(1000, int(d.get("target", 5)))), "reward_days": max(1, min(3650, int(d.get("reward_days", 90))))}
     except Exception:
         return {"enabled": True, "target": 5, "reward_days": 90}
 def save_referral_settings(enabled=None, target=None, reward_days=None):
@@ -584,7 +560,7 @@ def _capture_pending_referral(user_id, raw_text, tg_user=None):
     """Records referred_by (or basic unverified profile) BEFORE Force-Sub blocks /start."""
     parts = str(raw_text or "").strip().split()
     ref_id = 0
-    if len(parts) >= 2 and parts[1].startswith("ref_"):
+    if referral_enabled() and len(parts) >= 2 and parts[1].startswith("ref_"):
         ref_str = parts[1][4:].strip()
         try:
             ref_id = int(ref_str)
@@ -595,7 +571,7 @@ def _capture_pending_referral(user_id, raw_text, tg_user=None):
         existing = get_user(user_id)
         if not existing:
             save_kwargs = {"referral_verified": 0}
-            if ref_id > 0 and ref_id != int(user_id) and get_user(ref_id):
+            if ref_id > 0 and ref_id != int(user_id) and (ref_id == ADMIN_ID or get_user(ref_id)):
                 save_kwargs["referred_by"] = ref_id
             if tg_user is not None:
                 save_kwargs["first_name"] = getattr(tg_user, "first_name", None)
@@ -605,7 +581,7 @@ def _capture_pending_referral(user_id, raw_text, tg_user=None):
 
         if existing.get("referred_by") or existing.get("referral_verified") or existing.get("access_token"):
             return
-        if ref_id <= 0 or ref_id == int(user_id) or not get_user(ref_id):
+        if ref_id <= 0 or ref_id == int(user_id) or not (ref_id == ADMIN_ID or get_user(ref_id)):
             return
         save_kwargs = {"referred_by": ref_id, "referral_verified": 0}
         if tg_user is not None:
@@ -631,8 +607,8 @@ def finalize_pending_referral_if_verified(user_id, tg_user=None):
         if _as_int(u.get("referral_verified"), 0):
             return False
         ref_id = _as_int(u.get("referred_by"), 0)
-        save_user(uid, _sync_sim=False, referral_verified=1)
         if not ref_id or ref_id == uid:
+            save_user(uid, _sync_sim=False, referral_verified=1)
             return False
 
     unlocked_now = False
@@ -644,7 +620,10 @@ def finalize_pending_referral_if_verified(user_id, tg_user=None):
     with get_user_lock(ref_id):
         ref_u = get_user(ref_id)
         if not ref_u:
-            return False
+            if ref_id != ADMIN_ID:
+                return False
+            save_user(ref_id, _sync_sim=False, referral_count=0, referrals_consumed=0)
+            ref_u = get_user(ref_id) or {"user_id": ref_id, "referral_count": 0, "referrals_consumed": 0}
         ref_lang = get_user_lang(ref_u)
         ref_logged_in = bool(ref_u.get("access_token"))
         new_total = _as_int(ref_u.get("referral_count"), 0) + 1
@@ -664,6 +643,7 @@ def finalize_pending_referral_if_verified(user_id, tg_user=None):
             referrals_consumed=consumed,
             sub_expires_at=new_exp,
         )
+    save_user(uid, _sync_sim=False, referral_verified=1)
 
     friend_name = esc((getattr(tg_user, "first_name", None) if tg_user else None) or L(ref_lang, "Friend", "বন্ধু"))
     if unlocked_now:
@@ -768,6 +748,8 @@ def _claim_pending_ref_candidates(ref_id=None, limit=None, force=False):
     return eligible
 
 def verify_pending_referrals(ref_id=None, limit=None, force=False):
+    if not referral_enabled():
+        return 0
     """Checks pending invited users who joined all channels without tapping Verify Joined."""
     pending = _claim_pending_ref_candidates(ref_id=ref_id, limit=limit, force=force)
     credited = 0
@@ -916,9 +898,9 @@ def enforce_force_sub_message(message):
     if _sent is None:
         try:
             _links = "\n".join(s.get("url", "") for s in statuses if s.get("url"))
-            ui_send(message.chat.id,
-                    "🔒 <b>Please join all channels first</b>\n• Then send /start again:\n" + _links,
-                    reply_markup=markup, parse_mode="HTML")
+            bot.send_message(message.chat.id,
+                             rich_card("🔒 <b>Please join all channels first</b>\n• Then send /start again:\n" + _links),
+                             parse_mode="HTML")
         except Exception:
             logger.exception("Force-join plain fallback failed uid=%s", uid)
     return False
@@ -1824,6 +1806,10 @@ def ui_send(chat_id, text, **kwargs):
     if kwargs.get("reply_markup") is not None:
         kwargs["reply_markup"] = _nav_inject(_gridify(kwargs["reply_markup"]))
     text = _with_toggle_state_list(text, kwargs.get("reply_markup"))
+    if kwargs.get("parse_mode", "HTML") is not None:
+        _rid = _try_rich_details(chat_id, text, kwargs.get("reply_markup"))
+        if _rid is not None:
+            return _rid
     text = rich_card(text)
     parse_mode = kwargs.get("parse_mode", "HTML")
     if parse_mode is not None and isinstance(text, str):
@@ -1835,6 +1821,10 @@ def ui_edit(text, chat_id, message_id, **kwargs):
     if kwargs.get("reply_markup") is not None:
         kwargs["reply_markup"] = _nav_inject(_gridify(kwargs["reply_markup"]))
     text = _with_toggle_state_list(text, kwargs.get("reply_markup"))
+    if kwargs.get("parse_mode", "HTML") is not None:
+        _rid = _try_rich_details(chat_id, text, kwargs.get("reply_markup"), message_id)
+        if _rid is not None:
+            return _rid
     text = rich_card(text)
     parse_mode = kwargs.get("parse_mode", "HTML")
     if parse_mode is not None and isinstance(text, str):
@@ -2029,119 +2019,29 @@ def _rich_details_html(text):
     if partial and rest:
         return (f"<h2>{head}</h2>{partial}<details><summary>{summary}</summary>{rest}</details>")[:30000]
     return (f"<h2>{head}</h2>" + "".join(x[0] for x in body))[:30000]
-def _rich_attr(v):
-    return html.escape(str(v), quote=True)
-
-def _rich_button_label(btn):
-    label = str(getattr(btn, "text", "") or "")
-    # pbtn leading emoji-ta icon_custom_emoji_id-te soriye dey; in-card
-    # button-e icon field nai, tai emoji-ta label-e firiye ana hoy.
-    icon = getattr(btn, "icon_custom_emoji_id", None)
-    if icon:
-        for em, (cid, _fb) in PREMIUM_EMOJI_MAP.items():
-            if str(cid) == str(icon) and not label.startswith(em):
-                label = em + " " + label
-                break
-    return html.escape(label)
-
-def _rich_buttons_html(markup):
-    """Inline keyboard -> in-card tg-button rows (Msk 2026-12-20).
-    Returns None when a button cannot live in-card (caller classic-e jabe,
-    button harabe na); '' when there are no buttons."""
-    rows = getattr(markup, "keyboard", None) or []
-    if not rows:
-        return ""
-    # Lomba label ek row-te chapachapi hole Telegram label kete dey --
-    # row label-er doirgho onujayi venge sajano (control bot-er niyom).
-    split = []
-    for row in rows:
-        cur, width = [], 0
-        for btn in row:
-            w = len(str(getattr(btn, "text", "") or "")) + 2
-            if cur and width + w > 32:
-                split.append(cur); cur, width = [], 0
-            cur.append(btn); width += w
-        if cur:
-            split.append(cur)
-    out = []
-    for row in split:
-        btns = []
-        for btn in row:
-            if not getattr(btn, "text", None):
-                continue
-            style = getattr(btn, "style", None)
-            if style not in ("primary", "success", "danger"):
-                style = "danger" if getattr(btn, "callback_data", None) == "close_message" else "primary"
-            st = f' style="{style}"'
-            label = _rich_button_label(btn)
-            cb = getattr(btn, "callback_data", None)
-            url = getattr(btn, "url", None)
-            copy_text = getattr(btn, "copy_text", None)
-            if cb:
-                btns.append(f'<tg-button type="callback_data"{st} data="{_rich_attr(cb)}">{label}</tg-button>')
-            elif url:
-                btns.append(f'<tg-button type="url"{st} data="{_rich_attr(url)}">{label}</tg-button>')
-            elif isinstance(copy_text, dict) and copy_text.get("text"):
-                btns.append(f'<tg-button type="copy_text"{st} data="{_rich_attr(copy_text["text"])}">{label}</tg-button>')
-            else:
-                return None
-        if btns:
-            out.append("<tg-button-row>" + "".join(btns) + "</tg-button-row>")
-    return "".join(out)
-
-def _rich_body_html(text):
-    if "<details" in str(text) or "<blockquote" in str(text):
-        # Blockquote/details screen: tag-gulo rekhe heading h2, baki
-        # line <br> diye -- <p>-er bhitore blockquote bosale rich reject
-        # kore classic-e button card-er niche chole jeto.
-        lines = [l.rstrip() for l in rich_card(str(text)).split("\n")]
-        lines = [l for l in lines if not re.fullmatch(r"[━─—\-=_]{6,}", l.strip())]
-        while lines and not lines[0].strip():
-            lines.pop(0)
-        if not lines:
-            return ""
-        head = re.sub(r"</?b>", "", lines.pop(0).strip())
-        rest = "<br>".join(lines).strip("<br> ")
-        return f"<h2>{head}</h2>" + (f"<p>{rest}</p>" if rest else "")
-    return _rich_details_html(text)
-
-def _try_rich_card(chat_id, text, reply_markup=None, message_id=None, reply_to_message_id=None):
-    """Rich card + in-card colored buttons, no reply_markup below the card.
-    Returns message_id on success, None -> classic fallback (inline kb)."""
-    if not isinstance(text, str) or not text.strip():
-        return None
-    if "<tg-button" in text:
-        return None  # already in-card; classic path-e raw tag dekhabe na bole skip
-    buttons = _rich_buttons_html(reply_markup)
-    if buttons is None:
-        return None
+def _try_rich_details(chat_id, text, reply_markup=None, message_id=None):
+    """Long screen -> sendRichMessage/edit rich_message with details row.
+    Returns message_id on success, None to fall back to classic path."""
+    if not _is_long_text(text) or "<details" in str(text): return None
     try:
-        html_body = apply_premium_emojis(_rich_body_html(text)) + buttons
+        html_body = apply_premium_emojis(_rich_details_html(text))
         payload = {"chat_id": chat_id,
-                   "rich_message": {"html": html_body[:30000], "skip_entity_detection": True}}
+                   "rich_message": {"html": html_body, "skip_entity_detection": True}}
+        mk = _markup_dict(reply_markup)
+        if mk: payload["reply_markup"] = mk
         method = "sendRichMessage"
         if message_id:
             method = "editMessageText"; payload["message_id"] = message_id
-        elif reply_to_message_id:
-            payload["reply_parameters"] = {"message_id": reply_to_message_id}
         r = requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/{method}",
                           json=payload, timeout=20)
         data = r.json()
         if data.get("ok"):
             res = data.get("result") or {}
-            if isinstance(res, dict) and res.get("message_id"):
-                # Callers message_id/message object dutai handle kore;
-                # send-e object-i ferot jate .message_id kaj kore.
-                return SimpleNamespace(message_id=res["message_id"], chat=SimpleNamespace(id=chat_id))
-            return SimpleNamespace(message_id=message_id, chat=SimpleNamespace(id=chat_id))
-        desc = str(data.get("description") or "")
-        if "message is not modified" in desc.lower():
-            return SimpleNamespace(message_id=message_id, chat=SimpleNamespace(id=chat_id))
-        logger.warning("rich in-card rejected, classic fallback: %s", desc)
+            return res.get("message_id", message_id) if isinstance(res, dict) else message_id
+        logger.warning("rich details rejected, classic fallback: %s", data.get("description"))
     except Exception as e:
-        logger.warning("rich in-card failed, classic fallback: %s", e)
+        logger.warning("rich details failed, classic fallback: %s", e)
     return None
-
 def _copy_markup(markup, top_row=None):
     mk = InlineKeyboardMarkup()
     rows = []
@@ -2156,6 +2056,16 @@ def render_view(chat_id, text, reply_markup=None, message_id=None, reply_to_mess
     """Edits the current message cleanly; sends a new message only when editing is unavailable."""
     if reply_markup is not None:
         reply_markup = _nav_inject(_gridify(reply_markup))
+    if not getattr(_EXPAND_TLS, "full", False) and isinstance(text, str) and _is_long_text(text):
+        _rich_id = _try_rich_details(chat_id, text, reply_markup, message_id)
+        if _rich_id is not None:
+            return _rich_id
+        _EXPAND_SEQ[0] += 1
+        _eid = str(_EXPAND_SEQ[0])
+        if len(_EXPAND_STORE) > 200:
+            _EXPAND_STORE.clear()
+        _EXPAND_STORE[_eid] = (text, reply_markup)
+        text = _collapsed_text(text)
     text = rich_card(text)
     text = apply_premium_emojis(text)
     if message_id:
@@ -3187,7 +3097,7 @@ def send_admin_alert(text, reply_markup=None):
         ui_send(ADMIN_ID, text, reply_markup=reply_markup, parse_mode="HTML")
     except Exception as e:
         try:
-            safe_telegram_call(bot.send_message, ADMIN_ID, re.sub(r"<[^>]+>", "", str(text)), reply_markup=reply_markup, parse_mode="HTML", user_id=ADMIN_ID, raise_on_other=False)
+            bot.send_message(ADMIN_ID, rich_card(re.sub(r"<[^>]+>", "", str(text))), reply_markup=reply_markup, parse_mode="HTML")
         except Exception:
             print(f"[!] Admin notification failed for ID {ADMIN_ID}:", e)
 
@@ -3435,7 +3345,7 @@ def build_refer_admin(view="main"):
         markup.row(pbtn("✅ হ্যাঁ, Reset", callback_data="admin_ref_reset_yes", style="danger"), pbtn("❌ Cancel", callback_data="admin_ref_show", style="primary"))
         return "\n".join(lines), markup
     markup.row(pbtn("➖ Target", callback_data="admin_ref_minus", style="primary"), pbtn(f"🎯 Set: {st['target']}", callback_data="admin_ref_set_target", style="primary"), pbtn("➕ Target", callback_data="admin_ref_plus", style="success"))
-    markup.row(pbtn("🟢 Refer ON" if st["enabled"] else "🔴 Refer OFF", callback_data="admin_ref_toggle", style="success" if st["enabled"] else "danger"))
+    markup.row(pbtn("🔴 Refer OFF করুন (এখন ON)" if st["enabled"] else "🟢 Refer ON করুন (এখন OFF)", callback_data="admin_ref_toggle", style="danger" if st["enabled"] else "success"))
     markup.row(pbtn("➖ Reward", callback_data="admin_ref_reward_minus", style="primary"), pbtn(f"🎁 Set: {st['reward_days']}d", callback_data="admin_ref_set_reward", style="primary"), pbtn("➕ Reward", callback_data="admin_ref_reward_plus", style="success"))
     markup.row(pbtn("📢 Force Join Channels", callback_data="admin_fj_list", style="primary"), pbtn("📊 Stats / List", callback_data="admin_ref_stats", style="primary"))
     markup.row(pbtn("♻️ Reset Referrals", callback_data="admin_ref_reset", style="danger"))
@@ -4881,8 +4791,13 @@ def logout_all_non_admin_users():
 def show_referral_view(chat_id, user, message_id=None, gate_notice=False, expired_notice=False, reply_to_message_id=None):
     uid = user["user_id"] if user else chat_id
     lang = get_user_lang(user)
-    if not referral_enabled() and int(uid) != ADMIN_ID:
-        render_view(chat_id, "⛔ <b>Referral এখন বন্ধ আছে।</b>\nপরে আবার try করো।", message_id=message_id)
+    if not referral_enabled():
+        _off = "⛔ <b>Referral এখন বন্ধ আছে।</b>\nনতুন invite link বা reward এখন কাজ করবে না।"
+        if int(uid) == ADMIN_ID:
+            _off += "\n\n👑 Admin: Refer Control থেকে ON করলে আবার চালু হবে।"
+        _mk = InlineKeyboardMarkup()
+        add_footer_buttons(_mk, lang=lang)
+        render_view(chat_id, _off, reply_markup=_mk, message_id=message_id, reply_to_message_id=reply_to_message_id)
         return
     total, cycle, rem, sub_exp = get_referral_progress(user)
     ref_link, share_url = _build_referral_links(uid)
@@ -4932,6 +4847,20 @@ def show_referral_view(chat_id, user, message_id=None, gate_notice=False, expire
         f"💡 <i>{L(lang, f'Referrals count only after your friend starts the bot and joins all {len(get_required_channels())} channels. Every {get_required_referrals()} referrals unlocks {SUBSCRIPTION_DAYS} days (3 months) of Login & Auto-Claim.', f'আপনার বন্ধু বট স্টার্ট করে {to_bn_digits(len(get_required_channels()))}টি চ্যানেলে জয়েন করলেই রেফারেল গণ্য হবে। প্রতি {to_bn_digits(get_required_referrals())}টি রেফারে {days_bn} দিনের (৩ মাস) লগইন ও অটো-ক্লেইম পাবেন।')}</i>"
     )
 
+    try:
+        with closing(get_db_connection()) as _conn:
+            _rows = _conn.execute(
+                "SELECT first_name, username, COALESCE(referral_verified,0) FROM users WHERE referred_by = ? ORDER BY referral_verified DESC LIMIT 20",
+                (int(uid),),
+            ).fetchall()
+    except Exception:
+        _rows = []
+    if _rows:
+        _lst = "\n".join(
+            f"{'✅' if r[2] else '⏳'} {esc(r[0] or 'Friend')}" + (f" (@{esc(r[1])})" if r[1] else "")
+            for r in _rows
+        )
+        text += f"\n\n👥 <b>{L(lang, 'Your Invited Friends', 'আপনার ইনভাইট করা বন্ধুরা')}:</b>\n<blockquote>{_lst}</blockquote>"
     markup = InlineKeyboardMarkup()
     markup.row(copy_btn("Link", ref_link))
     markup.row(pbtn(L(lang, "🚀 Share Referral Link", "🚀 রেফারেল লিংক শেয়ার করুন"), url=share_url, style="success"))
@@ -5170,11 +5099,18 @@ def build_main_menu(user=None):
     else:
         _total, cycle, rem, _exp = get_referral_progress(user)
         _ref_link, share_url = _build_referral_links(uid)
-        markup.row(pbtn(
-            L(lang, "🚀 Share Invite Link", "🚀 ইনভাইট লিংক শেয়ার করুন"),
-            url=share_url,
-            style="success"
-        ))
+        if referral_enabled():
+            markup.row(pbtn(
+                L(lang, "🚀 Share Invite Link", "🚀 ইনভাইট লিংক শেয়ার করুন"),
+                url=share_url,
+                style="success"
+            ))
+        else:
+            markup.row(pbtn(
+                L(lang, "⛔ Referral OFF", "⛔ রেফারেল বন্ধ"),
+                callback_data="refer_menu",
+                style="danger"
+            ))
         markup.row(pbtn(
             L(lang, f"🔄 Check Referrals ({cycle}/{get_required_referrals()})", f"🔄 রেফারেল দেখুন ({to_bn_digits(cycle)}/{to_bn_digits(get_required_referrals())})"),
             callback_data="refer_menu",
@@ -5927,6 +5863,11 @@ def build_main_menu_text(user):
     uid = (user or {}).get("user_id") or 0
     total, cycle, rem, _exp = get_referral_progress(user)
     ref_link, _share_url = _build_referral_links(uid)
+    if not referral_enabled():
+        return build_header("🤖 <b>RYZE AUTOMATION HUB</b>", "🤖 <b>RYZE অটোমেশন হাব</b>", lang) + (
+            "<blockquote>⛔ <b>Referral এখন বন্ধ আছে।</b>\n"
+            f"👥 <b>{L(lang, 'Progress', 'অগ্রগতি')}:</b> <code>{cycle}/{get_required_referrals()}</code></blockquote>"
+        )
     return build_header("🤖 <b>RYZE AUTOMATION HUB</b>", "🤖 <b>RYZE অটোমেশন হাব</b>", lang) + (
         "<blockquote>"
         f"🔒 <b>{L(lang, 'Status', 'স্ট্যাটাস')}:</b> {L(lang, '5 Referrals Required to Login', 'লগইন করতে ৫টি রেফার প্রয়োজন')}\n"
@@ -5973,9 +5914,9 @@ def cmd_start(message):
         logger.exception("/start handler failed; plain fallback")
     # Last resort: /start must never be silent.
     try:
-        ui_send(
+        bot.send_message(
             message.chat.id,
-            "🤖 <b>RYZE bot cholche</b>\n• Menu pete abar /start dao\n• Na hole /login dao",
+            rich_card("🤖 <b>RYZE bot cholche</b>\n• Menu pete abar /start dao\n• Na hole /login dao"),
             parse_mode="HTML",
         )
     except Exception:

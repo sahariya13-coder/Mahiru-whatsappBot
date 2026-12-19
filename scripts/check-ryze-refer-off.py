@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""Ryze referral OFF check (Msk 2026-12-20).
+
+Refer off korle off-i thakbe: admin-o link pabe na, notun invite
+capture/reward hobe na, main menu-te share link thakbe na,
+setting file-e save theke restart-er poro OFF thakbe.
+"""
+import ast
+import json
+import os
+import pathlib
+import tempfile
+import threading
+
+src = pathlib.Path(__file__).resolve().parent.parent / "ryze" / "ryze_bot.py"
+text = src.read_text(encoding="utf-8")
+
+assert "not referral_enabled() and int(uid) != ADMIN_ID" not in text, "admin bypass roye geche"
+assert "if referral_enabled() and len(parts) >= 2" in text, "off obosthay capture bondho nai"
+assert "Refer OFF করুন (এখন ON)" in text, "toggle button action label nai"
+assert "⛔ Referral OFF" in text, "main menu share link off-e bondho nai"
+
+# Settings save/load roundtrip (restart simulation): function-gulo alada chalai
+tree = ast.parse(text)
+ns = {"os": os, "json": json, "threading": threading, "_REF_SETTINGS_LOCK": threading.Lock()}
+want = {"_ref_settings_path", "get_referral_settings", "save_referral_settings", "referral_enabled"}
+for node in tree.body:
+    if isinstance(node, ast.FunctionDef) and node.name in want:
+        exec(compile(ast.Module([node], []), str(src), "exec"), ns)
+
+with tempfile.TemporaryDirectory() as td:
+    os.environ["DATA_DIR"] = td
+    assert ns["referral_enabled"]() is True
+    ns["save_referral_settings"](enabled=False)
+    assert ns["referral_enabled"]() is False, "off save hoy nai"
+    # restart: file theke abar pora
+    assert ns["get_referral_settings"]()["enabled"] is False
+    ns["save_referral_settings"](enabled=True)
+    assert ns["referral_enabled"]() is True, "on abar chalu hoy nai"
+    # string "false" file-e thakleo off-i bujhbe
+    pathlib.Path(td, "referral_settings.json").write_text(json.dumps({"enabled": "false"}))
+    assert ns["referral_enabled"]() is False
+
+assert "ref_id == ADMIN_ID or get_user(ref_id)" in text, "admin link capture nai"
+assert "Your Invited Friends" in text, "invited list nai"
+# credit-er age verified mark hobe na: finalize-e save verified credit block-er pore
+fin = text.split("def finalize_pending_referral_if_verified")[1].split("_PENDING_REF_LOCK")[0]
+assert fin.index("referral_count=new_total") < fin.rindex("save_user(uid, _sync_sim=False, referral_verified=1)"), "verified age, reward harabe"
+print("check-ryze-refer-off PASS")
