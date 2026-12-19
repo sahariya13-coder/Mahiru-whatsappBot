@@ -43,6 +43,9 @@ async function imagineCommand(sock, chatId, message) {
                       reuploadRequest: sock?.updateMediaMessage });
                 const desc = await require('../lib/backupAI').chatWithBackupAI({
                     text: 'Describe this image in English in one detailed sentence for image generation: subject, colors, style, background.',
+                    // Bhitorer English bornona, user reply na — Bangla/
+                    // char-line sima ekhane lagbe na.
+                    visionPersona: false,
                     image: { data: buf, mimeType: (inner.imageMessage || quotedInner.imageMessage)?.mimetype || 'image/jpeg' }
                 });
                 if (desc) basePrompt = `${desc}. Change/apply: ${imagePrompt}`;
