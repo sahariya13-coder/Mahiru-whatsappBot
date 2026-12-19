@@ -20,9 +20,12 @@ const { runApiTests, formatApiTestCard, judge } = require('../lib/apiTest');
     fetchImpl: fakeFetch,
     getKeys: (f) => (f === 'gemini' ? [{ key: 'SECRETKEYVALUE123456' }] : [])
   });
-  assert.ok(results.length >= 20, 'sob API list-e: ' + results.length);
+  assert.ok(results.length >= 90, 'sob API list-e (all-API audit): ' + results.length);
+  assert.ok(results.some((r) => r.label.includes('Watchdog Webhook')), 'watchdog webhook list-e');
+  assert.ok(results.some((r) => r.label.includes('Supabase')), 'supabase list-e');
   const card = formatApiTestCard(results, '19 Dec 2026, 11:28 PM');
   assert.ok(card.includes('✅ চালু'), 'chalu count');
+  assert.ok(card.includes('Download') && card.includes('Legacy API'), 'category card-e');
   assert.ok(card.includes('❌ বন্ধ'), 'bondho count');
   assert.ok(card.includes('key বসানো নেই'), 'key nei dekhay');
   assert.ok(!card.includes('SECRETKEYVALUE'), 'key man card-e na');
@@ -39,6 +42,6 @@ const { runApiTests, formatApiTestCard, judge } = require('../lib/apiTest');
   assert.ok(fs.readFileSync('lib/telegramRoles.js', 'utf8').includes("'apitest'"), 'owner-only');
   let prog = [];
   await runApiTests({ fetchImpl: fakeFetch, getKeys: () => [], onProgress: (d, t) => prog.push([d, t]) });
-  assert.ok(prog.length >= 20 && prog[prog.length - 1][0] === prog[prog.length - 1][1], 'progress sesh porjonto');
+  assert.ok(prog.length >= 90 && prog[prog.length - 1][0] === prog[prog.length - 1][1], 'progress sesh porjonto');
   console.log('check-api-test PASS');
 })().catch((e) => { console.error(e); process.exit(1); });
