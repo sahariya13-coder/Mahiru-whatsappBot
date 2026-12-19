@@ -7,6 +7,11 @@ assert(srv.includes("'/video-download'"), 'route ache');
 assert(src.includes('tokenOk'), 'token check ache');
 assert(!/VIDEO_STICKER_TOKEN\s*=\s*['"][^'"]+['"]/.test(src), 'secret code-e nei');
 assert(src.includes('MAX_BYTES'), 'size cap ache');
+assert(src.includes('[VIDEO-DOWNLOAD]'), 'fail hoile console log ache');
+assert(src.includes('detail.slice(0, 500)'), 'response-e error detail ache');
+assert(src.includes('--js-runtimes'), 'node JS runtime deoa ache');
+assert(src.includes('yt-dlp[default]'), 'yt-dlp default extra install');
+assert(src.includes('player_client=android'), 'android client fallback ache');
 // WhatsApp .video/.play-eo nijer poth (MSK): prothom poth,
 // fail hoile bahirer API chain thakbe
 const videoCmd = fs.readFileSync('commands/video.js', 'utf8');
