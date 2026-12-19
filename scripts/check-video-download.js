@@ -110,3 +110,11 @@ const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
 assert(pkg.dependencies['bgutils-js'], 'package-e bgutils-js ache');
 assert(pkg.dependencies.jsdom, 'package-e jsdom ache');
 console.log('check-video-download PO-token PASS');
+
+// 2026-12-19 PO live fail: Altare-te cookies+PO eksathe format nei,
+// local cookies chara hoyeche — PO poth age cookies chara
+const poPart = src.slice(src.indexOf('poAttempts.push'));
+assert(poPart.indexOf('cookies: null') < poPart.indexOf('cookies: ck'), 'mweb+pot age cookies chara, tarpor cookies');
+assert(src.includes('logListFormats'), 'format fail-e list-formats sarangsho log ache');
+assert(src.includes('list-formats sarangsho'), 'list-formats log line ache');
+console.log('check-video-download PO cookies-order PASS');
