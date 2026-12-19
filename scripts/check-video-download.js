@@ -118,3 +118,9 @@ assert(poPart.indexOf('cookies: null') < poPart.indexOf('cookies: ck'), 'mweb+po
 assert(src.includes('logListFormats'), 'format fail-e list-formats sarangsho log ache');
 assert(src.includes('list-formats sarangsho'), 'list-formats log line ache');
 console.log('check-video-download PO cookies-order PASS');
+
+assert(src.includes('pot='), 'stream URL-e pot param ache');
+assert(src.includes('samplecutDownload'), 'samplecut fallback ache');
+assert(src.includes('snapytDownload'), 'snapyt fallback ache');
+assert(src.indexOf('externalFallback(text') < src.indexOf('const yt = await ensureYtDlp()'), 'samplecut/snapyt yt-dlp-r age');
+assert(src.includes("pick(['WEB', 'MWEB'])"), 'innertube WEB/MWEB primary');
