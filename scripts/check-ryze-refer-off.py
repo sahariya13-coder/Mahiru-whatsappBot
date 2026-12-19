@@ -53,4 +53,9 @@ assert "Every {get_required_referrals()} referrals unlocks" not in text
 assert "friend(s)" not in text
 assert "Complete {get_required_referrals()} verified" in text
 assert "def _plural(" in text
+# Note chhoto line-e vanga (Msk 2026-12-20): lomba ek line card-e
+# "Complete 1 verifie…" kete jeto -- note-er proti ongsho alada line-e.
+assert "Friend must start the bot\\nand join all" in text, "refer note line vanga nai"
+assert "verified {_plural(get_required_referrals(), _W_REFERRAL)}\\nto unlock" in text, "refer note Complete line vanga nai"
+assert "A referral counts only after your friend starts the bot and joins all" not in text, "lomba note line fire eseche"
 print("check-ryze-refer-off PASS")

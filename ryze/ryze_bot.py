@@ -5038,7 +5038,10 @@ def show_referral_view(chat_id, user, message_id=None, gate_notice=False, expire
         f"📌 <b>{L(lang, 'Your Personal Referral Link', 'আপনার ব্যক্তিগত রেফারেল লিংক')}:</b>\n"
         f"<code>{esc(ref_link)}</code>"
         f"</blockquote>\n\n"
-        f"💡 <i>{L(lang, f'A referral counts only after your friend starts the bot and joins all {len(get_required_channels())} {_plural(len(get_required_channels()), _W_CHANNEL)}. Complete {get_required_referrals()} verified {_plural(get_required_referrals(), _W_REFERRAL)} to unlock {SUBSCRIPTION_DAYS} days (3 months) of Login & Auto-Claim.', f'আপনার বন্ধু বট স্টার্ট করে {to_bn_digits(len(get_required_channels()))}টি চ্যানেলেই জয়েন করলে তবেই রেফারেল গণ্য হবে। {to_bn_digits(get_required_referrals())}টি ভেরিফাইড রেফার পূর্ণ হলেই {days_bn} দিনের (৩ মাস) লগইন ও অটো-ক্লেইম চালু হবে।')}</i>"
+        # Note chhoto line-e vanga (Msk 2026-12-20): lomba ek line card-e
+        # "Complete 1 verifie…" kete jeto -- ekhon proti line chhoto,
+        # puro note-i dekha jabe, kono lekha katbe na.
+        f"💡 <i>{L(lang, f'Friend must start the bot\nand join all {len(get_required_channels())} {_plural(len(get_required_channels()), _W_CHANNEL)}.\nComplete {get_required_referrals()} verified {_plural(get_required_referrals(), _W_REFERRAL)}\nto unlock {SUBSCRIPTION_DAYS} days (3 months)\nof Login & Auto-Claim.', f'বন্ধু বট স্টার্ট করে\n{to_bn_digits(len(get_required_channels()))}টি চ্যানেলেই জয়েন করলে\nতবেই রেফারেল গণ্য হবে।\n{to_bn_digits(get_required_referrals())}টি ভেরিফাইড রেফার\nপূর্ণ হলেই {days_bn} দিনের (৩ মাস)\nলগইন ও অটো-ক্লেইম চালু হবে।')}</i>"
     )
 
     try:
