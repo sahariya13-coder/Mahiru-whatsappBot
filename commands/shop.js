@@ -110,7 +110,7 @@ async function shopProofHandle(sock, chatId, message, senderId, text, senderCand
   if (isGroupChat(chatId)) return false;
   if (message.key.fromMe) return false;
   const media = mediaOf(message);
-  const t = String(text || media?.caption || '').trim();
+  const t = String(text || media?.caption || '').trim().replace(/^[^\p{L}\p{N}.]+/u, '').trim();
   // bKash/Nagad Copy button tap (Msk 2026-12-17): number-tai
   // alada message-e, proof hishebe dhora hobe na.
   const copyBtnMatch = t.match(/^copybtn\s+(\S+)$/i);
@@ -609,4 +609,42 @@ async function shopReportReplyHandle(sock, chatId, message, text) {
   await sock.sendMessage(chatId, { text: `✅ Buyer-কে answer গেছে — ${ref.orderId}` }, { quoted: message });
   return true;
 }
-module.exports = { isTextProof, shopAutoHandle, shopReportReplyHandle, shopProofHandle, deliverOrder, sendOrderCard, updateOrderCard, catalogCommand, buyCommand, orderCommand, invoiceCommand, sendCatalog, syncBusinessCatalog, bizResultsText };
+
+/** Silent mode catalog exception (Msk 2026-12-19: sub-bot catalog
+ * button kaj kore na): Silent-e buyer-er catalog tap (item select
+ * number / Payment Done / Cancel / Copy) command na boila silent
+ * gate-e atke jeto, button chapleo kichu hoito na. Pending select
+ * ba pending order thaklei shudhu oi buyer-er catalog tap cholbe;
+ * baki silent niyom ager motoi. Main/sub ek-i helper. */
+function catalogTapText(message) {
+  let t = '';
+  try { t = require('../lib/buttonEngine').extractInteractiveCommand(message) || ''; } catch {}
+  if (!t) { try { t = require('../lib/silentOwner').messageText(message) || ''; } catch {} }
+  return String(t || '').trim().replace(/^[^\p{L}\p{N}.]+/u, '').trim();
+}
+function isCatalogBuyerMessage(sock, message) {
+  try {
+    const key = message?.key || {};
+    const chatId = String(key.remoteJid || '');
+    if (!chatId || isGroupChat(chatId) || key.fromMe) return false;
+    const t = catalogTapText(message);
+    if (!t || t.startsWith('.')) return false;
+    const cands = [key.participantAlt, key.remoteJidAlt, key.participantPn,
+      key.senderPn, key.participant, key.remoteJid].filter(Boolean);
+    const senderId = cands.find(v => String(v).toLowerCase().endsWith('@lid')) || cands[0] || chatId;
+    const isSelect = /^\d{1,2}$/.test(t) || /আমি এটা নিবো/.test(t);
+    if (isSelect) return Boolean(shop.getPendingSel(senderId, chatId, cands));
+    const isOrderTap = /^(payment done|payment korechi|cancel order|copybtn\s+\S+|copy\s+(bkash|nagad|rocket|upay|number)\s+number)$/i.test(t);
+    if (isOrderTap) return Boolean(shop.findPendingOrderByBuyer(senderId, cands, chatId));
+    return false;
+  } catch { return false; }
+}
+async function handleCatalogBuyerSilent(sock, message) {
+  const key = message?.key || {};
+  const chatId = String(key.remoteJid || '');
+  const cands = [key.participantAlt, key.remoteJidAlt, key.participantPn,
+    key.senderPn, key.participant, key.remoteJid].filter(Boolean);
+  const senderId = cands.find(v => String(v).toLowerCase().endsWith('@lid')) || cands[0] || chatId;
+  return shopAutoHandle(sock, chatId, message, senderId, catalogTapText(message), cands);
+}
+module.exports = { isCatalogBuyerMessage, handleCatalogBuyerSilent, catalogTapText, isTextProof, shopAutoHandle, shopReportReplyHandle, shopProofHandle, deliverOrder, sendOrderCard, updateOrderCard, catalogCommand, buyCommand, orderCommand, invoiceCommand, sendCatalog, syncBusinessCatalog, bizResultsText };

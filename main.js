@@ -438,6 +438,14 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
         if (mode === 'off') return;
         if (mode === 'silent') {
             const first = messageUpdate?.messages?.[0];
+            // Silent catalog exception (Msk 2026-12-19 sub catalog
+            // button kaj kore na): pending select/order thaka buyer-er
+            // catalog tap shudhu shop handler-e jabe, baki silent-i.
+            if (first && require('./commands/shop').isCatalogBuyerMessage(sock, first)) {
+                await require('./commands/shop').handleCatalogBuyerSilent(sock, first)
+                    .catch(e => console.error('[SHOP] silent catalog tap failed:', e?.message || e));
+                return;
+            }
             if (!(await require('./lib/silentOwner').isSilentOwnerCommand(sock, first))) {
                 // Diagnostic (no number/content): sub reply na dile
                 // Altare log-ei karon dekha jabe.
