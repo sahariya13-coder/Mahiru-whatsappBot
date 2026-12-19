@@ -426,7 +426,29 @@ function notifyAiReplyToTelegram(sock, chatId, { senderName = '', userText = '',
 async function handleMessages(sock, messageUpdate, printLog) {
     // Per-bot data isolation: puro message handling ei bot-er scope-e
     // cholbe, data store gula slot onujayi alada file/key pabe.
-    return require('./lib/botScope').runWithSock(sock, () => handleMessagesScoped(sock, messageUpdate, printLog));
+    const run = () => require('./lib/botScope').runWithSock(sock, () => handleMessagesScoped(sock, messageUpdate, printLog));
+    // Bhari command per-chat queue (Msk 2026-12-19): .play/.video shoho
+    // erokom sob command ek-i chat-e serial-e asbe, reject hobe na;
+    // alada chat/main/sub parallel. Halka command, button tap ar
+    // prompt reply queue-te na.
+    try {
+        if (messageUpdate?.type !== 'notify') return run();
+        const first = messageUpdate?.messages?.[0];
+        const chatId = first?.key?.remoteJid;
+        const inner = first?.message?.ephemeralMessage?.message || first?.message;
+        const text = inner?.conversation || inner?.extendedTextMessage?.text ||
+            inner?.imageMessage?.caption || inner?.videoMessage?.caption ||
+            inner?.documentMessage?.caption || '';
+        const { isHeavyCommand, queuedMedia } = require('./lib/mediaQueue');
+        if (!chatId || chatId === 'status@broadcast' || !isHeavyCommand(text)) return run();
+        let mode = 'on';
+        try { mode = require('./lib/botMode').modeForSock(sock); } catch {}
+        if (mode === 'off') return run();
+        // Silent-e queue notice gele silence bhangbe, tai notice chara.
+        return queuedMedia(sock, chatId, first, run, { notify: mode !== 'silent' });
+    } catch {
+        return run();
+    }
 }
 async function handleMessagesScoped(sock, messageUpdate, printLog) {
     let chatId = null;

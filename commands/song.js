@@ -7,7 +7,6 @@ const { startLoading } = require('../lib/loadingCard');
 const { downloadMedia } = require('../lib/videoDownload');
 const { isCookiesOwner } = require('../lib/cookiesOwner');
 
-const songBusyChats = new Set();
 
 function extractYouTubeId(input) {
   return youtubeApi.extractYouTubeId(input);
@@ -123,15 +122,6 @@ async function getAudioDownload(videoUrl) {
 }
 
 async function songCommand(sock, chatId, message, commandText = '') {
-  const chatKey = String(chatId);
-  if (songBusyChats.has(chatKey)) {
-    await sock.sendMessage(chatId, {
-      text: '⏳ অন্য একটি গান প্রসেস হচ্ছে। একটু পরে আবার চেষ্টা করুন।'
-    }, { quoted: message });
-    return;
-  }
-
-  songBusyChats.add(chatKey);
   let loading = null;
   try {
     // commandText is supplied by main.js so transcribed voice commands are not lost.
@@ -217,8 +207,6 @@ async function songCommand(sock, chatId, message, commandText = '') {
     if (!shown) await sock.sendMessage(chatId, {
       text: '❌ ' + errText
     }, { quoted: message });
-  } finally {
-    songBusyChats.delete(chatKey);
   }
 }
 
