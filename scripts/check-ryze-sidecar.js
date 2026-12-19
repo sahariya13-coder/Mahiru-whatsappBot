@@ -2,7 +2,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { isEnabled, missingEnv, buildChildEnv, redact, startRyzeSidecar } = require('../lib/ryzeSidecar');
+const { isEnabled, missingEnv, buildChildEnv, redact, startRyzeSidecar, killStaleRyze, ryzePidFile } = require('../lib/ryzeSidecar');
 
 assert.strictEqual(isEnabled({}), false, 'disabled by default');
 assert.strictEqual(isEnabled({ RYZE_ENABLED: '1' }), true);
@@ -26,4 +26,32 @@ assert.deepStrictEqual([...new Set(channels)].sort(), ['MSKnet0', 'M_S_K_Interne
 assert.ok(!/[0-9]{8,}:[A-Za-z0-9_-]{30,}/.test(py), 'no hardcoded bot token');
 const index = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
 assert.ok(index.includes('ryzeSidecar'), 'index hooks sidecar');
+// Stale purano Ryze process (Msk 2026-12-20): .update-er por purano
+// python beche thakle notun start-er age bondho hotei hobe, naile ek-i
+// token-e dui polling conflict-e /start nirob.
+{
+  const os = require('os');
+  const { spawn } = require('child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ryze-stale-'));
+  const fake = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)', 'ryze_bot.py'], { stdio: 'ignore' });
+  fs.writeFileSync(ryzePidFile(dir), String(fake.pid));
+  const res = killStaleRyze(dir);
+  assert.strictEqual(res.killed, true, 'stale Ryze process bondho hoyni');
+  let alive = true;
+  try { process.kill(fake.pid, 0); } catch { alive = false; }
+  try {
+    const stat = fs.readFileSync(`/proc/${fake.pid}/stat`, 'utf8');
+    if (stat.slice(stat.lastIndexOf(')') + 2).startsWith('Z')) alive = false;
+  } catch { alive = false; }
+  assert.strictEqual(alive, false, 'stale Ryze pid ekhono beche ache');
+  // Pid reuse: ryze_bot.py na hole kill hobe na.
+  const other = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'ignore' });
+  fs.writeFileSync(ryzePidFile(dir), String(other.pid));
+  const res2 = killStaleRyze(dir);
+  if (fs.existsSync('/proc/self/cmdline')) {
+    assert.strictEqual(res2.killed, false, 'pid reuse hole onno process kill hoyeche');
+    other.kill('SIGKILL');
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+}
 console.log('check-ryze-sidecar OK');

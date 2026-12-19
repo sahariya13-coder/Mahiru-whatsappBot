@@ -5054,6 +5054,18 @@ def show_referral_view(chat_id, user, message_id=None, gate_notice=False, expire
             f"🔒 <b>{L(lang, f'Login requires {get_required_referrals()} verified {_plural(get_required_referrals(), _W_REFERRAL)} ({cycle}/{get_required_referrals()} done).', f'নম্বর লগইন করতে {to_bn_digits(get_required_referrals())}টি ভেরিফাইড রেফার লাগবে ({to_bn_digits(cycle)}/{to_bn_digits(get_required_referrals())} সম্পন্ন)।')}</b>\n\n"
         )
 
+    # Note chhoto line-e vanga (Msk 2026-12-20): lomba ek line card-e
+    # "Complete 1 verifie…" kete jeto -- ekhon proti line chhoto,
+    # puro note-i dekha jabe, kono lekha katbe na.
+    # Note age alada variable-e (Msk 2026-12-20): nested f-string-er
+    # bhitore \\n thakle python 3.11-te SyntaxError (backslash in
+    # f-string expression) -- host-e crash-loop, /start nirob.
+    _ch_n = len(get_required_channels())
+    _req_n = get_required_referrals()
+    _note_en = f"Friend must start the bot\nand join all {_ch_n} {_plural(_ch_n, _W_CHANNEL)}.\nComplete {_req_n} verified {_plural(_req_n, _W_REFERRAL)}\nto unlock {SUBSCRIPTION_DAYS} days (3 months)\nof Login & Auto-Claim."
+    _note_bn = f"বন্ধু বট স্টার্ট করে\n{to_bn_digits(_ch_n)}টি চ্যানেলেই জয়েন করলে\nতবেই রেফারেল গণ্য হবে।\n{to_bn_digits(_req_n)}টি ভেরিফাইড রেফার\nপূর্ণ হলেই {days_bn} দিনের (৩ মাস)\nলগইন ও অটো-ক্লেইম চালু হবে।"
+    _note = L(lang, _note_en, _note_bn)
+
     text = build_header(f"👥 <b>REFERRAL & {SUBSCRIPTION_DAYS}-DAY PLAN</b>", f"👥 <b>রেফারেল ও {days_bn}-দিনের প্ল্যান</b>", lang) + notice_banner + (
         f"<blockquote>"
         f"{plan_line}\n"
@@ -5063,10 +5075,7 @@ def show_referral_view(chat_id, user, message_id=None, gate_notice=False, expire
         f"📌 <b>{L(lang, 'Your Personal Referral Link', 'আপনার ব্যক্তিগত রেফারেল লিংক')}:</b>\n"
         f"<code>{esc(ref_link)}</code>"
         f"</blockquote>\n\n"
-        # Note chhoto line-e vanga (Msk 2026-12-20): lomba ek line card-e
-        # "Complete 1 verifie…" kete jeto -- ekhon proti line chhoto,
-        # puro note-i dekha jabe, kono lekha katbe na.
-        f"💡 <i>{L(lang, f'Friend must start the bot\nand join all {len(get_required_channels())} {_plural(len(get_required_channels()), _W_CHANNEL)}.\nComplete {get_required_referrals()} verified {_plural(get_required_referrals(), _W_REFERRAL)}\nto unlock {SUBSCRIPTION_DAYS} days (3 months)\nof Login & Auto-Claim.', f'বন্ধু বট স্টার্ট করে\n{to_bn_digits(len(get_required_channels()))}টি চ্যানেলেই জয়েন করলে\nতবেই রেফারেল গণ্য হবে।\n{to_bn_digits(get_required_referrals())}টি ভেরিফাইড রেফার\nপূর্ণ হলেই {days_bn} দিনের (৩ মাস)\nলগইন ও অটো-ক্লেইম চালু হবে।')}</i>"
+        f"💡 <i>{_note}</i>"
     )
 
     try:
