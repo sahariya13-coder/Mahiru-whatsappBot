@@ -812,18 +812,32 @@ def verify_pending_referrals(ref_id=None, limit=None, force=False):
         return 0
     """Checks pending invited users who joined all channels without tapping Verify Joined."""
     pending = _claim_pending_ref_candidates(ref_id=ref_id, limit=limit, force=force)
-    credited = 0
-    for idx, (f_uid, f_name, f_uname) in enumerate(pending):
+    if not pending:
+        return 0
+    # Refresh click-e edit atke jeto (Msk 2026-12-20): sorbochcho 20 jon
+    # pending x 2 channel sequential get_chat_member -- edit ashte
+    # onek deri, mone hoto click-e kichui hoy na. Membership check
+    # parallel, credit sequential (lock thik thakbe).
+    def _check(row):
+        f_uid = int(row[0])
         try:
             joined, _st, api_err = check_user_channel_membership(f_uid, use_cache=False)
-            if joined and not api_err:
-                tg_obj = SimpleNamespace(first_name=f_name, username=f_uname) if (f_name or f_uname) else None
-                if finalize_pending_referral_if_verified(f_uid, tg_user=tg_obj):
-                    credited += 1
+            return row, bool(joined and not api_err)
         except Exception as e:
             logger.warning("verify_pending_referrals error for uid=%s: %s", f_uid, e)
-        if ref_id is None and idx + 1 < len(pending):
-            time.sleep(0.05)
+            return row, False
+    credited = 0
+    with ThreadPoolExecutor(max_workers=min(8, len(pending))) as pool:
+        results = list(pool.map(_check, pending))
+    for (f_uid, f_name, f_uname), joined in results:
+        if not joined:
+            continue
+        try:
+            tg_obj = SimpleNamespace(first_name=f_name, username=f_uname) if (f_name or f_uname) else None
+            if finalize_pending_referral_if_verified(int(f_uid), tg_user=tg_obj):
+                credited += 1
+        except Exception as e:
+            logger.warning("verify_pending_referrals credit error for uid=%s: %s", f_uid, e)
     return credited
 
 def check_user_channel_membership(user_id, use_cache=True):
@@ -842,12 +856,12 @@ def check_user_channel_membership(user_id, use_cache=True):
             if cached and cached[0] and now_ts < cached[1]:
                 return True, [], False
 
-    statuses = []
-    all_joined = True
-    api_error = False
-
-    for ch in get_required_channels():
+    # Channel check parallel (Msk 2026-12-20): update-er pore cache
+    # khali thakay /start-e 2 channel sequential check-e reply deri
+    # hoto. Ekshathe check, order thik thakbe.
+    def _check_channel(ch):
         joined = False
+        err = False
         try:
             member = bot.get_chat_member(ch["chat_id"], uid)
             status = getattr(member, "status", None)
@@ -861,21 +875,26 @@ def check_user_channel_membership(user_id, use_cache=True):
                 joined = False
             else:
                 logger.warning("Force-sub check failed for %s (uid=%s): %s", ch["chat_id"], uid, e)
-                api_error = True
+                err = True
         except Exception as e:
             logger.warning("Force-sub unexpected error for %s (uid=%s): %s", ch["chat_id"], uid, e)
-            api_error = True
+            err = True
+        return {
+            "chat_id": ch["chat_id"],
+            "url": ch["url"],
+            "title": ch["title"],
+            "joined": joined,
+        }, err
 
-        if not joined:
-            all_joined = False
-        statuses.append(
-            {
-                "chat_id": ch["chat_id"],
-                "url": ch["url"],
-                "title": ch["title"],
-                "joined": joined,
-            }
-        )
+    _chans = get_required_channels()
+    if len(_chans) > 1:
+        with ThreadPoolExecutor(max_workers=len(_chans)) as pool:
+            _results = list(pool.map(_check_channel, _chans))
+    else:
+        _results = [_check_channel(ch) for ch in _chans]
+    statuses = [s for s, _e in _results]
+    api_error = any(_e for _s, _e in _results)
+    all_joined = all(s["joined"] for s in statuses)
 
     with _FORCE_SUB_LOCK:
         if len(_FORCE_SUB_CACHE) > 2000:
@@ -1249,7 +1268,9 @@ class _RatePacer:
             time.sleep(delay)
 
 # Bounded worker threads for 256MB Fly.io container (uses TeleBot's per-thread session isolation)
-BOT_THREADS = max(1, min(25, int(os.environ.get("BOT_THREADS", "2").strip() or "2")))
+# 2 thread-e ekta slow handler (refresh verify/claim) /start-ke
+# queue-te atke dito (Msk 2026-12-20) -- IO-bound kaj, 4 thread safe.
+BOT_THREADS = max(1, min(25, int(os.environ.get("BOT_THREADS", "4").strip() or "4")))
 bot = telebot.TeleBot(BOT_TOKEN, num_threads=BOT_THREADS, parse_mode="HTML")
 app = Flask(__name__)
 
@@ -2228,8 +2249,12 @@ def _try_rich_card(chat_id, text, reply_markup=None, message_id=None, reply_to_m
             method = "editMessageText"; payload["message_id"] = message_id
         elif reply_to_message_id:
             payload["reply_parameters"] = {"message_id": reply_to_message_id}
-        r = requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/{method}",
-                          json=payload, timeout=20)
+        # Keep-alive session + chhoto timeout (Msk 2026-12-20): age
+        # prottek send/edit-e notun TLS connection ar 20s timeout --
+        # rich slow hole /start reply deri/nirob mone hoto, tarpor
+        # classic abar. Ekhon session reuse, 8s-e classic fallback.
+        r = get_api_session().post(f"https://api.telegram.org/bot{BOT_TOKEN}/{method}",
+                                   json=payload, timeout=(3, 8))
         data = r.json()
         if data.get("ok"):
             res = data.get("result") or {}
@@ -4982,7 +5007,7 @@ def logout_all_non_admin_users():
     logger.info("Reset non-admin sessions complete: cleared %d user(s); ADMIN_ID=%s preserved.", len(cleared_ids), ADMIN_ID)
     return len(cleared_ids)
 
-def show_referral_view(chat_id, user, message_id=None, gate_notice=False, expired_notice=False, reply_to_message_id=None):
+def show_referral_view(chat_id, user, message_id=None, gate_notice=False, expired_notice=False, reply_to_message_id=None, refreshed=False):
     uid = user["user_id"] if user else chat_id
     lang = get_user_lang(user)
     if not referral_enabled():
@@ -5058,6 +5083,13 @@ def show_referral_view(chat_id, user, message_id=None, gate_notice=False, expire
             for r in _rows
         )
         text += f"\n\n👥 <b>{L(lang, 'Your Invited Friends', 'আপনার ইনভাইট করা বন্ধুরা')}:</b>\n<blockquote>{_lst}</blockquote>"
+    if refreshed:
+        # Refresh click-e content ek-i thakle Telegram "message is not
+        # modified" dey, edit dekha jay na (Msk 2026-12-20). Updated
+        # somoy prottek refresh-e bodlay, tai edit chokhe pore.
+        _now = datetime.now(BST)
+        _stamp = _now.strftime("%d %b %Y, %I:%M:%S %p")
+        text += f"\n\n🔄 <b>{L(lang, 'Updated', 'আপডেট')}:</b> <code>{_stamp}</code>"
     markup = InlineKeyboardMarkup()
     markup.row(copy_btn("Link", ref_link))
     markup.row(pbtn(L(lang, "🚀 Share Referral Link", "🚀 রেফারেল লিংক শেয়ার করুন"), url=share_url, style="success"))
@@ -6273,11 +6305,7 @@ def handle_callbacks(call):
         render_view(call.message.chat.id, text, reply_markup=build_main_menu(user), message_id=call.message.message_id)
 
     elif data == "refer_menu":
-        _safe_answer()
-        try:
-            verify_pending_referrals(ref_id=user_id)
-        except Exception:
-            logger.exception("refer_menu verify failed uid=%s", user_id)
+        _safe_answer(L(lang, "Refreshing...", "রিফ্রেশ হচ্ছে..."))
         user = get_user(user_id)
         if not user:
             save_user(
@@ -6288,7 +6316,24 @@ def handle_callbacks(call):
             )
             user = get_user(user_id)
         try:
-            show_referral_view(call.message.chat.id, user, message_id=call.message.message_id)
+            # Age ek-i message edit (Updated somoy soho), verify
+            # background-e (Msk 2026-12-20): age verify shesh na hole
+            # edit asto na, Refresh click nirob mone hoto. Credit hole
+            # ek-i message abar edit hoye notun progress asbe.
+            show_referral_view(call.message.chat.id, user,
+                               message_id=call.message.message_id, refreshed=True)
+            _chat_id = call.message.chat.id
+            _msg_id = call.message.message_id
+            def _bg_verify():
+                try:
+                    if verify_pending_referrals(ref_id=user_id):
+                        fresh = get_user(user_id)
+                        if fresh:
+                            show_referral_view(_chat_id, fresh,
+                                               message_id=_msg_id, refreshed=True)
+                except Exception:
+                    logger.exception("refer_menu verify failed uid=%s", user_id)
+            threading.Thread(target=_bg_verify, daemon=True).start()
         except Exception:
             # Click-e page na asha cholbe na (live fail 2026-12-20):
             # error holeo ek-i message edit hoye refer page asbei.
