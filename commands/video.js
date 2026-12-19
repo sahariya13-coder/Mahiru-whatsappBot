@@ -25,7 +25,7 @@ function extractUrl(text) {
 }
 
 function formatInfo(video) {
-  return '🎬 *' + (video.title || 'YouTube Video') +
+  return '🎬 Downloading: *' + (video.title || 'YouTube Video') +
     '*\n⏱ Duration: ' + fmtDuration(video.timestamp || video.duration) +
     '\n👀 Views: ' + fmtViews(video.views ?? video.viewCount ?? video.view_count);
 }
@@ -266,11 +266,13 @@ async function videoCommand(sock, chatId, message) {
         await loading.set(20);
 
     await loading.set(15);
-    const dl = await resolveVideo(videoUrl, (bytes, total, part) => {
+    const stopBeat = loading.heartbeat();
+    let dl;
+    try { dl = await resolveVideo(videoUrl, (bytes, total, part) => {
         if (String(part).startsWith('stage:')) loading.set(Number(String(part).slice(6)));
         else if (part === 'audio') loading.setBytes(bytes, total, 80, 90);
         else loading.setBytes(bytes, total, 15, 80);
-    }, await isCookiesOwner(sock, chatId, message));
+    }, await isCookiesOwner(sock, chatId, message)); } finally { stopBeat(); }
     await loading.complete();
     const botName = settings.botName || 'Mahiru Shiina';
     const title = dl.title || preview.title || 'Video';

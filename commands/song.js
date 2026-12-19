@@ -176,7 +176,8 @@ async function songCommand(sock, chatId, message, commandText = '') {
     let own = null;
     try {
       await loading.set(50);
-      own = await downloadMedia(video.url, 'audio', { owner: await isCookiesOwner(sock, chatId, message) });
+      const stopBeat = loading.heartbeat();
+      try { own = await downloadMedia(video.url, 'audio', { owner: await isCookiesOwner(sock, chatId, message) }); } finally { stopBeat(); }
     } catch (error) {
       console.log('[song] Mahiru yt-dlp failed, bahirer API try:', error?.message || error);
     }
