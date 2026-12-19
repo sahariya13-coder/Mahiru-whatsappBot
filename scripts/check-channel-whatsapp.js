@@ -175,7 +175,12 @@ const cw = require('../lib/channelToWhatsApp');
     const m2 = cw.addMapping({ channelUsername: 'msknet0', groupJid: '111@g.us', groupName: 'Test Group' }, file2).mapping;
     const sent2 = [], relayed = [];
     let waSeq = 0;
-    const sock2 = { user: { id: '8801000000000:3@s.whatsapp.net' },
+    // Live obostha: bot-er LID-o ache, kintu group PN-addressed
+    // (member number diye dekha jay) — edit participant PN-i hote
+    // hobe, LID gele client melate pare na, duplicate file ase.
+    const sock2 = { user: { id: '8801000000000:3@s.whatsapp.net', lid: '999888777:3@lid' },
+        groupMetadata: async () => ({ addressingMode: 'pn', participants: [
+            { id: '8801000000000@s.whatsapp.net', lid: '999888777@lid' }] }),
         sendMessage: async (jid, payload) => {
             sent2.push([jid, payload]);
             const key = { remoteJid: jid, id: 'WA' + (++waSeq), fromMe: true };
@@ -263,6 +268,22 @@ const cw = require('../lib/channelToWhatsApp');
         assert.strictEqual(pm.key.remoteJid, '111@g.us');
         assert(pm.timestampMs > 0, 'edit timestampMs thakbe');
     }
+    // LID-addressed group-e participant LID-i jabe.
+    const lidRelay = [];
+    await cw.editWhatsAppPost(
+        { user: { id: '8801000000000:3@s.whatsapp.net', lid: '999888777:3@lid' },
+          groupMetadata: async () => ({ addressingMode: 'lid', participants: [
+              { id: '999888777@lid', phoneNumber: '8801000000000@s.whatsapp.net' }] }),
+          relayMessage: async (jid, msg) => { lidRelay.push(msg); } },
+        { groupJid: '222@g.us', waKey: { id: 'WA9', remoteJid: '222@g.us' },
+          sender: '8801000000000@s.whatsapp.net', senderLid: '999888777@lid',
+          mediaType: 'document',
+          proto: { documentMessage: { caption: 'purano caption', fileName: 'x.dark' } } },
+        'notun caption', { file: file2 });
+    assert.strictEqual(lidRelay[0].protocolMessage.key.participant, '999888777@lid',
+        'LID group-e participant LID: ' + JSON.stringify(lidRelay[0].protocolMessage.key));
+    assert.strictEqual(
+        lidRelay[0].protocolMessage.editedMessage.documentMessage.caption, 'notun caption');
     // caption chara album file edit -> skip, duplicate na
     const edNoText = await cw.processEditedChannelPost({ edited_channel_post: { message_id: 42, media_group_id: 'g1',
         chat: { id: -1001, username: 'msknet0' },
