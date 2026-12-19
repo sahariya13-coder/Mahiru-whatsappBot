@@ -1495,8 +1495,8 @@ async function extractPayloadFromMessage(sock, chatId, message, textRaw) {
                     return { finalText: '', abuseCheckText: '', isVoice: false, audioMood: '', isStickerOnly: false, imageObj: null, mediaKind: 'document', documentName, earlyDirectReply };
                 }
                 if (docRes.passAsMultimodal) {
-                    imageObj = { mimeType: 'application/pdf', base64: docBuf.toString('base64') };
-                    finalText = `[PDF ডকুমেন্ট "${documentName}" পাঠিয়েছে]${finalText ? ` প্রশ্ন: ${finalText}` : ' — পিডিএফটি পড়ে মূল তথ্য সংক্ষেপে বাংলায় বিশ্লেষণ করো।'}`;
+                    imageObj = { mimeType: docRes.mimeType || 'application/pdf', base64: docBuf.toString('base64') };
+                    finalText = `[ফাইল "${documentName}" পাঠিয়েছে]${finalText ? ` প্রশ্ন: ${finalText}` : ' — ফাইলটি পড়ে/দেখে মূল তথ্য সংক্ষেপে বাংলায় বিশ্লেষণ করো।'}`;
                 } else {
                     finalText = `[ডকুমেন্ট "${documentName}" পাঠিয়েছে]\n${finalText ? `প্রশ্ন: ${finalText}\n` : ''}ফাইলের বিষয়বস্তু:\n${docRes.text}\n\nউপরের ফাইলটি সংক্ষেপে ও নির্ভুলভাবে বিশ্লেষণ করো।`;
                 }
