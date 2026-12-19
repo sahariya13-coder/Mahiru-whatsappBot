@@ -5,12 +5,18 @@ const { fetchBuffer } = require('../lib/myfunc');
 async function imagineCommand(sock, chatId, message) {
     let loading = null;
     try {
-        // Get the prompt from the message
-        const prompt = message.message?.conversation?.trim() || 
-                      message.message?.extendedTextMessage?.text?.trim() || '';
-        
-        // Remove the command prefix and trim
-        const imagePrompt = prompt.slice(8).trim();
+        // Prompt: text, chobir caption, ba quoted chobi + prompt
+        // (Msk 2026-12-19: chobi diye prompt dile oi chobi onujayi
+        // notun chobi). Caption-e .imagine thakleo cholbe.
+        const inner = message.message?.ephemeralMessage?.message || message.message || {};
+        const prompt = inner.conversation?.trim() ||
+                      inner.extendedTextMessage?.text?.trim() ||
+                      inner.imageMessage?.caption?.trim() || '';
+        const imagePrompt = prompt.replace(/^\.(imagine|flux|dalle)\b/i, '').trim();
+        const quoted = inner.extendedTextMessage?.contextInfo?.quotedMessage;
+        const quotedInner = quoted?.ephemeralMessage?.message || quoted || {};
+        const sourceImageMsg = inner.imageMessage ? message
+            : (quotedInner.imageMessage ? { key: message.key, message: quoted } : null);
         
         if (!imagePrompt) {
             await sock.sendMessage(chatId, {
@@ -24,8 +30,28 @@ async function imagineCommand(sock, chatId, message) {
         loading = await startLoading(sock, chatId, { kind: 'AI Image', icon: '🎨', quoted: message });
         await loading.set(20);
 
+        // Chobi thakle age vision diye bornona, tarpor prompt miliye
+        // notun chobi (asol chobi edit na, bornona-vittik generate).
+        let basePrompt = imagePrompt;
+        if (sourceImageMsg) {
+            try {
+                let downloadMediaMessage = null;
+                try { ({ downloadMediaMessage } = require('@whiskeysockets/baileys')); }
+                catch { try { ({ downloadMediaMessage } = require('baileys')); } catch {} }
+                const buf = await downloadMediaMessage(sourceImageMsg, 'buffer', {},
+                    { logger: { info() {}, error() {}, warn() {}, debug() {}, trace() {}, child() { return this; } },
+                      reuploadRequest: sock?.updateMediaMessage });
+                const desc = await require('../lib/backupAI').chatWithBackupAI({
+                    text: 'Describe this image in English in one detailed sentence for image generation: subject, colors, style, background.',
+                    image: { data: buf, mimeType: (inner.imageMessage || quotedInner.imageMessage)?.mimetype || 'image/jpeg' }
+                });
+                if (desc) basePrompt = `${desc}. Change/apply: ${imagePrompt}`;
+                await loading.set(45);
+            } catch (e) { console.warn('[IMAGINE] source image describe fail:', e?.message || e); }
+        }
+
         // Enhance the prompt with quality keywords
-        const enhancedPrompt = enhancePrompt(imagePrompt);
+        const enhancedPrompt = enhancePrompt(basePrompt);
 
         // Make API request
         const response = await axios.get(`https://shizoapi.onrender.com/api/ai/imagine?apikey=shizo&query=${encodeURIComponent(enhancedPrompt)}`, {
