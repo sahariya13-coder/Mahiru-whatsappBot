@@ -324,7 +324,10 @@ const settings = {
     bannerImageUrl: envStr('BANNER_IMAGE_URL', ''),
 
     // --- কোর বট সেটিংস (২৫৬MB ক্লাউড অপটিমাইজড) ---
-    prefix: envStr('BOT_PREFIX', '.'),
+    // Prefix ekhon per-bot data file theke ashe (lib/prefix.js,
+    // .prefix command); niche getter bosano ache. BOT_PREFIX env
+    // shudhu file na thakle default.
+    prefix: '.',
     timezone: envStr('BOT_TIMEZONE', 'Asia/Dhaka'),
     commandMode: envStr('COMMAND_MODE', 'public'),
     maxStoreMessages: envNum('MAX_STORE_MESSAGES', 20, { min: 5, max: 40 }),
@@ -679,6 +682,16 @@ Object.defineProperties(settings, {
     ownerNumber: { value: BOT_OWNER_NUMBER, writable: false, configurable: false, enumerable: true },
     ownerLid: { value: BOT_OWNER_LID, writable: false, configurable: false, enumerable: true },
     superOwnerNumbers: { value: Object.freeze([BOT_OWNER_NUMBER]), writable: false, configurable: false, enumerable: true }
+});
+
+// settings.prefix sob jaygay (menu/help/button id) bortoman
+// bot-er prefix-i dekhabe — main/sub/prottek sub-bot alada.
+Object.defineProperty(settings, 'prefix', {
+    enumerable: true,
+    configurable: true,
+    get() {
+        try { return require('./lib/prefix').getPrefix(); } catch { return '.'; }
+    }
 });
 
 module.exports = settings;

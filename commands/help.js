@@ -130,6 +130,7 @@ const MENU_CATEGORIES = Object.freeze({
         subtitle: 'শুধু Bot Owner • Private Owner controls',
         commands: [
             { cmd: 'adm add / del / list / status / purge', run: 'adm list', desc: 'Owner-only Sudo কন্ট্রোল' },
+            { cmd: 'prefix <চিহ্ন>', run: 'prefix', desc: 'কমান্ড Prefix বদলানো (যেমন prefix !) — main/sub আলাদা' },
             { cmd: 'tempadmin add / del / list <সময়>', run: 'tempadmin list', desc: 'Temporary Admin — শুধু Bot admin (group admin না), সময় মনমতো (30m/3h/1d/7d), মেয়াদ শেষে auto remove + alert; Telegram Owner Commands থেকেও control' },
             { cmd: 'chatbot on / off / status', run: 'chatbot toggle', desc: 'Mahiru AI কন্ট্রোল' },
             { cmd: 'payverify (payment screenshot-এ reply)', desc: 'Payment Screenshot Verify — amount/TrxID format+duplicate, Approve তুমিই' },
@@ -323,6 +324,7 @@ const SUB_CONTROL_CATEGORY = {
     commands: [
         { cmd: 'chatbot on / off / status', run: 'chatbot status', desc: 'নিজের Bot-এর AI Reply কন্ট্রোল' },
         { cmd: 'mode public / private', run: 'mode', desc: 'নিজের Bot-এর Group/Inbox Mode' },
+        { cmd: 'prefix <চিহ্ন>', run: 'prefix', desc: 'নিজের Bot-এর কমান্ড Prefix বদলানো (শুধু মালিক)' },
         { cmd: 'anticall / pmblocker / antidelete / antiedit', run: 'anticall status', desc: 'কল ও ইনবক্স সুরক্ষা' },
         { cmd: 'autoread / autotyping / autostatus', run: 'autoread status', desc: 'অটোমেশন কন্ট্রোল' },
         { cmd: 'pairmode web / android', run: 'pairmode status', desc: 'নিজের Bot-এর Pairing Mode' },

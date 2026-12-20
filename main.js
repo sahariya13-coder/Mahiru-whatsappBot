@@ -622,9 +622,41 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
             interactiveCommand ||
             '';
 
+        // Command prefix (Msk 2026-12-20): prottek bot-er prefix
+        // alada (.prefix command, lib/prefix.js). Notun prefix diye
+        // asha typed command/button id bhitore '.' roope normalize
+        // hoy, tai sob routing/button ager motoi chole. Typed
+        // purono '.' command prefix bodlanor por ar cholbe na
+        // (button tap-er internal id cholbe — purono card-o kaj korbe).
+        const prefixLib = require('./lib/prefix');
+        const fromButtonTap = Boolean(
+            unwrappedMessage?.buttonsResponseMessage?.selectedButtonId ||
+            unwrappedMessage?.templateButtonReplyMessage?.selectedId ||
+            unwrappedMessage?.listResponseMessage?.singleSelectReply?.selectedRowId ||
+            interactiveCommand);
+        if (!fromButtonTap && !privateBlocked && prefixLib.isOldPrefixCommand(rawText)) {
+            if (senderIsOwnerOrSudo || message.key.fromMe) {
+                const cur = prefixLib.getPrefix();
+                await sock.sendMessage(chatId, {
+                    text: `⌨️ এখন Prefix *${cur}* — কমান্ড এভাবে লিখুন: *${cur}${String(rawText).trim().slice(1).split(/\s+/)[0]}*\nশুধু *prefix* লিখলেই বর্তমান Prefix দেখাবে।`
+                }, { quoted: message });
+            }
+            return;
+        }
+        rawText = prefixLib.toInternal(rawText);
+
         let userMessage = String(rawText || '').toLowerCase().replace(/\.\s+/g, '.').trim();
 
         console.log('[INCOMING] stage=reached-handler group=' + isGroup + ' privateBlocked=' + privateBlocked + ' hasText=' + !!rawText);
+
+        // Prefix bhule gele ferot ashar poth: prefix chhara shudhu
+        // `prefix` likhlei bortoman prefix card (step-flow answer
+        // hole na — tokhon oi flow-er uttor-i age).
+        if (!privateBlocked && userMessage === 'prefix' &&
+            !require('./lib/stepFlow').hasPending(chatId, senderId)) {
+            await require('./commands/prefix')(sock, chatId, message, '', false);
+            return;
+        }
         // Copy visible fallback tap (via none LID): token millei
         // code alada plain message-e, long-press copy. Private
         // mode-eo cholbe — button-ta bot-i oi chat-e pathaise.
@@ -1197,8 +1229,8 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
             try {
                 const transcript = await transcribeAudio(incomingAudio);
                 if (!transcript) throw new Error('Empty voice transcription');
-                rawText = transcript;
-                userMessage = transcript.toLowerCase().replace(/\.\s+/g, '.').trim();
+                rawText = require('./lib/prefix').toInternal(transcript);
+                userMessage = rawText.toLowerCase().replace(/\.\s+/g, '.').trim();
                 console.log('🎙️ Voice transcribed:', transcript.slice(0, 160));
                 const spokenCommand = await convertSpokenCommandToBotCommand(transcript, {
                     chatId,
@@ -1762,6 +1794,18 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
         }
 
         switch (true) {
+            case /^\.prefix(?:\s|$)/i.test(rawText.trim()): {
+                // Main-e Bot Owner/Sudo, sub-e shudhu sub-owner
+                // (paired number/fromMe) prefix bodlate parbe.
+                const isSubSock = sock?.__mahiruBotKind === 'sub';
+                const canChange = Boolean(message.key.fromMe) || (isSubSock
+                    ? require('./lib/subSudo').isSubBotOwnerSender(sock, message, senderId)
+                    : senderIsOwnerOrSudo);
+                const arg = rawText.trim().split(/\s+/).slice(1).join(' ');
+                await require('./commands/prefix')(sock, chatId, message, arg, canChange);
+                commandExecuted = true;
+                break;
+            }
             case /^(?:\.takeover|\.tk)(?:\s|$)/i.test(rawText.trim()): {
                 const botOwner = message.key.fromMe || await isOwnerOrSudo.isBotOwner(senderId, sock, chatId, message);
                 await takeoverControl.handleTakeoverCommand(
