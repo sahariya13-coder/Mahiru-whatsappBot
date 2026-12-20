@@ -439,7 +439,12 @@ async function handleMessages(sock, messageUpdate, printLog) {
         const inner = first?.message?.ephemeralMessage?.message || first?.message;
         const text = inner?.conversation || inner?.extendedTextMessage?.text ||
             inner?.imageMessage?.caption || inner?.videoMessage?.caption ||
-            inner?.documentMessage?.caption || '';
+            inner?.documentMessage?.caption ||
+            inner?.buttonsResponseMessage?.selectedButtonId ||
+            inner?.templateButtonReplyMessage?.selectedId ||
+            inner?.listResponseMessage?.singleSelectReply?.selectedRowId ||
+            extractInteractiveCommand(first) ||
+            extractInteractiveCommand({ message: inner }) || '';
         const { isHeavyCommand, queuedMedia } = require('./lib/mediaQueue');
         if (!chatId || chatId === 'status@broadcast' || !isHeavyCommand(text)) return run();
         let mode = 'on';
@@ -2672,7 +2677,7 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
             }
 
             case userMessage === '.news':
-                await newsCommand(sock, chatId);
+                await newsCommand(sock, chatId, message);
                 break;
 
             case userMessage.startsWith('.ttt') || userMessage.startsWith('.tictactoe'): {
@@ -2704,7 +2709,7 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                 break;
             }
 
-            case userMessage.startsWith('.guess'): {
+            case userMessage === '.guess' || userMessage.startsWith('.guess '): {
                 const guessedLetter = userMessage.trim().split(/\s+/)[1];
                 if (guessedLetter) {
                     await guessLetter(sock, chatId, guessedLetter, { senderJid: senderId, quoted: message });
@@ -2753,7 +2758,7 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                 await lyricsCommand(sock, chatId, songTitle, message);
                 break;
             }
-            case userMessage.startsWith('.simp'): {
+            case userMessage === '.simp' || userMessage.startsWith('.simp '): {
                 const quotedMsg = message.message?.extendedTextMessage?.contextInfo?.quotedMessage;
                 const mentionedJid = message.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
                 await simpCommand(sock, chatId, quotedMsg, mentionedJid, senderId);
@@ -2771,7 +2776,7 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                 await dareCommand(sock, chatId, message, { args: userMessage.trim().split(/\s+/).slice(1) });
                 break;
 
-            case userMessage.startsWith('.truth'):
+            case userMessage === '.truth' || userMessage.startsWith('.truth '):
                 await truthCommand(sock, chatId, message, { args: userMessage.trim().split(/\s+/).slice(1) });
                 break;
 
@@ -3613,7 +3618,7 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                 commandExecuted = true;
                 break;
 
-            case userMessage.startsWith('.update'): {
+            case userMessage === '.update' || userMessage.startsWith('.update '): {
                 const parts = rawText.trim().split(/\s+/);
                 const zipArg = parts[1] === 'public' ? 'public' : (parts[1] === 'private' ? 'private' : (parts[1] && parts[1].startsWith('http') ? parts[1] : ''));
                 await updateCommand(sock, chatId, message, zipArg);
@@ -3634,6 +3639,22 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                 break;
 
             default:
+                // Dynamic command (.dcmd add) asole execute hobe
+                if (userMessage.startsWith('.')) {
+                    try {
+                        const dynOwner = message.key.fromMe ||
+                            await isOwnerOrSudo.isBotOwner(senderId, sock, chatId, message).catch(() => false);
+                        const dyn = await require('./lib/dynamicCommands').tryExecuteDynamicCommand({
+                            rawText, chatId, isGroup, isOwner: Boolean(dynOwner),
+                            pushName: message.pushName || ''
+                        });
+                        if (dyn?.handled) {
+                            if (dyn.reply) await sock.sendMessage(chatId, { text: dyn.reply }, { quoted: message });
+                            commandExecuted = true;
+                            break;
+                        }
+                    } catch (e) { console.error('[DCMD] execute failed:', e?.message || e); }
+                }
                 if (!isGroup && userMessage.startsWith('.')) {
                     try {
                         const configuredOwner = message.key.fromMe ||
@@ -4065,7 +4086,7 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
             ]);
             // Join notice-er sathei history gelo kina (Msk 2026-12-17)
             try {
-                if ((actionName === 'add' || actionName === 'invite') && source !== 'groups.upsert'
+                if ((actionName === 'add' || actionName === 'invite' || source === 'groups.upsert')
                     && require('./lib/telegramExtra').getJoinLeaveLog()) {
                     let gName = String(eventGroupName || '').trim();
                     if (!gName) { try { gName = (await sock.groupMetadata(id))?.subject || 'Group'; } catch { gName = 'Group'; } }

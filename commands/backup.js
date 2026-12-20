@@ -10,6 +10,7 @@ const settings = require('../settings');
 const { startLoading } = require('../lib/loadingCard');
 const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
 const { sendToBotInboxAndOwner, notifyOwner } = require('../lib/ownerNotify');
+const { formatDhaka } = require('../lib/timeFormat');
 
 const ROOT = path.resolve(__dirname, '..');
 const DATA_DIR = path.join(ROOT, 'data');
@@ -29,7 +30,6 @@ async function isOwnerMessage(senderId, message, sock, chatId) {
     if (message?.key?.fromMe) return true;
     try {
         return await require('../lib/isOwner').isConfiguredOwner(senderId, sock, chatId, message);
-const { formatDhaka, formatDhakaTime } = require('../lib/timeFormat');
     } catch (error) {
         console.error('[BACKUP] Owner verification failed:', error.message);
         return false;
@@ -267,12 +267,12 @@ async function handleBackupMessage(sock, message, chatId, senderId, rawText) {
             loading = await startLoading(sock, chatId, { kind: 'Backup File', icon: '💾', quoted: message });
         await loading.set(20);
             const result = await sendBackup(sock, null, 'ম্যানুয়াল');
-            await loading.complete();
-            await loading.remove();
             await sock.sendMessage(chatId, {
                 text: 'Backup Owner-এর WhatsApp-এ পাঠানো হয়েছে।\nFile: ' + result.fileName +
                     '\nSize: ' + (result.size / 1024 / 1024).toFixed(2) + ' MB'
             }, { quoted: message });
+            await loading.complete();
+            await loading.remove();
         } catch (error) {
             console.error('[BACKUP] Manual backup failed:', error);
             if (loading && await loading.fail('ব্যাকআপ তৈরি বা পাঠানো যায়নি: ' + error.message)) return true;
@@ -292,12 +292,13 @@ async function handleBackupMessage(sock, message, chatId, senderId, rawText) {
         const compressed = await downloadDocument(document);
         const payload = require('../lib/backupFormats').parsePlainBackup(compressed);
         writeRestoreFiles(payload);
-        await loading.complete();
-        await loading.remove();
         await sock.sendMessage(chatId, {
-            text: '✅ রিস্টোর সফল হয়েছে।\nব্যাকআপের তারিখ: ' + (payload.createdAt || 'Unknown') +
+            text: '✅ রিস্টোর সফল হয়েছে।\nব্যাকআপের তারিখ: ' +
+                (payload.createdAt ? formatDhaka(payload.createdAt) : 'জানা নেই') +
                 '\nনিরাপদে Restore সম্পন্ন করতে বট Restart হচ্ছে।'
         }, { quoted: message });
+        await loading.complete();
+        await loading.remove();
         // Hosts do not auto-restart a clean exit: spawn replacement first.
         setTimeout(() => { try { require('../lib/selfRestart').selfRestart({ reason: 'backup-restore' }); } catch { process.exit(0); } }, 1000);
     } catch (error) {

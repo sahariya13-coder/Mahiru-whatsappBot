@@ -16,7 +16,7 @@ assert.ok(cb.includes('memoryEngineMod.setGlobalBotEnabled(botConfig.globalEnabl
 // isChatDisabled global double-gate na (desync-e inbox atke jeto)
 assert.ok(cb.includes("st.reason !== 'global_off'"), 'global_off double-gate na');
 // Skip reason log (silent fail na)
-for (const marker of ['chatbot global OFF', 'per-chat OFF/paused', 'rate limit']) {
+for (const marker of ['Skipped: chatbot OFF', 'per-chat OFF/paused', 'rate limit']) {
     assert.ok(cb.includes(marker), 'skip log: ' + marker);
 }
 // AI error owner Telegram notice, throttled

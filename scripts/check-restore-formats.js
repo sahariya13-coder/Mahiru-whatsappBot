@@ -8,6 +8,12 @@ const os = require('os');
 const path = require('path');
 const zlib = require('zlib');
 
+const Module = require('module');
+const origLoad = Module._load;
+Module._load = function (req, ...rest) {
+    if (req === '@whiskeysockets/baileys') return {};
+    return origLoad.call(this, req, ...rest);
+};
 const bf = require('../lib/backupFormats');
 const ub = require('../lib/userBotBackup');
 

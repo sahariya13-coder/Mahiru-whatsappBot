@@ -122,7 +122,8 @@ async function emojimixCommand(sock, chatId, msg) {
         await loading.set(20);
         const imageBuffer = await fetchEmojiMixImage(emoji1, emoji2);
         if (!imageBuffer) {
-            await loading.fail('এই দুটি ইমোজি মিক্স করা যাচ্ছে না! অন্য দুটি সাধারণ ইমোজি দিয়ে চেষ্টা করুন।');
+            if (!(await loading.fail('এই দুটি ইমোজি মিক্স করা যাচ্ছে না! অন্য দুটি সাধারণ ইমোজি দিয়ে চেষ্টা করুন।')))
+                await sock.sendMessage(chatId, { text: '❌ এই দুটি ইমোজি মিক্স করা যাচ্ছে না! অন্য দুটি সাধারণ ইমোজি দিয়ে চেষ্টা করুন।' }, { quoted: msg });
             return;
         }
 

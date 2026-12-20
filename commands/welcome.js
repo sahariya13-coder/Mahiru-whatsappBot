@@ -227,9 +227,12 @@ async function handleJoinEvent(sock, id, participants) {
             // @<lid> token render as a real name tag.
             // phone JID mention na — number render hote pare
             try {
+                const imageBuffer = await welcomeImageBuffer(sock, id).catch(() => null);
                 const sent = await sendInteractiveCard(sock, id, {
                     body: finalMessage,
                     mentions,
+                    headerType: imageBuffer ? 'image' : 'none',
+                    imageBuffer,
                     buttons: [{ text: '📜 Group Rules', id: '.rules', type: 'quick_reply' }],
                 });
                 console.log(`[WELCOME] sent to ${id} for ${mentionJid} via ${sent?.mode || 'interactive'}`);

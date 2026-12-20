@@ -30,7 +30,8 @@ async function spotifyCommand(sock, chatId, message) {
         const r = data.result;
         const audioUrl = r.audio;
         if (!audioUrl) {
-            await loading.fail('এই অনুসন্ধানে ডাউনলোডযোগ্য অডিও পাওয়া যায়নি।');
+            if (!(await loading.fail('এই অনুসন্ধানে ডাউনলোডযোগ্য অডিও পাওয়া যায়নি।')))
+                await sock.sendMessage(chatId, { text: '❌ এই অনুসন্ধানে ডাউনলোডযোগ্য অডিও পাওয়া যায়নি।' }, { quoted: message });
             return;
         }
 

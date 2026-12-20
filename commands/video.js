@@ -260,7 +260,6 @@ async function videoCommand(sock, chatId, message) {
     });
         await loading.set(20);
 
-    await loading.set(15);
     const stopBeat = loading.heartbeat();
     let dl;
     try { dl = await resolveVideo(videoUrl, (bytes, total, part) => {

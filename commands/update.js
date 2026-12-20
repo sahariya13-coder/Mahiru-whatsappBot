@@ -516,29 +516,42 @@ async function updateCommand(sock, chatId, message, zipOverride) {
     // ar setai notun status message hoye jay.
     let statusKey = null;
     let statusStarted = false;
-    const stage = async (text, pct = null, label = null) => {
-        if (pct != null) text = text + '\n\n' + loadingText('Update', pct, '🔄', label || 'হচ্ছে...');
-        if (statusStarted) {
-            try {
-                const edited = await sock.sendMessage(chatId,
-                    { text, edit: statusKey || { remoteJid: chatId, fromMe: true } });
-                if (edited?.key) statusKey = edited.key;
-                return edited;
-            } catch { /* edit fail: niche fresh, status hariye jabe na */ }
-        }
-        const sent = await sock.sendMessage(chatId, { text }, { quoted: message });
-        statusStarted = true;
-        statusKey = sent?.key || statusKey;
-        return sent;
+    // Stage edit serial: progress callback await na holeo purano
+    // shotangsho notun stage-er upor bosbe na.
+    let stageChain = Promise.resolve();
+    const stage = (text, pct = null, label = null) => {
+        const runStage = async () => {
+            if (pct != null) text = text + '\n\n' + loadingText('Update', pct, '🔄', label || 'হচ্ছে...');
+            if (statusStarted && statusKey?.id) {
+                try {
+                    const edited = await sock.sendMessage(chatId,
+                        { text, edit: statusKey });
+                    if (edited?.key) statusKey = edited.key;
+                    return edited;
+                } catch {
+                    // Edit fail: purano loading delete kore fresh,
+                    // naile 2ta loading card roye jay.
+                    try {
+                        await sock.sendMessage(chatId, { delete: { remoteJid: chatId, fromMe: true, id: statusKey.id } });
+                    } catch {}
+                }
+            }
+            const sent = await sock.sendMessage(chatId, { text }, { quoted: message });
+            statusStarted = true;
+            statusKey = sent?.key || statusKey;
+            return sent;
+        };
+        stageChain = stageChain.then(runStage, runStage);
+        return stageChain;
     };
     try {
         await stage('💾 Update-এর আগে backup check হচ্ছে (automatic backup file দিনে একবারই আসে)…', 5, 'backup check হচ্ছে...');
         const preBackup = await backupBeforeUpdate();
         await stage(preBackup.skipped
-            ? '✅ আজকের automatic backup file আগেই পাঠানো হইছে — আবার পাঠানো হলো না। 🔄 বট আপডেট হচ্ছে, অপেক্ষা করুন…'
-            : `✅ Pre-update backup Telegram-এ পাঠানো হইছে (${preBackup.fileName})। 🔄 বট আপডেট হচ্ছে, অপেক্ষা করুন…`, 15, 'update শুরু হচ্ছে...');
+            ? '✅ আজকের automatic backup file আগেই পাঠানো হইছে — আবার পাঠানো হলো না। 🔄 বট আপডেট হচ্ছে…'
+            : `✅ Pre-update backup Telegram-এ পাঠানো হইছে (${preBackup.fileName})। 🔄 বট আপডেট হচ্ছে…`, 15, 'update শুরু হচ্ছে...');
         if (zipOverride === 'public' && await hasGitRepo()) {
-            const { oldRev, newRev, alreadyUpToDate, commits, files, localBackup } = await updateViaGit((pct, label) => stage('🔄 বট আপডেট হচ্ছে, অপেক্ষা করুন…', pct, label).catch(() => {}));
+            const { oldRev, newRev, alreadyUpToDate, commits, files, localBackup } = await updateViaGit((pct, label) => stage('🔄 বট আপডেট হচ্ছে…', pct, label).catch(() => {}));
             if (localBackup) {
                 await stage(
                     '🛡️ Local পরিবর্তিত file auto-backup করা হয়েছে, তারপর update চলছে।\n' +
@@ -548,13 +561,13 @@ async function updateCommand(sock, chatId, message, zipOverride) {
             }
             const summary = alreadyUpToDate ? `✅ Already up to date: ${newRev}` : `✅ Updated to ${newRev}`;
             console.log('[update] summary generated');
-            await stage('📦 নতুন package install হচ্ছে, অপেক্ষা করুন…', 90, 'package install হচ্ছে...');
+            await stage(summary + '\n📦 নতুন package install হচ্ছে…', 90, 'package install হচ্ছে...');
             await run('npm install --legacy-peer-deps --no-audit --no-fund');
         } else {
-            const { copiedFiles } = await updateViaZip(sock, chatId, message, zipOverride, (pct, label) => stage('🔄 বট আপডেট হচ্ছে, অপেক্ষা করুন…', pct, label).catch(() => {}));
+            const { copiedFiles } = await updateViaZip(sock, chatId, message, zipOverride, (pct, label) => stage('🔄 বট আপডেট হচ্ছে…', pct, label).catch(() => {}));
             // ZIP update-eo npm install lagbe: package bodlaile
             // install na hoile restart-e require fail koira crash.
-            await stage('📦 নতুন package install হচ্ছে, অপেক্ষা করুন…', 90, 'package install হচ্ছে...');
+            await stage('📦 নতুন package install হচ্ছে…', 90, 'package install হচ্ছে...');
             await run('npm install --legacy-peer-deps --no-audit --no-fund');
         }
         try {

@@ -199,7 +199,8 @@ async function igsCommand(sock, chatId, message, crop = false) {
         await loading.set(20);
         const downloadData = await igdl(urlMatch[0]).catch(() => null);
         if (!downloadData || !downloadData.data) {
-            await loading.fail('Instagram লিংক থেকে মিডিয়া আনা যায়নি।');
+            if (!(await loading.fail('Instagram লিংক থেকে মিডিয়া আনা যায়নি।')))
+                await sock.sendMessage(chatId, { text: '❌ Instagram লিংক থেকে মিডিয়া আনা যায়নি।' }, { quoted: message });
             return;
         }
         // Raw items
@@ -214,11 +215,11 @@ async function igsCommand(sock, chatId, message, crop = false) {
             }
         }
         if (items.length === 0) {
-            await loading.fail('দেওয়া লিংকে কোনো মিডিয়া পাওয়া যায়নি।');
+            if (!(await loading.fail('দেওয়া লিংকে কোনো মিডিয়া পাওয়া যায়নি।')))
+                await sock.sendMessage(chatId, { text: '❌ দেওয়া লিংকে কোনো মিডিয়া পাওয়া যায়নি।' }, { quoted: message });
             return;
         }
 
-        await loading.set(15);
         // Process up to 10 media items to avoid spam/timeouts
         const maxItems = Math.min(items.length, 10);
         const seenHashes = new Set();

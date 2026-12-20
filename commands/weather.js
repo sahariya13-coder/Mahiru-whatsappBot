@@ -1,4 +1,5 @@
 const axios = require('axios');
+const { startLoading } = require('../lib/loadingCard');
 
 const http = axios.create({
     timeout: 12000,
@@ -39,6 +40,7 @@ const WEATHER_CODES = {
 };
 
 module.exports = async function (sock, chatId, message, city) {
+    let loading = null;
     try {
         const cityName = String(city || '').trim();
 
@@ -51,6 +53,7 @@ module.exports = async function (sock, chatId, message, city) {
             return;
         }
 
+        loading = await startLoading(sock, chatId, { kind: 'Weather', icon: '🌦️', quoted: message }).catch(() => null);
         // Open-Meteo geocoding is free and does not require an API key.
         const geoResponse = await http.get(
             'https://geocoding-api.open-meteo.com/v1/search',
@@ -67,11 +70,12 @@ module.exports = async function (sock, chatId, message, city) {
         const place = geoResponse.data?.results?.[0];
 
         if (!place) {
-            await sock.sendMessage(
-                chatId,
-                { text: 'শহরটি খুঁজে পাওয়া যায়নি। ইংরেজি বানানে শহরের নাম লিখুন।' },
-                { quoted: message }
-            );
+            if (!(loading && await loading.fail('শহরটি খুঁজে পাওয়া যায়নি। ইংরেজি বানানে শহরের নাম লিখুন।').catch(() => false)))
+                await sock.sendMessage(
+                    chatId,
+                    { text: '❌ শহরটি খুঁজে পাওয়া যায়নি। ইংরেজি বানানে শহরের নাম লিখুন।' },
+                    { quoted: message }
+                );
             return;
         }
 
@@ -113,6 +117,7 @@ module.exports = async function (sock, chatId, message, city) {
         ].join('\n');
 
         await sock.sendMessage(chatId, { text: weatherText }, { quoted: message });
+        if (loading) { await loading.complete().catch(() => {}); await loading.remove().catch(() => {}); }
     } catch (error) {
         const status = error.response?.status;
         const providerMessage = error.response?.data?.reason || error.response?.data?.message;
@@ -133,7 +138,8 @@ module.exports = async function (sock, chatId, message, city) {
         }
 
         try {
-            await sock.sendMessage(chatId, { text: userMessage }, { quoted: message });
+            if (!(loading && await loading.fail(userMessage).catch(() => false)))
+                await sock.sendMessage(chatId, { text: '❌ ' + userMessage }, { quoted: message });
         } catch (sendError) {
             console.error('[WEATHER] Failed to send error message:', sendError.message);
         }

@@ -90,7 +90,10 @@ function fakeHost() {
         subAdmins: {},
     };
     const cb = (data, from = 111) => ({ callback_query: { id: 'cb' + Math.random(), from: { id: from }, data, message: { message_id: 5, chat: { id: from, type: 'private' } } } });
-    const buttonsOf = () => sent.flatMap(x => (x.body.reply_markup?.inline_keyboard || []).flat()).map(b => b.callback_data + '|' + b.text);
+    const buttonsOf = () => [
+        ...sent.flatMap(x => (x.body.reply_markup?.inline_keyboard || []).flat()).map(b => b.callback_data + '|' + b.text),
+        ...sent.flatMap(x => [...String(x.body.rich_message?.html || x.body.text || '').matchAll(/data="([^"]+)"/g)].map(m => m[1] + '|rich')),
+    ];
 
     let r = await tc.handleTelegramUpdate(cb('backup'), baseDeps);
     assert.strictEqual(r.action, 'backup-menu');
@@ -119,7 +122,8 @@ function fakeHost() {
     // Guest: no backup at all, no Main/Sub labels.
     sent.length = 0;
     r = await tc.handleTelegramUpdate(cb('backup', 333), baseDeps);
-    assert.strictEqual(r.action, 'guest-denied');
+    assert.strictEqual(r.action, 'subbot-type-number-prompt');
+    assert.ok(!buttonsOf().some(b => b.startsWith('backup_full|')), 'guest must NOT see Full');
     assert.ok(!JSON.stringify(sent).includes('Full Backup'), 'guest sees no full backup');
 
     console.log('check-full-backup OK');

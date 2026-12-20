@@ -14,7 +14,7 @@ const inboxCard = tc0.buildAiReplyNotice({
 });
 assert.ok(inboxCard.includes('AI Reply'));
 assert.ok(inboxCard.includes('@Rahim') && inboxCard.includes('kemon acho?') && inboxCard.includes('Alhamdulillah'));
-assert.ok(/14\/12\/2026, 5:00 PM/.test(inboxCard), 'Dhaka 12h single line: ' + inboxCard);
+assert.ok(/14 Dec 2026, 5:00 PM/.test(inboxCard), 'Dhaka 12h single line: ' + inboxCard);
 const groupCard = tc0.buildAiReplyNotice({
     isGroup: true, groupName: 'LM Discussion', senderName: '8801300000000',
     userText: 'mahiru hi', replyText: 'hello!', time: Date.UTC(2026, 11, 14, 11, 0)

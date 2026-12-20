@@ -353,6 +353,9 @@ try {
 } catch {}
 
 const pendingBatches = new Map();
+// Main/sub ek-i group-e thakle batch/queue mishe jabe na
+const batchKeyOf = (sock, chatId) =>
+    require('../lib/botScope').scopeOfSock(sock) + ':' + String(chatId);
 
 // voiceEngine.js-এর সাথে শেয়ার করা গ্লোবাল FFmpeg মিউটেক্স (২৫৬MB RAM-এ ডাবল FFmpeg OOM বন্ধ)
 function runWithSharedFfmpegLock(fn) {
@@ -1933,12 +1936,12 @@ async function runChatProcessing(sock, chatId, batch) {
 }
 
 function processBatchedMessages(sock, chatId, customBatch = null) {
-    const batch = customBatch || pendingBatches.get(chatId);
-    if (!customBatch) pendingBatches.delete(chatId);
+    const batch = customBatch || pendingBatches.get(batchKeyOf(sock, chatId));
+    if (!customBatch) pendingBatches.delete(batchKeyOf(sock, chatId));
     if (!batch || !batch.texts.length) return;
 
     const chatKey = getProfileKey(chatId, batch.senderId, batch.message);
-    enqueueChatTask(chatKey, () => runChatProcessing(sock, chatId, batch));
+    enqueueChatTask(batchKeyOf(sock, chatId) + ':' + chatKey, () => runChatProcessing(sock, chatId, batch));
 }
 
 async function handleChatbotResponse(sock, chatId, message, userMessage = '', senderId = '') {
@@ -1964,7 +1967,7 @@ async function handleChatbotResponse(sock, chatId, message, userMessage = '', se
                         return;
                     }
                     if (parsed.finalText) {
-                        enqueueChatTask('OWNER_SELF_CHAT', () => runChatProcessing(sock, chatId, {
+                        enqueueChatTask(batchKeyOf(sock, 'OWNER_SELF_CHAT'), () => runChatProcessing(sock, chatId, {
                             message, pushName: getIdentity().ownerName, senderId: chatId,
                             texts: [parsed.finalText], rawUserTexts: parsed.abuseCheckText ? [parsed.abuseCheckText] : [],
                             isVoiceInput: false, audioMood: '', isStickerOnly: false,
@@ -1998,7 +2001,7 @@ async function handleChatbotResponse(sock, chatId, message, userMessage = '', se
                 }
 
                 if (ownerCmdText) {
-                    enqueueChatTask('OWNER_SELF_CHAT', () =>
+                    enqueueChatTask(batchKeyOf(sock, 'OWNER_SELF_CHAT'), () =>
                         handleOwnerOmniCommand(sock, chatId, message, ownerCmdText, isVoiceCmd, {
                             skipOwnerAgentAI: Boolean(message?.__ownerAgentTried)
                         }),
@@ -2008,8 +2011,8 @@ async function handleChatbotResponse(sock, chatId, message, userMessage = '', se
                 return;
             }
 
-            const liveBatch = pendingBatches.get(chatId);
-            if (liveBatch) { clearTimeout(liveBatch.timer); pendingBatches.delete(chatId); }
+            const liveBatch = pendingBatches.get(batchKeyOf(sock, chatId));
+            if (liveBatch) { clearTimeout(liveBatch.timer); pendingBatches.delete(batchKeyOf(sock, chatId)); }
 
             if (textRaw && !textRaw.startsWith('.')) {
                 const contactRole = getContactRole(chatId, chatId, message);
@@ -2109,7 +2112,7 @@ async function handleChatbotResponse(sock, chatId, message, userMessage = '', se
             return;
         }
 
-        const existing = pendingBatches.get(chatId);
+        const existing = pendingBatches.get(batchKeyOf(sock, chatId));
         if (existing) {
             clearTimeout(existing.timer);
             if (existing.texts.length < MAX_BATCH_ITEMS) existing.texts.push(parsed.finalText);
@@ -2131,7 +2134,7 @@ async function handleChatbotResponse(sock, chatId, message, userMessage = '', se
             }
             const timer = setTimeout(() => processBatchedMessages(sock, chatId), DEBOUNCE_TEXT_MS);
             if (timer.unref) timer.unref();
-            pendingBatches.set(chatId, {
+            pendingBatches.set(batchKeyOf(sock, chatId), {
                 message, pushName: message?.pushName || '',
                 senderId: senderId || message?.key?.participant || chatId,
                 texts: [parsed.finalText], rawUserTexts: parsed.abuseCheckText ? [parsed.abuseCheckText] : [],
@@ -2433,9 +2436,9 @@ async function handleChatbotCommand(sock, chatId, message, match = '') {
                 headerType: 'location',
                 useVerifiedQuote: true,
                 buttons: [
-                    { text: 'STATUS 📊', id: `${p}mahiru status`, type: 'quick_reply' },
+                    { text: 'STATUS 📊', id: `${p}chatbot status`, type: 'quick_reply' },
                     { text: 'VOICE TEST 🎙️', id: `${p}v test`, type: 'quick_reply' },
-                    { text: 'RESET API 🔄', id: `${p}ra`, type: 'quick_reply' },
+                    { text: 'RESET API 🔄', id: `${p}resetapi`, type: 'quick_reply' },
                     { text: 'MAIN MENU 📚', id: `${p}menu`, type: 'quick_reply' }
                 ],
                 quoted: message

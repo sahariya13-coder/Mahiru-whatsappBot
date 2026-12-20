@@ -115,7 +115,12 @@ function mockSock({ metadataFails = false } = {}) {
         sock = mockSock({ metadataFails: true });
         await handleJoinEvent(sock, G, [{ id: '555555555555555@lid' }]);
         assert.strictEqual(sock.sent.length, 1, 'welcome sent despite metadata forbidden');
-        assert.ok((sock.sent[0].content.text || '').includes('@555555555555555'));
+        // Image header thakle welcome image caption-e jay, na thakle
+        // text-e — dui pothei notun member-er tag + real mention thakbe.
+        const body4 = sock.sent[0].content.text || sock.sent[0].content.caption || '';
+        assert.ok(body4.includes('@555555555555555'), 'tag in text/caption: ' + body4);
+        assert.ok((sock.sent[0].content.mentions || []).includes('555555555555555@lid'),
+            'real mention in text/caption path');
 
         // 5. Bot/owner self-join: no welcome.
         sock = mockSock();

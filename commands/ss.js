@@ -30,7 +30,7 @@ async function handleSsCommand(sock, chatId, message, match) {
         await loading.set(20);
         // Call the API
         const apiUrl = `https://api.siputzx.my.id/api/tools/ssweb?url=${encodeURIComponent(url)}&theme=light&device=desktop`;
-        const response = await fetch(apiUrl, { headers: { 'accept': '*/*' } });
+        const response = await fetch(apiUrl, { headers: { 'accept': '*/*' }, signal: AbortSignal.timeout(30000) });
         
         if (!response.ok) {
             throw new Error(`API responded with status: ${response.status}`);

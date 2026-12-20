@@ -90,7 +90,8 @@ async function urlCommand(sock, chatId, message) {
         }
 
         if (!url) {
-            await loading.fail('মিডিয়া আপলোড করা যায়নি।');
+            if (!(await loading.fail('মিডিয়া আপলোড করা যায়নি।')))
+                await sock.sendMessage(chatId, { text: '❌ মিডিয়া আপলোড করা যায়নি।' }, { quoted: message });
             return;
         }
 

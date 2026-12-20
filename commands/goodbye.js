@@ -8,25 +8,12 @@ const { formatUserLabel } = require('../lib/displayName');
 
 // Default goodbye message — matches the Bekar VPN screenshot format.
 // {user} = leaving member mention, {group} = group name,
-// {date} = DD/MM/YYYY, {time} = hh:MM:SS AM/PM, both in Asia/Dhaka time.
+// {date} = 20 Dec 2026, {time} = 5:30 PM, both Asia/Dhaka simple format.
 const DEFAULT_GOODBYE_MESSAGE = `GoodBye!! {user}\nSee You Soon...... 🙂\n\nDate and Time\n----------------\n{date} | {time}`;
 
 function getDhakaDateTime() {
-    const now = new Date();
-    const date = new Intl.DateTimeFormat('en-GB', {
-        timeZone: 'Asia/Dhaka',
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric'
-    }).format(now);
-    const time = new Intl.DateTimeFormat('en-US', {
-        timeZone: 'Asia/Dhaka',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: true, hourCycle: 'h12'
-    }).format(now);
-    return { date, time };
+    const { formatDhaka, formatDhakaTime } = require('../lib/timeFormat');
+    return { date: formatDhaka().split(',')[0], time: formatDhakaTime() };
 }
 
 function formatGoodbyeMessage(message, mentionTag, groupName, date, time) {

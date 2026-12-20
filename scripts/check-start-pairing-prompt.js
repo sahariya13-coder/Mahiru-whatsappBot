@@ -65,20 +65,20 @@ const stateBefore = fs.existsSync(stateFile) ? fs.readFileSync(stateFile) : null
     let r = await tc.handleTelegramUpdate(msg('/start', 111), deps);
     assert.strictEqual(r.action, 'menu');
     assert.ok(lastText().includes('pairing করতে হবে'), 'owner /start pairing prompt');
-    assert.ok(lastText().includes('"callback_data":"pair"'), 'Pair button ache');
+    assert.ok(lastText().includes('data=\\"pair\\"'), 'Pair button ache');
 
     // Owner /start, main connected: prompt/button nai
     sock = connectedSock;
     r = await tc.handleTelegramUpdate(msg('/start', 111), deps);
     assert.strictEqual(r.action, 'menu');
     assert.ok(!lastText().includes('pairing করতে হবে'), 'connected-e prompt nai');
-    assert.ok(!lastText().includes('"callback_data":"pair"'), 'connected-e Pair button nai');
+    assert.ok(!lastText().includes('data=\\"pair\\"'), 'connected-e Pair button nai');
 
     // Silent ON + disconnected sock: pairing chaibe na
     setMode('silent'); sock = null;
     r = await tc.handleTelegramUpdate(msg('/start', 111), deps);
     assert.ok(!lastText().includes('pairing করতে হবে'), 'silent-e prompt nai');
-    assert.ok(!lastText().includes('"callback_data":"pair"'), 'silent-e Pair button nai');
+    assert.ok(!lastText().includes('data=\\"pair\\"'), 'silent-e Pair button nai');
     setMode('on');
 
     // Sub-bot owner /start, nijer bot disconnected: Pair/Reconnect upore
@@ -88,8 +88,8 @@ const stateBefore = fs.existsSync(stateFile) ? fs.readFileSync(stateFile) : null
     assert.strictEqual(r.action, 'subctx-menu', 'sub owner /start: ' + r.action);
     assert.ok(lastText().includes('আবার pairing করতে হবে'), 'sub owner pairing prompt');
     assert.ok(lastText().includes('আমার Bot Pair করো'), 'amar bot pair button, Sub-Bot label na');
-    assert.ok(lastText().includes('"callback_data":"subpairmode:1"'), 'pair callback');
-    assert.ok(lastText().includes('"callback_data":"subrestart:1"'), 'reconnect callback');
+    assert.ok(lastText().includes('data=\\"subpairmode:1\\"'), 'pair callback');
+    assert.ok(lastText().includes('data=\\"subrestart:1\\"'), 'reconnect callback');
 
     // Sub-bot connected: prompt nai
     list = [{ slot: 1, status: 'connected', connected: true, mode: 'on', number: '', name: '' }];

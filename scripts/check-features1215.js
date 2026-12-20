@@ -55,10 +55,10 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
   for (const a of ['payverify', 'noteCommand', 'shadowIntercept', 'inboxchatbot', 'shouldNotifyNote']) assert(main.includes(a), 'main-e ' + a + ' nai');
   assert(/inboxChatbotOn/.test(read('commands/chatbot.js')), 'chatbot inbox gate nai');
   const tg = read('lib/telegramControl.js');
-  for (const a of ["'payments'", "'custnotes'", "'shadowadmin'", 'pay:', 'shadow:approve:', '24. 💳 Payment Verify', '25. 📝 Customer Note', '26. 👤 Shadow Admin', 'inboxchatbot', 'payverify-photo'])
+  for (const a of ["'payments'", "'custnotes'", "'shadowadmin'", 'pay:', 'shadow:approve:', '💳 Payment Verify', '📝 Customer Note', '👤 Shadow Admin', 'inboxchatbot', 'payverify-photo'])
     assert(tg.includes(a), 'telegram-e ' + a + ' nai');
   assert(/payverify/.test(read('commands/help.js')) && /shadowadmin/.test(read('commands/help.js')), 'WA Help nai');
-  assert(/payments:/.test(read('lib/telegramHelp.js')) && /24\. 💳/.test(read('lib/telegramHelp.js')), 'TG Help nai');
+  assert(/payments:/.test(read('lib/telegramHelp.js')) && /💳 Payment Verify/.test(read('lib/telegramHelp.js')), 'TG Help nai');
   // 16 Secret Plan Room na
   for (const file of ['lib/features1215.js', 'commands/features1215.js'])
     assert(!/secretplan|planroom/i.test(read(file)), file + '-e 16 roye geche');

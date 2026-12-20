@@ -12,7 +12,7 @@ must(tc,'buildStartStatusText','start status');must(tc,'buildStartSubStatusText'
 mustNot(tc,'<blockquote expandable>','blockquote expandable');
 mustNot(tc,"expandRow('statusfull')",'expand button');mustNot(tc,'⬆️ Collapse','collapse button');
 mustNot(tc,"chips: { Bot: 'Main Bot', Screen: 'Start / Main Menu' }",'bot/screen chip');
-must(ryze,'_try_rich_details','ryze rich details');must(ryze,'<details><summary>','ryze details row');
+must(ryze,'_rich_details_html','ryze rich details');must(ryze,'<details><summary>','ryze details row');
 mustNot(ryze,'⬇️ Expand / Full','ryze expand button');mustNot(ryze,'⬆️ Collapse','ryze collapse button');
 console.log('check-expand-short OK');
 (async () => {

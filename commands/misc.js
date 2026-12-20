@@ -49,7 +49,7 @@ async function handleHeart(sock, chatId, message) {
         await loading.set(20);
         const avatarUrl = await getQuotedOrOwnImageUrl(sock, message);
         const url = `https://api.some-random-api.com/canvas/misc/heart?avatar=${encodeURIComponent(avatarUrl)}`;
-        const response = await axios.get(url, { responseType: 'arraybuffer' });
+        const response = await axios.get(url, { responseType: 'arraybuffer', timeout: 20000 });
         await loading.complete();
         await sock.sendMessage(chatId, { image: Buffer.from(response.data) }, { quoted: message });
         await loading.remove();
@@ -68,7 +68,7 @@ async function miscCommand(sock, chatId, message, args) {
     async function simpleAvatarOnly(endpoint) {
         const avatarUrl = await getQuotedOrOwnImageUrl(sock, message);
         const url = `https://api.some-random-api.com/canvas/misc/${endpoint}?avatar=${encodeURIComponent(avatarUrl)}`;
-        const response = await axios.get(url, { responseType: 'arraybuffer' });
+        const response = await axios.get(url, { responseType: 'arraybuffer', timeout: 20000 });
         await loading.complete();
         await sock.sendMessage(chatId, { image: Buffer.from(response.data) }, { quoted: message });
         await loading.remove();
@@ -113,7 +113,7 @@ async function miscCommand(sock, chatId, message, args) {
                 }
                 const avatarUrl = await getQuotedOrOwnImageUrl(sock, message);
                 const url = `https://api.some-random-api.com/canvas/misc/its-so-stupid?dog=${encodeURIComponent(dog)}&avatar=${encodeURIComponent(avatarUrl)}`;
-                const response = await axios.get(url, { responseType: 'arraybuffer' });
+                const response = await axios.get(url, { responseType: 'arraybuffer', timeout: 20000 });
                 await loading.complete();
         await sock.sendMessage(chatId, { image: Buffer.from(response.data) }, { quoted: message });
         await loading.remove();
@@ -133,7 +133,7 @@ async function miscCommand(sock, chatId, message, args) {
                 const params = new URLSearchParams({ username, birthday, avatar: avatarUrl });
                 if (description) params.append('description', description);
                 const url = `https://api.some-random-api.com/canvas/misc/namecard?${params.toString()}`;
-                const response = await axios.get(url, { responseType: 'arraybuffer' });
+                const response = await axios.get(url, { responseType: 'arraybuffer', timeout: 20000 });
                 await loading.complete();
         await sock.sendMessage(chatId, { image: Buffer.from(response.data) }, { quoted: message });
         await loading.remove();
@@ -150,7 +150,7 @@ async function miscCommand(sock, chatId, message, args) {
                 }
                 const avatarUrl = await getQuotedOrOwnImageUrl(sock, message);
                 const url = `https://api.some-random-api.com/canvas/misc/${sub}?quote=${encodeURIComponent(quote)}&avatar=${encodeURIComponent(avatarUrl)}`;
-                const response = await axios.get(url, { responseType: 'arraybuffer' });
+                const response = await axios.get(url, { responseType: 'arraybuffer', timeout: 20000 });
                 await loading.complete();
         await sock.sendMessage(chatId, { image: Buffer.from(response.data) }, { quoted: message });
         await loading.remove();
@@ -170,7 +170,7 @@ async function miscCommand(sock, chatId, message, args) {
                 const params = new URLSearchParams({ displayname, username, comment, avatar: avatarUrl });
                 if (theme) params.append('theme', theme);
                 const url = `https://api.some-random-api.com/canvas/misc/tweet?${params.toString()}`;
-                const response = await axios.get(url, { responseType: 'arraybuffer' });
+                const response = await axios.get(url, { responseType: 'arraybuffer', timeout: 20000 });
                 await loading.complete();
         await sock.sendMessage(chatId, { image: Buffer.from(response.data) }, { quoted: message });
         await loading.remove();
@@ -189,7 +189,7 @@ async function miscCommand(sock, chatId, message, args) {
                 const avatarUrl = await getQuotedOrOwnImageUrl(sock, message);
                 const params = new URLSearchParams({ username, comment, avatar: avatarUrl });
                 const url = `https://api.some-random-api.com/canvas/misc/youtube-comment?${params.toString()}`;
-                const response = await axios.get(url, { responseType: 'arraybuffer' });
+                const response = await axios.get(url, { responseType: 'arraybuffer', timeout: 20000 });
                 await loading.complete();
         await sock.sendMessage(chatId, { image: Buffer.from(response.data) }, { quoted: message });
         await loading.remove();
@@ -205,7 +205,7 @@ async function miscCommand(sock, chatId, message, args) {
                 const avatarUrl = await getQuotedOrOwnImageUrl(sock, message);
                 const overlay = sub; // same name for path
                 const url = `https://api.some-random-api.com/canvas/overlay/${overlay}?avatar=${encodeURIComponent(avatarUrl)}`;
-                const response = await axios.get(url, { responseType: 'arraybuffer' });
+                const response = await axios.get(url, { responseType: 'arraybuffer', timeout: 20000 });
                 await loading.complete();
         await sock.sendMessage(chatId, { image: Buffer.from(response.data) }, { quoted: message });
         await loading.remove();

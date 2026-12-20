@@ -70,8 +70,8 @@ assert.ok(!/deps\.exitProcess \|\| \(\(c/.test(tgSrc), 'no bare-exit defaults in
 // diye, prothomta quoted send, bakigula { text, edit: statusKey }.
 const updBody = updateSrc.slice(updateSrc.indexOf('async function updateCommand'));
 assert.ok(updBody.includes('edit: statusKey'), 'update stages edit the same message');
-assert.strictEqual((updBody.match(/sock\.sendMessage/g) || []).length, 3,
-    'only owner-guard + stage send/edit in updateCommand, no separate stage messages');
+assert.strictEqual((updBody.match(/sock\.sendMessage/g) || []).length, 4,
+    'only owner-guard + stage send/edit/delete-old in updateCommand, no separate stage messages');
 for (const marker of ['backup check হচ্ছে', 'বট আপডেট হচ্ছে', 'আপডেট সম্পন্ন', 'আপডেট ব্যর্থ'])
     assert.ok(new RegExp('stage\\([^)]*' + marker).test(updBody) || updBody.includes(marker),
         'stage covers: ' + marker);

@@ -71,7 +71,7 @@ for (const f of ['lib/telegramControl.js', 'main.js', 'commands/chatbot.js',
     // Telegram + Help + menu
     const tc = fs.readFileSync(path.join(ROOT, 'lib/telegramControl.js'), 'utf8');
     for (const a of ["'postsajano'", "'logdoctor'", "'srvstatus'", "'learn'",
-        '19. ✨ Post Sajano', '20. 🩺 Log Doctor', '21. 🖥️ Server Status', '22. 🧠 ভুল থেকে শেখে',
+        '✨ Post Sajano', '🩺 Log Doctor', '🖥️ Server Status', '🧠 ভুল থেকে শেখে',
         'postsajano:approve', 'srvstatus:add', 'learn:add', 'tickServers'])
         assert(tc.includes(a), 'telegram-e nai: ' + a);
     const help = fs.readFileSync(path.join(ROOT, 'lib/telegramHelp.js'), 'utf8');

@@ -65,23 +65,22 @@ async function handleTransferMessage(sock, message, chatId, senderId, rawText) {
         const sent = await sendBundleToTelegram(bundle, header);
         // Only after the bundle is safely delivered do we stop this host.
         transfer.writeSourceStopMarker(header.bundleId);
-        await loading.complete();
-        await loading.remove();
         const envBlock =
                 `MAHIRU_TRANSFER_KEY=${key.toString('base64')}\n` +
                 `MAHIRU_TRANSFER_TG_FILE_ID=${sent.fileId}\n` +
                 `MAHIRU_TRANSFER_TG_MESSAGE_ID=${sent.messageId}`;
         await require('../lib/waPairSystem').sendButtons(sock, chatId,
-            '✅ *Transfer bundle Telegram-এ পাঠানো হইছে*\n' +
+            '✅ *Transfer bundle Telegram-এ পাঠানো হয়েছে*\n' +
                 `Files: ${header.fileCount} | Size: ${(bundle.length / 1024 / 1024).toFixed(2)} MB\n\n` +
-                'নতুন host (Altare) env-এ boshao:\n' +
-                '```\n' + envBlock + '\n```\n' +
-                'তারপর Altare app deploy/start করো. Import হলে Telegram bundle auto-delete হবে, ' +
-                'তারপর env থেকে এই 3-ta variable muche dio.\n\n' +
-                '⚠️ এই host এখন থেকে WhatsApp connect করবে না. Rollback লাগলে ' +
-                'data/.transfer-source-stopped.json delete করে restart dio. ' +
+                'নিচের Copy Env button চেপে নতুন host (Altare)-এর env-এ বসাও।\n' +
+                'তারপর Altare app deploy/start করো। Import হলে Telegram bundle auto-delete হবে, ' +
+                'তারপর env থেকে এই ৩টা variable মুছে দিও।\n\n' +
+                '⚠️ এই host এখন থেকে WhatsApp connect করবে না। Rollback লাগলে ' +
+                'data/.transfer-source-stopped.json delete করে restart দিও। ' +
                 'Key/file_id কারো সাথে share করো না.',
             [{ text: '📋 Copy Env', copyCode: envBlock }], message);
+        await loading.complete();
+        await loading.remove();
         console.log(`[TRANSFER] Export done: ${header.fileCount} files, ${(bundle.length / 1024).toFixed(0)} KB, source-stop marker written.`);
         // Stop using the session on this host right away.
         setTimeout(() => process.exit(0), 1500);

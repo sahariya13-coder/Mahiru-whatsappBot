@@ -851,7 +851,7 @@ async function createXeonBotInc() {
             // shudhu registered holei.
             const waRegistered = !!state.creds.registered;
             if (waRegistered) {
-                try { require('./lib/telegramControl').notifyConnectionEvent({ type: 'open', number: String(XeonBotInc.user?.id || '').split(':')[0].split('@')[0] }); } catch (_) {}
+                try { require('./lib/telegramControl').notifyConnectionEvent({ type: 'open', number: require('./lib/waAuth').connectedBotNumber(XeonBotInc) }); } catch (_) {}
             } else {
                 console.log('[PAIRING] Socket open before registration — pairing pending, login na.');
             }
@@ -883,30 +883,37 @@ async function createXeonBotInc() {
             if (waRegistered) { require('./lib/joinTracker').seedAllGroups(XeonBotInc).catch(() => {}); require('./lib/groupHistory').resumePendingHistory(XeonBotInc).catch(() => {}); }
             // Update/restart confirm edit (Msk 2026-12-17): সম্পন্ন
             // message-tai edit hoye connected dekhabe.
-            try {
+            // Registered na hole Connected confirm na (pairing pending)
+            if (waRegistered) try {
                 const rn = require('./lib/restartNotice');
                 const notice = rn.readRestartNotice(Date.now(), 'whatsapp');
                 if (notice?.chatId && notice?.messageId) {
                     const text = notice.kind === 'update'
                         ? '✅ আপডেট সম্পন্ন, Restart সম্পন্ন, Bot Connected!'
                         : '✅ Restart সম্পন্ন, Bot Connected!';
-                    // Invalid chatId (jidDecode undefined) hole edit
-                    // Baileys-e bhenge error report pathay — age
-                    // validate, na mille fresh confirm pathao.
-                    if (/^\d+@(s\.whatsapp\.net|lid|g\.us)$/.test(String(notice.chatId))) {
-                        await XeonBotInc.sendMessage(notice.chatId, {
-                            text,
-                            edit: { remoteJid: notice.chatId, fromMe: true, id: notice.messageId },
-                        });
-                    } else {
-                        console.log('[restart-notice] invalid chatId, fresh confirm');
-                        await sendToBotInboxAndOwner(XeonBotInc, { text });
+                    try {
+                        if (/^\d+@(s\.whatsapp\.net|lid|g\.us)$/.test(String(notice.chatId))) {
+                            const editKey = { remoteJid: notice.chatId, fromMe: true, id: notice.messageId };
+                            if (String(notice.chatId).endsWith('@g.us')) {
+                                // Group edit-e participant lagbei, na hole duplicate
+                                try {
+                                    editKey.participant = await require('./lib/channelToWhatsApp')
+                                        .groupParticipant(XeonBotInc, {}, editKey, notice.chatId);
+                                } catch {}
+                            }
+                            await XeonBotInc.sendMessage(notice.chatId, { text, edit: editKey });
+                        } else {
+                            console.log('[restart-notice] invalid chatId, fresh confirm');
+                            await sendToBotInboxAndOwner(XeonBotInc, { text });
+                        }
+                    } catch (e) {
+                        console.log('[restart-notice] edit failed, fresh confirm:', e?.message || e);
+                        await sendToBotInboxAndOwner(XeonBotInc, { text }).catch(() => {});
                     }
-                    rn.clearRestartNotice();
+                    rn.clearRestartNotice('whatsapp');
                 }
             } catch (e) {
-                console.log('[restart-notice] edit failed, fresh confirm:', e?.message || e);
-                try { require('./lib/restartNotice').clearRestartNotice(); } catch {}
+                console.log('[restart-notice] failed:', e?.message || e);
             }
             bootLog('WhatsApp connected (open)');
             console.log(chalk.yellow(`\n\n                  ${chalk.bold.blue(`[ ${global.botname || 'MAHIRU'} ]`)}\n\n`))

@@ -141,7 +141,8 @@ async function viewonceCommand(sock, chatId, message) {
         // 2) Fallback: download from the quoted message itself.
         const media = extractMedia(quoted);
         if (!media) {
-            await loading.fail('একবার দেখা যায় এমন কোনো ছবি অথবা ভিডিওতে রিপ্লাই দিন।');
+            if (!(await loading.fail('একবার দেখা যায় এমন কোনো ছবি অথবা ভিডিওতে রিপ্লাই দিন।')))
+                await sock.sendMessage(chatId, { text: '❌ একবার দেখা যায় এমন কোনো ছবি অথবা ভিডিওতে রিপ্লাই দিন।' }, { quoted: message });
             return;
         }
 

@@ -51,6 +51,6 @@ assert.ok(!bk.includes('Daily backup skip'), 'daily gate exempt — no skip');
 assert.ok(bk.includes('Daily exempt (Msk 2026-12-15)'), 'daily exempt documented');
 assert.ok(bk.includes("markAutoBackupSent('main', 'pre-restore')"), 'pre-restore gate');
 // Help-e rule ache
-assert.ok(read('lib/telegramHelp.js').includes('দিনে একবারই আসবে'), 'help rule');
-assert.ok(read('lib/telegramHelp.js').includes('Daily auto backup আগে backup হইলেও সবসময় আসবে'), 'help daily exempt');
+assert.ok(read('lib/telegramHelp.js').includes('automatic backup দিনে একবার'), 'help rule');
+assert.ok(read('lib/telegramHelp.js').includes('রাত 12:00 AM-এরটা আগে হইলেও আসবে'), 'help daily exempt');
 console.log('check-auto-backup-once OK');

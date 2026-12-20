@@ -20,5 +20,5 @@ const tg = fs.readFileSync(path.join(__dirname, '..', 'lib', 'telegramControl.js
 assert.ok(tg.includes('Sub-Bot Slot:'), 'Status-e slot info');
 assert.ok(tg.includes('টা use,'), 'Sub-Bots screen-e slot use/free/total');
 const help = fs.readFileSync(path.join(__dirname, '..', 'lib', 'telegramHelp.js'), 'utf8');
-assert.ok(help.includes('Slot limit RAM অনুযায়ী'), 'Help-e slot details');
+assert.ok(help.includes('Slot RAM অনুযায়ী'), 'Help-e slot details');
 console.log(`check-ram-slot-dynamic OK (limit=${info.limitMb}MB max=${info.maxSubBots} used=${info.current} free=${info.freeSlots})`);

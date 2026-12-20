@@ -48,7 +48,8 @@ async function stickerTelegramCommand(sock, chatId, msg) {
             // Fetch sticker pack info
             const response = await fetch(
                 `https://api.telegram.org/bot${botToken}/getStickerSet?name=${encodeURIComponent(packName)}`,
-                { 
+                {
+                    signal: AbortSignal.timeout(20000),
                     method: "GET",
                     headers: {
                         "Accept": "application/json",
@@ -85,7 +86,8 @@ async function stickerTelegramCommand(sock, chatId, msg) {
                     
                     // Get file path
                     const fileInfo = await fetch(
-                        `https://api.telegram.org/bot${botToken}/getFile?file_id=${fileId}`
+                        `https://api.telegram.org/bot${botToken}/getFile?file_id=${fileId}`,
+                        { signal: AbortSignal.timeout(20000) }
                     );
                     
                     if (!fileInfo.ok) continue;
@@ -95,12 +97,12 @@ async function stickerTelegramCommand(sock, chatId, msg) {
 
                     // Download sticker
                     const fileUrl = `https://api.telegram.org/file/bot${botToken}/${fileData.result.file_path}`;
-                    const imageResponse = await fetch(fileUrl);
+                    const imageResponse = await fetch(fileUrl, { signal: AbortSignal.timeout(20000) });
                     const imageBuffer = await imageResponse.buffer();
 
                     // Generate temp file paths
-                    const tempInput = path.join(tmpDir, `temp_${Date.now()}_${i}`);
-                    const tempOutput = path.join(tmpDir, `sticker_${Date.now()}_${i}.webp`);
+                    const tempInput = path.join(tmpDir, `temp_${Date.now()}_${process.pid}_${i}_${Math.random().toString(36).slice(2,8)}`);
+                    const tempOutput = path.join(tmpDir, `sticker_${Date.now()}_${process.pid}_${i}_${Math.random().toString(36).slice(2,8)}.webp`);
 
                     // Write media to temp file
                     fs.writeFileSync(tempInput, imageBuffer);
@@ -171,11 +173,11 @@ async function stickerTelegramCommand(sock, chatId, msg) {
                 }
             }
 
+            await sock.sendMessage(chatId, {
+                text: `✅ ${successCount}/${stickerSet.result.stickers.length}টি স্টিকার সফলভাবে ডাউনলোড হয়েছে!`
+            });
             await loading.complete();
             await loading.remove();
-            await sock.sendMessage(chatId, { 
-                text: `✅ ${successCount}/${stickerSet.result.stickers.length}টি স্টিকার সফলভাবে ডাউনলোড হয়েছে!` 
-            });
 
         } catch (error) {
             throw new Error(`Failed to process sticker pack: ${error.message}`);

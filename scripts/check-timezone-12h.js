@@ -12,7 +12,10 @@ must(read('lib/ryzeSidecar.js'), "TZ: 'Asia/Dhaka'", 'Ryze child TZ Dhaka');
 must(read('ryze/ryze_bot.py'), 'BST = timezone(timedelta(hours=6))', 'Ryze BST = Dhaka');
 mustNot(read('ryze/ryze_bot.py'), '%H:%M', 'Ryze 24-hour display');
 mustNot(read('ryze/backup_restore.py'), 'time.strftime', 'Ryze backup server-local time');
-must(read('commands/goodbye.js'), 'hour12: true', 'goodbye 12-hour');
+// Goodbye ekhon lib/timeFormat-er formatDhakaTime diye 12-hour
+// (niche noon/midnight diye asol output-o jachai hoy).
+must(read('commands/goodbye.js'), 'formatDhakaTime', 'goodbye 12-hour via timeFormat');
+mustNot(read('commands/goodbye.js'), 'hour12: false', 'goodbye 24-hour');
 mustNot(read('lib/myfunc.js'), 'Asia/Jakarta', 'myfunc Jakarta timezone');
 must(read('lib/myfunc.js'), '"hh:mm A"', 'myfunc 12-hour default');
 

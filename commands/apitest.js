@@ -25,8 +25,8 @@ async function apitestCommand(sock, chatId, message, isOwnerOrSudo) {
   try {
     const results = await runApiTests();
     const card = formatApiTestCard(results, dhakaDateText());
-    if (loading) { await loading.complete().catch(() => {}); await loading.remove().catch(() => {}); }
     await sock.sendMessage(chatId, { text: card }, { quoted: message });
+    if (loading) { await loading.complete().catch(() => {}); await loading.remove().catch(() => {}); }
   } catch (e) {
     if (loading && await loading.fail('API test করা যায়নি, আবার চেষ্টা করো।').catch(() => false)) return;
     else await sock.sendMessage(chatId, { text: '❌ API test করা যায়নি, আবার চেষ্টা করো।' }, { quoted: message });

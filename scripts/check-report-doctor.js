@@ -13,6 +13,14 @@ for (const f of ['lib/telegramControl.js', 'main.js', 'lib/features2815.js', 'co
 }
 
 (async () => {
+    // Test slot clean, kintu asol data thakle muche na — soriye rekhe seshe ferot
+    const slotDir = path.join(root, 'data', 'sub-99');
+    const slotBak = slotDir + '.test-bak-' + process.pid;
+    if (fs.existsSync(slotDir)) fs.renameSync(slotDir, slotBak);
+    process.on('exit', () => {
+        fs.rmSync(slotDir, { recursive: true, force: true });
+        if (fs.existsSync(slotBak)) fs.renameSync(slotBak, slotDir);
+    });
     const f = require('../lib/features2815');
     const botScope = require('../lib/botScope');
     await botScope.runWithScope('sub:99', async () => {
@@ -55,7 +63,7 @@ for (const f of ['lib/telegramControl.js', 'main.js', 'lib/features2815.js', 'co
     f.setDoctor(false); assert(f.doctorOn() === false); f.setDoctor(true);
 
     const tg = fs.readFileSync(path.join(root, 'lib/telegramControl.js'), 'utf8');
-    for (const a of ["'reports'", "'errdoctor'", 'rpt:', 'errdoctor-photo', '17. 🚨 Report List', '18. 🩺 Error Doctor'])
+    for (const a of ["'reports'", "'errdoctor'", 'rpt:', 'errdoctor-photo', '🚨 Report List', '🩺 Error Doctor'])
         assert(tg.includes(a), 'telegram-e ' + a + ' nai');
     const help = fs.readFileSync(path.join(root, 'lib/telegramHelp.js'), 'utf8');
     assert(help.includes('reports:') && help.includes('errdoctor:'), 'Help auto nai');

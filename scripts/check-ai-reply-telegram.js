@@ -21,7 +21,7 @@ const tc = require('../lib/telegramControl');
     assert.ok(card.includes('👤 @Arif'), card);
     assert.ok(card.includes('💬 Mahiru, kemon acho?'), card);
     assert.ok(card.includes('🤖 Ami valo achi!'), card);
-    assert.ok(/🕒 14\/12\/2026, 4:56 PM/.test(card), card);
+    assert.ok(/🕒 14 Dec 2026, 4:56 PM/.test(card), card);
     // Number/LID sender hole name dekhabe na.
     const anon = tc.buildAiReplyNotice({ isGroup: false, senderName: '8801700000000', replyText: 'hi' });
     assert.ok(anon.includes('📥 Inbox') && anon.includes('@WhatsApp User') && !anon.includes('88017'), anon);
@@ -77,7 +77,7 @@ const tc = require('../lib/telegramControl');
     const normalPages = help.helpPages('sub', []).join('\n');
     assert.ok(normalPages.includes('AI Reply Notice'), 'normal help-e AI reply notice');
     assert.ok(!/Sub-Bot|Main Bot/.test(normalPages.split('AI Reply Notice')[1].slice(0, 300)));
-    assert.ok(help.TG_DETAILS.inbox.includes('AI/chatbot auto-reply'), 'owner help inbox details');
+    assert.ok(help.TG_DETAILS.inbox.includes('AI auto-reply গেলে'), 'owner help inbox details');
 
     console.log('ai-reply-telegram OK');
 })().catch((e) => { console.error(e); process.exit(1); });

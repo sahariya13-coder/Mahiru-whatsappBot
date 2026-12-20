@@ -36,8 +36,8 @@ must(side, 'guardStopped', 'guard stop auto-respawn, no cooldown cap');
 mustNot(side, 'cooldown via cap', 'old cooldown cap gone');
 mustNot(side, "'1500'", 'old 1500MB guard gone');
 must(side, 'setInterval(resourceGuard, 10000)', 'guard interval 10s');
-must(side, "RYZE_BOT_THREADS || '2'", 'Ryze threads default 2');
-must(read('ryze/ryze_bot.py'), 'os.environ.get("BOT_THREADS", "2")', 'Ryze py threads default 2');
+must(side, "RYZE_BOT_THREADS || '4'", 'Ryze threads default 4');
+must(read('ryze/ryze_bot.py'), 'os.environ.get("BOT_THREADS", "4")', 'Ryze py threads default 4');
 
 const store = read('lib/lightweight_store.js');
 must(store, 'MAX_CHATS = 300', 'store chat cap');
@@ -63,7 +63,7 @@ v = evaluateGuard({ now: 300000, startedAt: 0, memMb: 220, limitMb: 230, streak:
 if (v.action !== 'ok' || v.streak !== 0) throw new Error('dip reset failed');
 // Auto-respawn only below hysteresis line (230-15=215).
 if (shouldRespawn(220, 230) || !shouldRespawn(214, 230)) throw new Error('respawn hysteresis failed');
-if (buildChildEnv({}).BOT_THREADS !== '2') throw new Error('BOT_THREADS default not 2');
+if (buildChildEnv({}).BOT_THREADS !== '4') throw new Error('BOT_THREADS default not 4');
 
 const st = require(path.join(root, 'lib/lightweight_store'));
 const ev = { handlers: {}, on(n, fn) { this.handlers[n] = fn; } };

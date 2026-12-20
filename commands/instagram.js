@@ -78,7 +78,9 @@ async function instagramCommand(sock, chatId, message) {
         const downloadData = await igdl(text);
         
         if (!downloadData || !downloadData.data || downloadData.data.length === 0) {
-            await loading.fail("দেওয়া লিংকে মিডিয়া পাওয়া যায়নি। পোস্টটি ব্যক্তিগত হতে পারে অথবা লিংকটি ভুল।"); return;
+            if (!(await loading.fail("দেওয়া লিংকে মিডিয়া পাওয়া যায়নি। পোস্টটি ব্যক্তিগত হতে পারে অথবা লিংকটি ভুল।")))
+                await sock.sendMessage(chatId, { text: "❌ দেওয়া লিংকে মিডিয়া পাওয়া যায়নি। পোস্টটি ব্যক্তিগত হতে পারে অথবা লিংকটি ভুল।" }, { quoted: message });
+            return;
         }
 
         const mediaData = downloadData.data;
@@ -90,10 +92,11 @@ async function instagramCommand(sock, chatId, message) {
         const mediaToDownload = uniqueMedia.slice(0, 20);
         
         if (mediaToDownload.length === 0) {
-            await loading.fail("ডাউনলোড করার মতো মিডিয়া পাওয়া যায়নি।"); return;
+            if (!(await loading.fail("ডাউনলোড করার মতো মিডিয়া পাওয়া যায়নি।")))
+                await sock.sendMessage(chatId, { text: "❌ ডাউনলোড করার মতো মিডিয়া পাওয়া যায়নি।" }, { quoted: message });
+            return;
         }
 
-        await loading.set(15);
         for (let i = 0; i < mediaToDownload.length; i++) {
             try {
                 const media = mediaToDownload[i];

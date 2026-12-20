@@ -30,6 +30,14 @@ function encryptVote(secret, pollMsgId, creator, voter, optionName) {
 }
 
 (async () => {
+    // Test slot clean, kintu asol data thakle muche na — soriye rekhe seshe ferot
+    const slotDir = path.join(__dirname, '..', 'data', 'sub-97');
+    const slotBak = slotDir + '.test-bak-' + process.pid;
+    if (fs.existsSync(slotDir)) fs.renameSync(slotDir, slotBak);
+    process.on('exit', () => {
+        fs.rmSync(slotDir, { recursive: true, force: true });
+        if (fs.existsSync(slotBak)) fs.renameSync(slotBak, slotDir);
+    });
     await runWithScope('sub:97', async () => {
         const chat = '777@g.us';
         const sent = [];
@@ -48,7 +56,7 @@ function encryptVote(secret, pollMsgId, creator, voter, optionName) {
         await G.startGiveaway(sock, chat, 'Paid file', 30, 'admin', null, 1);
         assert.strictEqual(sent.length, 1, 'ekta message-i: ' + JSON.stringify(sent));
         const pollSend = sent.find(s => s.content.poll);
-        assert(/^🎁 Giveaway\n• Prize: Paid file\n• Winner: 1 জন\n⏰ End: \d{2}\/\d{2}\/\d{4}, \d{1,2}:\d{2} (AM|PM)$/.test(pollSend.content.poll.name),
+        assert(/^🎁 Giveaway\n• Prize: Paid file\n• Winner: 1 জন\n⏰ End: \d{1,2} [A-Z][a-z]{2} \d{4}, \d{1,2}:\d{2} (AM|PM)$/.test(pollSend.content.poll.name),
             'exact format + End: ' + pollSend.content.poll.name);
         assert(!/tap|message|reply|admin-only/i.test(pollSend.content.poll.name), 'barti lekha nai');
         assert(pollSend, 'native poll pathano hoise');

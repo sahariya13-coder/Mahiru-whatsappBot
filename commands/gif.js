@@ -20,6 +20,7 @@ async function gifCommand(sock, chatId, query) {
         loading = await startLoading(sock, chatId, { kind: 'GIF', icon: '🎞️' });
         await loading.set(20);
         const response = await axios.get(`https://api.giphy.com/v1/gifs/search`, {
+            timeout: 15000,
             params: {
                 api_key: apiKey,
                 q: query,
@@ -35,7 +36,8 @@ async function gifCommand(sock, chatId, query) {
             await sock.sendMessage(chatId, { video: { url: gifUrl }, caption: `আপনার GIF: "${query}"` });
             await loading.remove();
         } else {
-            await loading.fail('আপনার দেওয়া শব্দে কোনো GIF পাওয়া যায়নি।');
+            if (!(await loading.fail('আপনার দেওয়া শব্দে কোনো GIF পাওয়া যায়নি।')))
+                await sock.sendMessage(chatId, { text: '❌ আপনার দেওয়া শব্দে কোনো GIF পাওয়া যায়নি।' });
         }
     } catch (error) {
         console.error('Error fetching GIF:', error);

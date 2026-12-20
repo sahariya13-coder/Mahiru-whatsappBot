@@ -28,7 +28,7 @@ async function stupidCommand(sock, chatId, quotedMsg, mentionedJid, sender, args
 
         // Fetch the stupid card from the API
         const apiUrl = `https://some-random-api.com/canvas/misc/its-so-stupid?avatar=${encodeURIComponent(avatarUrl)}&dog=${encodeURIComponent(text)}`;
-        const response = await fetch(apiUrl);
+        const response = await fetch(apiUrl, { signal: AbortSignal.timeout(20000) });
         
         if (!response.ok) {
             throw new Error(`API responded with status: ${response.status}`);

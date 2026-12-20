@@ -25,7 +25,7 @@ async function simpCommand(sock, chatId, quotedMsg, mentionedJid, sender) {
 
         // Fetch simp card from API
         const apiUrl = `https://some-random-api.com/canvas/misc/simpcard?avatar=${encodeURIComponent(avatarUrl)}`;
-        const response = await fetch(apiUrl);
+        const response = await fetch(apiUrl, { signal: AbortSignal.timeout(20000) });
 
         if (!response.ok) {
             throw new Error(`API responded with status: ${response.status}`);

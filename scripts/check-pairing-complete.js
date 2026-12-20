@@ -35,7 +35,7 @@ assert.ok((sub.match(/persistPairingMode\(slot\)/g) || []).length >= 4, 'add/res
 assert.ok(tc.includes('pm.setPairingMode(pm.getPairingMode())'), 'main pairing mode persist');
 assert.ok(idx.includes('__mahiruCredsSavePromise'), 'main creds save tracked');
 assert.ok(idx.includes('caller frame'), 'error report caller file/line fallback');
-assert.ok(upd.includes('pruneStaleCodeFiles(srcRoot, process.cwd())'), 'zip update stale prune');
+assert.ok(upd.includes('pruneStaleCodeFiles(srcRoot, root)'), 'zip update stale prune');
 
 // pruneStaleCodeFiles behaviour on temp dirs
 const { pruneStaleCodeFiles } = require('../commands/update');

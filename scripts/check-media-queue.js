@@ -54,7 +54,8 @@ const subSock = { __mahiruBotKind: 'sub', __mahiruSlot: 2 };
   for (const c of ['.play saiyara', '.video x', '.imagine cat', '.tiktok u',
     '.instagram u', '.fb u', '.spotify x', '.music x', '.ai hello',
     '.sticker', '.apk whatsapp', '.sora x', '.removebg', '.ss example.com',
-    '.metallic MSK', '.tts hello', '.translate hello', '.lyrics saiyara'])
+    '.metallic MSK', '.tts hello', '.translate hello', '.lyrics saiyara',
+    '. play saiyara', '.apitest', '.backup', '.broadcast hi', '.github x'])
     assert.ok(isHeavyCommand(c), 'heavy: ' + c);
   for (const c of ['.ping', '.menu', '.kick @x', '.update', '.pair 123',
     '.sudo add @x', 'hello', 'Back', 'Cancel'])
@@ -71,6 +72,14 @@ const subSock = { __mahiruBotKind: 'sub', __mahiruSlot: 2 };
   assert.ok(!video.includes('queuedMedia'), 'video double queue na (deadlock)');
   assert.ok(!song.includes('songBusyChats'), 'purano busy-reject nai');
   assert.ok(!song.includes('অন্য একটি গান প্রসেস হচ্ছে'), 'reject text nai');
+
+  // Hang task timeout-e slot chhare, porerta chole
+  const hang = enqueueMedia(mainSock, 'g6@g.us', () => sleep(5000), { timeoutMs: 30 });
+  let afterHang = false;
+  const next = enqueueMedia(mainSock, 'g6@g.us', async () => { afterHang = true; });
+  await assert.rejects(hang.promise, /timeout/);
+  await next.promise;
+  assert.ok(afterHang, 'timeout-er por queue chole ni');
 
   console.log('check-media-queue PASS');
 })().catch((err) => { console.error(err); process.exit(1); });

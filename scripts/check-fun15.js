@@ -104,7 +104,7 @@ const msg = (jid = '111@lid') => ({ key: { remoteJid: '123@g.us', participant: j
             arrayBuffer: async () => Buffer.from('img') });
         try { await memeCommand(sock, G, msg(), { args: [] }); }
         finally { global.fetch = realFetch; }
-        const memeSend = sock.sent.find(s => Buffer.isBuffer(s.content.image)); assert.ok(memeSend, 'meme image sent');
+        const memeSend = sock.sent.find(s => Buffer.isBuffer(s.content.image) && s.content.buttons); // loading logo image bad assert.ok(memeSend, 'meme image sent');
         assert.ok(/[\u0980-\u09FF]/.test(memeSend.content.buttons[0].buttonText.displayText), 'meme Bangla button');
         // 12 EmojiMix/Sticker + 13 VoiceFun: source wiring present
         const tgSrc = fs.readFileSync(path.join(ROOT, 'lib/telegramControl.js'), 'utf8');

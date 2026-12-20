@@ -117,7 +117,8 @@ async function twitterCommand(sock, chatId, message) {
       return;
     }
 
-    await loading.fail('এই পোস্টে ডাউনলোডযোগ্য মিডিয়া পাওয়া যায়নি।');
+    if (!(await loading.fail('এই পোস্টে ডাউনলোডযোগ্য মিডিয়া পাওয়া যায়নি।')))
+      await sock.sendMessage(chatId, { text: '❌ এই পোস্টে ডাউনলোডযোগ্য মিডিয়া পাওয়া যায়নি।' }, { quoted: message });
   } catch (err) {
     console.error('[twitter]', err?.message || err);
     if (loading && await loading.fail('Twitter / X থেকে ডাউনলোড করা যায়নি। অন্য লিংক দিয়ে চেষ্টা করুন।')) return;

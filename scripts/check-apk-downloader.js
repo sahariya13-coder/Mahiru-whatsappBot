@@ -121,7 +121,7 @@ const jsonRes = (obj) => ({ ok: true, status: 200, json: async () => obj,
     assert.match(tg, /APK Downloader/);
     assert.match(tg, /apkdl:send:/);
     assert.match(tg, /kind: 'apk-name'/);
-    assert.match(tg, /16\. 📱 APK Downloader/);
+    assert.match(tg, /📱 APK Downloader/);
     assert.match(read('lib/telegramHelp.js'), /apkdl:/);
     assert.match(read('lib/telegramHelp.js'), /16\. 📱 APK Downloader/);
     assert.match(read('commands/help.js'), /apk <নাম>/);

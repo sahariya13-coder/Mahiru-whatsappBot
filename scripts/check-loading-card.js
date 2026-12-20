@@ -138,7 +138,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const path = require('path');
     const all = fs.readdirSync(path.join(__dirname, '..', 'commands'))
         .filter(f => f.endsWith('.js')).sort();
-    const LOADING = ['ai.js','anime.js','apk.js','attp.js','backup.js','emojimix.js','facebook.js','gif.js','igs.js','imagine.js','img-blur.js','instagram.js','meme.js','misc.js','pair.js','pies.js','remini.js','removebg.js','savestatus.js','setpp.js','simage.js','simp.js','song.js','sora.js','spotify.js','ss.js','sticker-alt.js','sticker.js','stickertelegram.js','stupid.js','take.js','textmaker.js','tiktok.js','transfer.js','tts.js','twitter.js','update.js','url.js','video.js','viewonce.js','vv2.js','wasted.js'];
+    const LOADING = ['ai.js','anime.js','apk.js','attp.js','backup.js','emojimix.js','facebook.js','gif.js','github.js','igs.js','imagine.js','img-blur.js','instagram.js','lyrics.js','meme.js','news.js','misc.js','pair.js','pies.js','remini.js','removebg.js','roseday.js','savestatus.js','setpp.js','simage.js','simp.js','song.js','sora.js','spotify.js','ss.js','sticker-alt.js','sticker.js','stickertelegram.js','stupid.js','take.js','textmaker.js','tiktok.js','transfer.js','translate.js','tts.js','twitter.js','update.js','url.js','video.js','viewonce.js','vv2.js','wasted.js','weather.js'];
     for (const f of LOADING) {
         const src = fs.readFileSync(path.join(__dirname, '..', 'commands', f), 'utf8');
         assert.ok(src.includes("require('../lib/loadingCard')"), f + ' loadingCard nai');
@@ -181,4 +181,9 @@ const cap = loadingCaption('🎵 Downloading: *Saiyaara*\n👀 Views: 803.9M\n�
 assert.strictEqual((cap.match(/Mahiru Shiina/g) || []).length, 1, 'loading caption-e double Mahiru Shiina');
 assert.ok(!cap.includes('অপেক্ষা করুন'), 'loading caption-e double opekha lekha');
 assert.ok(cap.includes('▱'.repeat(10) + ' *1%*'), 'loading bar nai');
+const { errorCaption } = require('../lib/loadingCard');
+const ec = errorCaption('', 'Meme', 'test error');
+assert.ok(typeof ec === 'string' && ec.includes('❌ *Meme*') && ec.includes('test error'),
+    'info chara errorCaption undefined/faka (ASI bug)');
+assert.strictEqual(formatViews(100000), '100K', 'views 100.0K roye geche');
 console.log('check-loading-card PASS');

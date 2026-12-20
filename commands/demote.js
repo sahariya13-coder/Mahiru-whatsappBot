@@ -56,6 +56,20 @@ async function demoteCommand(sock, chatId, mentionedJids, message) {
             return;
         }
 
+        // Owner/sudo-ke demote kora jabe na
+        const exempt = require('../lib/ownerExempt');
+        const allowed = [];
+        for (const u of userToDemote) {
+            if (!(await exempt.isExemptTarget(sock, u, chatId))) allowed.push(u);
+        }
+        if (!allowed.length) {
+            await sock.sendMessage(chatId, {
+                text: '🛡️ Bot Owner/Sudo-কে demote করা যাবে না।'
+            });
+            return;
+        }
+        userToDemote = allowed;
+
         // Add delay to avoid rate limiting
         await new Promise(resolve => setTimeout(resolve, 1000));
 

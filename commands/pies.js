@@ -6,7 +6,7 @@ const VALID_COUNTRIES = ['india','malaysia', 'thailand', 'china', 'indonesia', '
 
 async function fetchPiesImageBuffer(country) {
 	const url = `${BASE}/${country}?apikey=shizo`;
-	const res = await fetch(url);
+	const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
 	if (!res.ok) throw new Error(`HTTP ${res.status}`);
 	const contentType = res.headers.get('content-type') || '';
 	if (!contentType.includes('image')) throw new Error('API did not return an image');

@@ -15,7 +15,11 @@ for (const must of ['sendRichMessage', 'tg://${scheme}?id=file', "media: [{ id: 
   'rich media rejected, classic fallback', 'rich document rejected', 'rich photo rejected',
   'rich backup rejected', 'rich scheduled backup rejected']) assert(src.includes(must), must);
 assert(fs.readFileSync('lib/selfHealer.js', 'utf8').includes('sendRichMedia'), 'auto-backup rich');
-assert(fs.readFileSync('lib/sessionTransfer.js', 'utf8').includes('richCaptionHtml'), 'transfer rich caption');
+// Transfer bundle classic sendDocument: plain caption (rich HTML
+// classic parse-e reject hote pare, backup-er motoi) — parse_mode na.
+const stSrc = fs.readFileSync('lib/sessionTransfer.js', 'utf8');
+assert(stSrc.includes("form.append('caption',"), 'transfer plain caption');
+assert(!stSrc.includes('richCaptionHtml'), 'transfer caption-e rich HTML na');
 // Ryze: rich_card idempotent incl premium-emoji footer, no duplicate
 const { execFileSync } = require('child_process');
 execFileSync('python3', ['-c', `

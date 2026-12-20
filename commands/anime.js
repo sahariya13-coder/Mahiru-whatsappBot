@@ -179,7 +179,6 @@ async function fetchReactionUrl(type) {
 async function sendReactionGif(sock, chatId, message, type) {
     const loading = await startLoading(sock, chatId, { kind: 'Anime GIF', icon: '🌸', quoted: message });
         await loading.set(20);
-        await loading.set(20);
     try {
     const url = await fetchReactionUrl(type);
     const { caption, mentions } = await buildCaption(sock, chatId, message, type);
