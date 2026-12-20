@@ -1,8 +1,8 @@
 'use strict';
 // .testwelcome / .twelc (Msk 2026-12-20): group-e asol welcome-er
-// preview — sender-er tag/mention, chhobi, welcome lekha. Rules-er
-// puro lekha card-e khola na (Msk 2026-12-20), shudhu 📜 Group
-// Rules button; chaplei rules asbe. Main/sub ek-i handler; data
+// preview — sender-er tag/mention, ager text card rup: Name/ID/
+// Member, bhitore rules lekha, niche RULES 📜 button, image na
+// (Msk 2026-12-20 "etar moto"). Main/sub ek-i handler; data
 // getWelcome diye botScope/localData-r alada file theke.
 const assert = require('assert');
 const fs = require('fs');
@@ -34,7 +34,7 @@ function mockSock() {
 }
 
 (async () => {
-    // 1. Group-e preview: tag, chhobi, welcome lekha; rules khola na.
+    // 1. Group-e preview: tag, Name/ID/Member, bhitore rules lekha; image na.
     let sock = mockSock();
     const msg = {
         key: { remoteJid: G, participant: '222222222222222@lid', participantPn: '8801999999999@s.whatsapp.net', id: 'M1' },
@@ -49,10 +49,15 @@ function mockSock() {
     assert.ok(body.includes('Welcome to the Bot test'), body);
     assert.ok(body.includes('স্বাগতম @222222222222222'), 'sender tag: ' + body);
     assert.ok((c.mentions || []).includes('222222222222222@lid'), 'real mention');
-    assert.ok(!body.includes('Group Rules'), 'rules heading khola na: ' + body);
-    assert.ok(!body.includes('গ্রুপের সকল সদস্যদের'), 'rules puro lekha khola na: ' + body);
+    assert.ok(body.includes('Name: Murad'), body);
+    assert.ok(body.includes('ID: 222222222222222@lid'), body);
+    assert.ok(body.includes('Member: #2'), body);
+    assert.ok(body.includes('🌸 সবাইকে সম্মান করবে।'), 'rules line 1: ' + body);
+    assert.ok(body.includes('🚫 কোনো Spam বা অশালীন আচরণ করা যাবে না।'), 'rules line 2: ' + body);
+    assert.ok(body.includes('⚠️ Group-এর Rules মেনে চলবে।'), 'rules line 3: ' + body);
+    assert.ok(body.includes('.rules'), 'RULES button id: ' + body);
     assert.ok(!body.includes('8801999999999'), 'no phone number: ' + body);
-    assert.ok(c.image, 'preview-e chhobi (group pic na thakle bot logo)');
+    assert.ok(!c.image, 'preview-e image header na (ager text card rup)');
 
     // 2. Inbox-e group-only error, preview na.
     sock = mockSock();
@@ -72,8 +77,9 @@ function mockSock() {
     const welcomeSrc = fs.readFileSync(path.join(ROOT, 'commands', 'welcome.js'), 'utf8');
     assert.ok(welcomeSrc.includes('renderWelcomeMessage'), 'join o preview ek-i render');
     assert.ok((welcomeSrc.match(/renderWelcomeMessage\(/g) || []).length >= 3, 'render used by join + preview');
-    assert.strictEqual((welcomeSrc.match(/text: '📜 Group Rules', id: '\.rules'/g) || []).length, 2,
-        'join + preview duitotei 📜 Group Rules button');
+    assert.strictEqual((welcomeSrc.match(/text: 'RULES 📜', id: '\.rules'/g) || []).length, 2,
+        'join + preview duitotei RULES 📜 button');
+    assert.ok(!welcomeSrc.includes('welcomeImageBuffer'), 'welcome-e image header nai');
     assert.ok(!welcomeSrc.includes('getGroupRules'), 'welcome card-e rules lekha tana hoy na');
 
     console.log('check-testwelcome: ALL PASS');

@@ -2,7 +2,6 @@ const { handleWelcome } = require('../lib/welcome');
 const { sendInteractiveCard } = require('../lib/buttonEngine');
 const settings = require('../settings');
 const { isWelcomeOn, getWelcome } = require('../lib/index');
-const { groupCardImage } = require('../lib/ownThumbnail');
 
 async function welcomeCommand(sock, chatId, message, match) {
     if (!chatId.endsWith('@g.us')) {
@@ -135,6 +134,17 @@ function renderWelcomeMessage({ customMessage, groupName, groupDesc, participant
                 .replace(/{count}/gi, String((groupMetadata.participants || []).length));
 
             finalMessage = stripWelcomeNumber(finalMessage, memberNumber);
+            // Ager rup (Msk 2026-12-20, "etar moto"): rules lekha
+            // card-er bhitorei thakbe. Save kora chhoto template-e
+            // na thakle ekhane boshe jabe, Stay Active-er age.
+            const WELCOME_RULES_LINES = '🌸 সবাইকে সম্মান করবে।\n🚫 কোনো Spam বা অশালীন আচরণ করা যাবে না।\n⚠️ Group-এর Rules মেনে চলবে।';
+            if (!finalMessage.includes('সবাইকে সম্মান করবে')) {
+                if (finalMessage.includes('Stay Active')) {
+                    finalMessage = finalMessage.replace(/🥰 Stay Active/, WELCOME_RULES_LINES + '\n\n🥰 Stay Active');
+                } else {
+                    finalMessage += '\n\n' + WELCOME_RULES_LINES;
+                }
+            }
             // Always show the new member's own name/ID/Member with the
             // welcome (number kokhonoi na), unless already included.
             if (!displayId || !finalMessage.includes(displayId)) {
@@ -227,13 +237,11 @@ async function handleJoinEvent(sock, id, participants) {
             // @<lid> token render as a real name tag.
             // phone JID mention na — number render hote pare
             try {
-                const imageBuffer = await welcomeImageBuffer(sock, id).catch(() => null);
                 const sent = await sendInteractiveCard(sock, id, {
                     body: finalMessage,
                     mentions,
-                    headerType: imageBuffer ? 'image' : 'none',
-                    imageBuffer,
-                    buttons: [{ text: '📜 Group Rules', id: '.rules', type: 'quick_reply' }],
+                    headerType: 'none',
+                    buttons: [{ text: 'RULES 📜', id: '.rules', type: 'quick_reply' }],
                 });
                 console.log(`[WELCOME] sent to ${id} for ${mentionJid} via ${sent?.mode || 'interactive'}`);
             } catch (buttonError) {
@@ -271,28 +279,11 @@ async function handleJoinEvent(sock, id, participants) {
 
 // .testwelcome / .twelc (Msk 2026-12-20): group-e dile asol welcome
 // message-er preview — sender-ke notun member dhore tag/mention,
-// group-er chhobi (na thakle bot logo) image header, welcome lekha.
-// Rules-er puro lekha card-e KHOLA asbe na (Msk 2026-12-20:
-// "Rule ai jagay kn") — shudhu 📜 Group Rules button thakbe,
-// button chaplei rules card asbe. Join welcome-eo eki niyom.
-// Welcome OFF thakleo preview asbe (status note soho), jate on
-// korar agei dekha jay. Data: getWelcome botScope/localData diye
-// main/sub/prottek sub-bot-er alada file theke pore.
-async function welcomeImageBuffer(sock, chatId) {
-    try {
-        const img = await groupCardImage(sock, chatId);
-        if (Buffer.isBuffer(img)) return img;
-        if (img && img.url && typeof fetch === 'function') {
-            const res = await fetch(img.url, { signal: AbortSignal.timeout(8000) });
-            if (res.ok) return Buffer.from(await res.arrayBuffer());
-        }
-    } catch (e) {
-        console.warn('[WELCOME] preview image failed, logo fallback:', e?.message || e);
-    }
-    try { return require('fs').readFileSync(require('path').join(__dirname, '..', 'assets', 'bot_image.jpg')); }
-    catch { return null; }
-}
-
+// ager text card rup: Name/ID/Member, bhitore rules lekha, niche
+// RULES 📜 button (Msk 2026-12-20 "etar moto" — image-wala rup na).
+// Join welcome-eo eki rup. Welcome OFF thakleo preview asbe (status
+// note soho). Data: getWelcome botScope/localData diye main/sub/
+// prottek sub-bot-er alada file theke pore.
 async function testWelcomeCommand(sock, chatId, message) {
     if (!String(chatId || '').endsWith('@g.us')) {
         return sock.sendMessage(chatId, {
@@ -336,23 +327,18 @@ async function testWelcomeCommand(sock, chatId, message) {
         '',
         finalMessage
     ].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');
-    const imageBuffer = await welcomeImageBuffer(sock, chatId);
     try {
         const sent = await sendInteractiveCard(sock, chatId, {
             body,
             mentions,
-            headerType: imageBuffer ? 'image' : 'none',
-            imageBuffer,
-            buttons: [{ text: '📜 Group Rules', id: '.rules', type: 'quick_reply' }],
+            headerType: 'none',
+            buttons: [{ text: 'RULES 📜', id: '.rules', type: 'quick_reply' }],
             quoted: message
         });
         console.log(`[WELCOME] preview sent to ${chatId} via ${sent?.mode || 'interactive'}`);
         return sent;
     } catch (e) {
         console.error('[WELCOME] preview card failed, fallback:', e?.message || e);
-        if (imageBuffer) {
-            return sock.sendMessage(chatId, { image: imageBuffer, caption: body, mentions }, { quoted: message });
-        }
         return sock.sendMessage(chatId, { text: body, mentions }, { quoted: message });
     }
 }

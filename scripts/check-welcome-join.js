@@ -74,10 +74,13 @@ function mockSock({ metadataFails = false } = {}) {
         assert.ok(!welcomeSrc.includes('📱 Number'), 'welcome source has no Number line');
         assert.ok((sock.sent[0].content.mentions || []).includes('222222222222222@lid'), 'real mention');
         assert.ok(body.includes('.rules') || body.includes('RULES'), 'RULES button/hint: ' + body);
-        // Rules-er puro lekha join welcome-e khola na (Msk
-        // 2026-12-20) — shudhu 📜 Group Rules button, chaplei asbe.
-        assert.ok(!body.includes('গ্রুপের সকল সদস্যদের'), 'rules lekha khola na: ' + body);
-        assert.ok(!body.includes('📜 *Group Rules*'), 'rules heading khola na: ' + body);
+        // Ager rup (Msk 2026-12-20 "etar moto"): rules lekha
+        // card-er bhitorei, niche RULES 📜 button, image na.
+        assert.ok(body.includes('🌸 সবাইকে সম্মান করবে।'), 'rules line 1: ' + body);
+        assert.ok(body.includes('🚫 কোনো Spam বা অশালীন আচরণ করা যাবে না।'), 'rules line 2: ' + body);
+        assert.ok(body.includes('⚠️ Group-এর Rules মেনে চলবে।'), 'rules line 3: ' + body);
+        assert.ok(body.includes('.rules'), 'RULES button id: ' + body);
+        assert.ok(!sock.sent[0].content.image, 'welcome-e image header na');
 
         // 3. Redelivered same add event: no duplicate welcome.
         await handleJoinEvent(sock, G, [{ lid: '222222222222222@lid', pn: '8801999999999@s.whatsapp.net' }]);
@@ -115,8 +118,7 @@ function mockSock({ metadataFails = false } = {}) {
         sock = mockSock({ metadataFails: true });
         await handleJoinEvent(sock, G, [{ id: '555555555555555@lid' }]);
         assert.strictEqual(sock.sent.length, 1, 'welcome sent despite metadata forbidden');
-        // Image header thakle welcome image caption-e jay, na thakle
-        // text-e — dui pothei notun member-er tag + real mention thakbe.
+        // Text card rup — notun member-er tag + real mention thakbe.
         const body4 = sock.sent[0].content.text || sock.sent[0].content.caption || '';
         assert.ok(body4.includes('@555555555555555'), 'tag in text/caption: ' + body4);
         assert.ok((sock.sent[0].content.mentions || []).includes('555555555555555@lid'),
