@@ -223,7 +223,6 @@ const { goodnightCommand } = require('./commands/goodnight');
 const { shayariCommand } = require('./commands/shayari');
 const { rosedayCommand } = require('./commands/roseday');
 const imagineCommand = require('./commands/imagine');
-const { ocrCommand } = require('./commands/ocr');
 const videoCommand = require('./commands/video');
 const sudoCommand = require('./commands/sudo');
 const { miscCommand, handleHeart } = require('./commands/misc');
@@ -3407,10 +3406,6 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                 await rosedayCommand(sock, chatId, message);
                 break;
 
-            case userMessage === '.ocr' || userMessage.startsWith('.ocr ') || userMessage === '.or' || userMessage.startsWith('.or ') || userMessage === '.qr' || userMessage.startsWith('.qr '):
-                await ocrCommand(sock, chatId, message);
-                break;
-
             case userMessage.startsWith('.imagine') || userMessage.startsWith('.flux') || userMessage.startsWith('.dalle'):
                 await imagineCommand(sock, chatId, message);
                 break;
@@ -3861,9 +3856,9 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
                 if (!gName) { try { gName = (await sock.groupMetadata(id))?.subject || 'Group'; } catch { gName = 'Group'; } }
                 const count = Array.isArray(participants) ? participants.length : 0;
                 const labels = {
-                    add: `➕ ${count}jon group-এ join korlo`, invite: `➕ ${count}jon group-এ join korlo`,
-                    remove: `➖ ${count}jon group থেকে remove/leave korlo`, leave: `➖ ${count}jon group leave korlo`,
-                    promote: `⬆️ ${count}jon admin promote হলো`, demote: `⬇️ ${count}jon admin demote হলো`
+                    add: `➕ ${count}জন group-এ যোগ দিয়েছেন`, invite: `➕ ${count}জন group-এ যোগ দিয়েছেন`,
+                    remove: `➖ ${count}জন group থেকে বের হয়ে গেছেন`, leave: `➖ ${count}জন group ছেড়ে গেছেন`,
+                    promote: `⬆️ ${count}জন admin হয়েছেন`, demote: `⬇️ ${count}জনের admin পদ সরানো হয়েছে`
                 };
                 // Join notice history result-soho jabe (Msk 2026-12-17):
                 // real join hole notice-ta history sesh howar pore pathano hoy.
@@ -3882,7 +3877,7 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
                         global.__mahiruRaidJoins[id] = [];
                         try { await sock.groupSettingUpdate(id, 'announcement'); } catch {}
                         require('./lib/telegramControl').notifyGroupActivity(
-                            `🚨 RAID ALERT: 1 minute-এ ${arr.length} join!\n👥 ${gName}\n📣 Announce-only ON করে দেওয়া হইছে.`, id, sock?.__mahiruSlot);
+                            `🚨 RAID ALERT: ১ মিনিটে ${arr.length}জন join করেছেন!\n👥 ${gName}\n📣 Announce-only চালু করে দেওয়া হয়েছে।`, id, sock?.__mahiruSlot);
                     }
                 }
             }
@@ -4141,10 +4136,10 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
                     if (!gName) { try { gName = (await sock.groupMetadata(id))?.subject || 'Group'; } catch { gName = 'Group'; } }
                     const hr = require('./lib/groupHistory').getLastHistoryResult(sock, id);
                     const histLine = hr
-                        ? (hr.ok ? `📜 History: পাঠানো হইছে` : `📜 History: পাঠানো হয় নাই — ${hr.reason}`)
-                        : '📜 History: জানা যায় নাই';
+                        ? (hr.ok ? `📜 History: পাঠানো হয়েছে` : `📜 History: পাঠানো হয়নি — ${hr.reason}`)
+                        : '📜 History: জানা যায়নি';
                     require('./lib/telegramControl').notifyGroupActivity(
-                        `➕ ${joinInfo.joiners.length}jon group-এ join korlo\n👥 ${gName}\n${histLine}\n⏰ ${formatDhaka()}`,
+                        `➕ ${joinInfo.joiners.length}জন group-এ যোগ দিয়েছেন\n👥 ${gName}\n${histLine}\n⏰ ${formatDhaka()}`,
                         id, sock?.__mahiruSlot);
                 }
             } catch {}

@@ -80,7 +80,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     r = await tc.handleTelegramUpdate(cb('custbtn:send'), deps);
     assert.strictEqual(r.action, 'custbtn-screen', 'failure keeps draft screen');
     assert.ok(!tgTexts().some(t => t.includes('confirm দিছে')), 'failure: no fake confirm');
-    assert.ok(tgTexts().some(t => t.includes('confirm হয় নাই')), 'failure: Bangla error');
+    assert.ok(tgTexts().some(t => t.includes('confirm হয়নি')), 'failure: Bangla error');
     // Context kept: retype succeeds once WhatsApp acks.
     waBehavior = async () => ({ key: { id: 'ack2' } });
     r = await tc.handleTelegramUpdate(cb('custbtn:send'), deps);

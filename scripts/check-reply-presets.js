@@ -122,7 +122,7 @@ const lastKeyboardText = () => JSON.stringify(sent[sent.length - 1]?.body?.reply
         assert.deepStrictEqual(albumSent.map(x => x.content.fileName),
             Array.from({ length: 12 }, (_, i) => 'f' + (i + 1) + '.pdf'));
         assert.strictEqual(albumSent[0].content.caption, 'Album caption', 'caption on first file');
-        assert.ok(JSON.stringify(sent[sent.length - 1].body).includes('পাঠানো হইছে'), 'confirmation sent');
+        assert.ok(JSON.stringify(sent[sent.length - 1].body).includes('পাঠানো হয়েছে'), 'confirmation sent');
 
         // Rapid sequential single files (no media_group_id) also merge.
         await tc.handleTelegramUpdate(cb('inbox'), deps);
@@ -140,7 +140,7 @@ const lastKeyboardText = () => JSON.stringify(sent[sent.length - 1]?.body?.reply
         const rapidSent = waSent.slice(before2);
         assert.strictEqual(rapidSent.length, 3, 'all 3 rapid files sent');
         assert.strictEqual(rapidSent[0].content.caption, 'Rapid caption');
-        assert.ok(JSON.stringify(sent[sent.length - 1].body).includes('পাঠানো হইছে'), 'confirmation sent');
+        assert.ok(JSON.stringify(sent[sent.length - 1].body).includes('পাঠানো হয়েছে'), 'confirmation sent');
 
         console.log('check-reply-presets: all assertions passed');
     } finally {

@@ -231,7 +231,7 @@ const lastKb = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup ||
     hookFails = true;
     r = await tc.handleTelegramUpdate(cb('pairmode:confirm:web'), depsHook);
     assert.strictEqual(r.action, 'pairmode-failed');
-    assert.ok(lastText().includes('Re-pair start হয় নাই'), 'hook failure reported in Bangla');
+    assert.ok(lastText().includes('Re-pair start হয়নি'), 'hook failure reported in Bangla');
     assert.ok(lastKb().includes('pairmode:confirm:web'), 'retry button present on failure');
 
     // 7. Text code beats stale QR; QR-only never sent when saved number set.
@@ -271,7 +271,7 @@ const lastKb = () => JSON.stringify(sent[sent.length - 1]?.body?.reply_markup ||
         assert.strictEqual(tgSent.length, 0, 'repeated QR events debounced, no spam');
         tgSent.length = 0;
         await tc.sendPairingToTelegram({ error: 'boom' });
-        assert.ok(tgSent.some(s => bodyText(s.body).includes('Pairing code generate হয় নাই')), 'error notice sent');
+        assert.ok(tgSent.some(s => bodyText(s.body).includes('Pairing code generate হয়নি')), 'error notice sent');
         assert.ok((JSON.stringify(tgSent[0].body.reply_markup || {}) + String(tgSent[0].body.rich_message?.html || '')).includes('pair'), 'error has Pair button');
     } finally { globalThis.fetch = realFetch; }
 

@@ -76,7 +76,7 @@ const lastText = () => String(sent[sent.length - 1]?.body?.text || sent[sent.len
         r = await tc.handleTelegramUpdate(msg('50'), deps);
         r = await tc.handleTelegramUpdate(cb('shop:item:skiptime'), deps);
         r = await tc.handleTelegramUpdate(cb('shop:item:skipdesc'), deps);
-        assert.ok(lastText().includes('add হইছে'), 'add complete: ' + lastText());
+        assert.ok(lastText().includes('add হয়েছে'), 'add complete: ' + lastText());
         r = await tc.handleTelegramUpdate(cb('nav:back'), deps);
         assert.strictEqual(r.action, 'shop-items');
         assert.ok(lastText().includes('Catalog Item') && lastText().includes('Back Test Item')

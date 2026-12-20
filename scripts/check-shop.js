@@ -267,7 +267,7 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
   assert(shopCmd.includes('buyerOrderIdVisible') && !shopCmd.includes("'💳 *Payment — ' + order.id"), 'Copy card-e proof-er age ID jaitache');
   assert(shopCmd.includes('Order ID ekhanei prothom buyer-ke'), 'proof-e prothom ID comment/path nai');
   assert(main.includes('shopReportReplyHandle'), 'main-e report reply hook nai');
-  assert(shopCmd.includes('Payment নিয়ম save হইছে ✅\\n\\n') && tg.includes('Payment নিয়ম save হইছে ✅\\n\\n'), 'payment save preview nai');
+  assert(shopCmd.includes('Payment নিয়ম save হইছে ✅\\n\\n') && tg.includes('Payment নিয়ম save হয়েছে ✅\\n\\n'), 'payment save preview nai');
   assert(tg.includes('shop:deliveryskip:') && tg.includes('shop-delivery') && tg.includes('shop:item:delivery:'), 'telegram delivery nai');
   assert(/catalog/.test(read('commands/help.js')) && /invoice/.test(read('commands/help.js')), 'WA Help nai');
   assert(/shop:/.test(read('lib/telegramHelp.js')) && /27\. 🛒/.test(read('lib/telegramHelp.js')), 'TG Help nai');

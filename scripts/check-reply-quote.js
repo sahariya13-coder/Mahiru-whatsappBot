@@ -53,7 +53,7 @@ const lastBody = () => JSON.stringify(sent[sent.length - 1]?.body || {});
     assert.ok(lastBody().includes('original question?'), 'preset confirm quote');
     // Source: fwd + media + album confirms carry quote.
     const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
-    for (const frag of ["withReplyQuote('↩️ Reply', rec", "withReplyQuote('✅ WhatsApp confirm দিছে — reply পাঠানো হইছে।', item)",
+    for (const frag of ["withReplyQuote('↩️ Reply', rec", "withReplyQuote('✅ WhatsApp confirm দিছে — reply পাঠানো হয়েছে।', item)",
         'item || pend.quote', 'quote: replyQuoteOf(item)', 'quote: replyQuoteOf(rec)'])
         assert.ok(src.includes(frag), 'missing ' + frag);
     // Quote persisted permanently in confirmation record, no auto-delete.

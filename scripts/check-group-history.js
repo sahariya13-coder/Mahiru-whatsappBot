@@ -14,6 +14,12 @@ const path = require('path');
 process.env.MAHIRU_GROUP_HISTORY_FILE = path.join(
     fs.mkdtempSync(path.join(os.tmpdir(), 'gh-')), 'group-history.json');
 const gh = require('../lib/groupHistory');
+// On-demand phone fetch chunk must pass the socket sync gate, full sync must not.
+const syncMsg = (t) => ({ message: { protocolMessage: { historySyncNotification: { syncType: t } } } });
+assert.strictEqual(gh.shouldSyncHistoryMessage(syncMsg(6)), true, 'ON_DEMAND chunk accepted');
+assert.strictEqual(gh.shouldSyncHistoryMessage(syncMsg('ON_DEMAND')), true);
+assert.strictEqual(gh.shouldSyncHistoryMessage(syncMsg(2)), false, 'FULL sync stays off');
+assert.strictEqual(gh.shouldSyncHistoryMessage({}), false);
 
 const G = '120363000000000001@g.us';
 const BOT = '8801000000001@s.whatsapp.net';
@@ -130,8 +136,8 @@ const bundle = (receivers) => ({
     assert.strictEqual(await gh.sendHistoryToNewMembers(sockRejected, G, [{ lid: NEW }], opts), false);
     assert.strictEqual(await gh.sendHistoryToNewMembers(sockRejected, G, [{ lid: NEW }], opts), false);
     assert.strictEqual(notices.length, 1, 'notice throttled, no spam');
-    assert.ok(notices[0].includes('Admin Only Group') && notices[0].includes('admin_share')
-        && notices[0].includes('all_member_share'), 'clear Bangla reason + both fixes');
+    assert.ok(notices[0].includes('Admin Only Group') && notices[0].includes('শুধু admin-রা history share')
+        && notices[0].includes('সবার জন্য চালু'), 'clear Bangla reason + both fixes');
     assert.ok(!notices[0].includes(G), 'no raw group JID in notice');
 
     gh._historySentAt.clear();
@@ -228,7 +234,7 @@ const bundle = (receivers) => ({
         { user: { id: BOT } }, G, [{ lid: NEW }],
         { sleep: noSleep, now: Date.now(), notifyImpl: async (t) => notices.push(t) }), false);
     assert.strictEqual(notices.length, 1);
-    assert.ok(notices[0].includes('sendGroupHistory'), 'unavailable notice explains');
+    assert.ok(notices[0].includes('সুবিধা নেই'), 'unavailable notice explains');
 
     gh._historySentAt.clear();
     // 9. participantAlt-only identity resolves as a receiver.

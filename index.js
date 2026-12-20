@@ -553,7 +553,7 @@ async function createXeonBotInc() {
             syncFullHistory: false,
             // History sync explicit bondho — syncFullHistory false-er
             // intent-i, event buffer history wait-e atkabe na.
-            shouldSyncHistoryMessage: () => false,
+            shouldSyncHistoryMessage: (msg) => require('./lib/groupHistory').shouldSyncHistoryMessage(msg),
             getMessage: async (key) => {
                 let jid = jidNormalizedUser(key.remoteJid)
                 let msg = await store.loadMessage(jid, key.id)

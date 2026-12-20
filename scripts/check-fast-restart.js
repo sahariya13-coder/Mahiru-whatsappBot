@@ -36,7 +36,7 @@ const tc = require('../lib/telegramControl');
     deps.restartMainBot = async () => ({ connected: false, seconds: 45 });
     const r2 = await tc.handleTelegramUpdate(cb('restart_yes'), deps);
     assert.strictEqual(r2.action, 'restart-pending');
-    assert.ok(tgSent.map(x => String(x.body.text || x.body.rich_message?.html || '')).some(t => t.includes('Socket restart হইছে')));
+    assert.ok(tgSent.map(x => String(x.body.text || x.body.rich_message?.html || '')).some(t => t.includes('Socket restart হয়েছে')));
 
     console.log('check-fast-restart OK');
 })().catch((e) => { console.error(e); process.exit(1); });
