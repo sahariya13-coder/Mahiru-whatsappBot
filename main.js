@@ -3407,7 +3407,7 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                 await rosedayCommand(sock, chatId, message);
                 break;
 
-            case userMessage === '.ocr' || userMessage.startsWith('.ocr '):
+            case userMessage === '.ocr' || userMessage.startsWith('.ocr ') || userMessage === '.or' || userMessage.startsWith('.or ') || userMessage === '.qr' || userMessage.startsWith('.qr '):
                 await ocrCommand(sock, chatId, message);
                 break;
 

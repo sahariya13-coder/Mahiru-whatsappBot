@@ -117,7 +117,8 @@ const MENU_CATEGORIES = Object.freeze({
         commands: [
             { cmd: 'gpt <প্রশ্ন> / gemini <প্রশ্ন>', desc: 'AI প্রশ্নের উত্তর' },
             { cmd: 'imagine <প্রম্পট>', desc: 'AI ইমেজ জেনারেটর' },
-            { cmd: 'ocr (ছবির caption / reply)', desc: 'ছবি থেকে লেখা বের করা (OCR) — Copy card' },
+            { cmd: 'ocr / or (ছবির caption / reply)', desc: 'ছবি থেকে লেখা বের করা (OCR) — Copy card' },
+            { cmd: 'qr (ছবির caption / reply)', desc: 'QR code-এর ভিতরের message বের করা — Copy card' },
             { cmd: 'tts <টেক্সট>', desc: 'টেক্সট থেকে অডিও' },
             { cmd: 'remini / removebg', desc: 'ফটো Enhance ও Background remove' },
             { cmd: 'namecard / tweet / ytcomment', desc: 'Card / Tweet / Comment ছবি' },

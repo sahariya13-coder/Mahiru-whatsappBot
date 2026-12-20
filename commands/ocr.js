@@ -11,6 +11,7 @@
 const fs = require('fs');
 const { startLoading } = require('../lib/loadingCard');
 const { ocrImage } = require('../lib/ocrSpace');
+const { decodeQr } = require('../lib/qrDecode');
 const { scopedDataPath } = require('../lib/botScope');
 
 const LANGS = new Set(['eng', 'ben', 'hin', 'ara', 'urd', 'chi_sim', 'jpn', 'kor', 'rus', 'spa', 'fra', 'deu']);
@@ -61,19 +62,22 @@ async function ocrCommand(sock, chatId, message) {
   const inner = unwrap(message.message);
   const raw = inner.conversation || inner.extendedTextMessage?.text ||
     inner.imageMessage?.caption || '';
-  const arg = raw.replace(/^\.ocr\b/i, '').trim().toLowerCase();
+  const isQr = /^\.qr\b/i.test(raw.trim());
+  const arg = raw.replace(/^\.(?:ocr|or|qr)\b/i, '').trim().toLowerCase();
   const language = LANGS.has(arg) ? arg : 'eng';
   const src = sourceImage(message, chatId);
   if (!src) {
     await sock.sendMessage(chatId, {
-      text: '📷 ছবি দিন — ছবির caption-এ *.ocr* লিখুন, অথবা ছবিতে reply দিয়ে *.ocr* লিখুন।\nছবির লেখা বের করে Copy card-এ দেওয়া হবে।'
+      text: isQr
+        ? '🔳 QR code-এর ছবি দিন — ছবির caption-এ *.qr* লিখুন, অথবা ছবিতে reply দিয়ে *.qr* লিখুন।\nQR-এর ভিতরের message বের করে Copy card-এ দেওয়া হবে।'
+        : '📷 ছবি দিন — ছবির caption-এ *.ocr* / *.or* লিখুন, অথবা ছবিতে reply দিয়ে *.ocr* লিখুন।\nছবির লেখা (QR হলে ভিতরের message) বের করে Copy card-এ দেওয়া হবে।'
     }, { quoted: message });
     return;
   }
 
   let loading = null;
   try {
-    loading = await startLoading(sock, chatId, { kind: 'OCR', icon: '📷', quoted: message }).catch(() => null);
+    loading = await startLoading(sock, chatId, { kind: isQr ? 'QR' : 'OCR', icon: isQr ? '🔳' : '📷', quoted: message }).catch(() => null);
     if (loading) await loading.set(25).catch(() => {});
 
     let downloadMediaMessage = null;
@@ -87,23 +91,30 @@ async function ocrCommand(sock, chatId, message) {
     if (!buf?.length) throw new Error('image download empty');
     if (loading) await loading.set(55).catch(() => {});
 
-    const text = await ocrImage(buf, src.mime, { language });
+    // QR chobi hole age QR decode — bhitore message/link tai asol.
+    const qrText = await decodeQr(buf).catch(() => null);
+    if (isQr && !qrText) {
+      const e = new Error('qr not found'); e.code = 'QR_EMPTY'; throw e;
+    }
+    const text = qrText || await ocrImage(buf, src.mime, { language });
     saveLastOcr(chatId, text);
     if (loading) { await loading.complete().catch(() => {}); await loading.remove().catch(() => {}); }
 
-    const body = '📷 *ছবির লেখা (OCR)*\n\n' + text.slice(0, 3500);
+    const body = (qrText ? '🔳 *QR code-এর message*\n\n' : '📷 *ছবির লেখা (OCR)*\n\n') + text.slice(0, 3500);
     // Copy card: asol cta_copy button card-er bhitore. Button
     // fail hoile sendButtons nijei plain fallback pathay.
     const r = await require('../lib/waPairSystem').sendButtons(
       sock, chatId, body,
-      [{ text: '📋 Copy লেখা', copyCode: text.slice(0, 4000) }],
+      [{ text: qrText ? '📋 Copy message' : '📋 Copy লেখা', copyCode: text.slice(0, 4000) }],
       message, { noSeparateFallback: true }).catch(() => null);
     if (!r?.key) {
       await sock.sendMessage(chatId, { text: body }, { quoted: message });
     }
   } catch (e) {
     console.warn('[OCR] fail:', e?.code || '', e?.message || e);
-    const msg = e?.code === 'OCR_NO_KEY'
+    const msg = e?.code === 'QR_EMPTY'
+      ? '❌ ছবিতে QR code পড়া যায়নি। পরিষ্কার, সোজা QR ছবি দিয়ে চেষ্টা করুন।'
+      : e?.code === 'OCR_NO_KEY'
       ? '⚙️ OCR এখনো চালু হয়নি — server-এ OCR key বসানো বাকি। Owner-কে জানান।'
       : e?.code === 'OCR_KEY'
         ? '❌ OCR key কাজ করছে না। Owner-কে জানান।'
