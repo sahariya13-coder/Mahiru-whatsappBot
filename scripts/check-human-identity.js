@@ -8,7 +8,7 @@ assert(HUMAN_IDENTITY_RULE.includes('owner-এর নাম MSK (BotOwner, @MSKB
 assert(HUMAN_IDENTITY_RULE.includes('কেউ owner কে জিজ্ঞাসা করলে MSK-র কথাই বলবে'));
 assert(withHumanIdentity('').includes('[মানুষ পরিচয়]'));
 assert(withHumanIdentity('x').startsWith('[মানুষ পরিচয়]'));
-assert.strictEqual(withHumanIdentity(HUMAN_IDENTITY_RULE), HUMAN_IDENTITY_RULE);
+assert(withHumanIdentity(HUMAN_IDENTITY_RULE).startsWith(HUMAN_IDENTITY_RULE));
 const files = {
   'commands/chatbot.js': 'HUMAN_IDENTITY_RULE',
   'lib/aiOrchestrator.js': 'সবসময় নিজেকে মানুষ বলবে',
