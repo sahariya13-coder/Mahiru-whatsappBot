@@ -223,6 +223,7 @@ const { goodnightCommand } = require('./commands/goodnight');
 const { shayariCommand } = require('./commands/shayari');
 const { rosedayCommand } = require('./commands/roseday');
 const imagineCommand = require('./commands/imagine');
+const { ocrCommand } = require('./commands/ocr');
 const videoCommand = require('./commands/video');
 const sudoCommand = require('./commands/sudo');
 const { miscCommand, handleHeart } = require('./commands/misc');
@@ -3404,6 +3405,10 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
 
             case userMessage === '.roseday':
                 await rosedayCommand(sock, chatId, message);
+                break;
+
+            case userMessage === '.ocr' || userMessage.startsWith('.ocr '):
+                await ocrCommand(sock, chatId, message);
                 break;
 
             case userMessage.startsWith('.imagine') || userMessage.startsWith('.flux') || userMessage.startsWith('.dalle'):
