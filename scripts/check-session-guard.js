@@ -51,6 +51,7 @@ const registeredFull = { ...registeredIncomplete, nextPreKeyId: 31, firstUnuploa
         guard.planCloseAction({ statusCode: 401, sessionClass: 'unregistered', consecutive401: 0 }).action, 'archive');
     assert.strictEqual(
         guard.planCloseAction({ statusCode: 428, sessionClass: 'registered' }).action, 'reconnect');
+    assert.strictEqual(guard.planCloseAction({ statusCode: 403, sessionClass: 'registered' }).action, 'forbidden', '403 loop bondho, archive noy');
 }
 
 // 3. Persisted 401 counter survives restarts, resets on clear.

@@ -327,9 +327,14 @@ process.once('SIGTERM', () => { releaseMahiruInstanceLock(); process.exit(0); })
 let conflictRetryDelay = 30000
 let hasConnectedOnce = false
 let reconnectAttempts = 0
+let forbiddenHold = false // 403: reconnect loop bondho, owner ON/Restart-ei abar try
 let pendingSessionRestoreNotice = null
 let pendingFreshPairingNotice = false
 function scheduleReconnect(reason = 'connection closed', delayMs = 5000) {
+    if (forbiddenHold) {
+        console.log(chalk.yellow('[CONNECTION] 403 forbidden hold — reconnect hobe na, Telegram theke ON/Restart chaplei abar try. (' + reason + ')'));
+        return;
+    }
     // Main Bot OFF (Telegram ⏻): never auto-reconnect until owner taps ON.
     try {
         if (!require('./lib/mainBotPower').isEnabled()) {
@@ -830,6 +835,7 @@ async function createXeonBotInc() {
             XeonBotInc.__mahiruConnectionState = 'open';
             conflictRetryDelay = 30000
             reconnectAttempts = 0
+            forbiddenHold = false
             try { require('./lib/sessionGuard').clear401(); require('./lib/pairingGate').clearPairing('main'); } catch (_) {}
             startDailyBackup(XeonBotInc);
             try { require('./lib/telegramControl').startTelegramControl(() => activeSocket); }
@@ -977,7 +983,17 @@ async function createXeonBotInc() {
             // notifyOwner() — a send on the just-closed socket — before
             // scheduleReconnect(), so a hanging send meant the 515
             // post-pairing reconnect never happened.
-            if (plan.action === 'archive') {
+            if (plan.action === 'forbidden') {
+                forbiddenHold = true;
+                reconnectAttempts = 0;
+                if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+                console.log(chalk.red('[CONNECTION] 403 forbidden — reconnect loop bondho, session preserve ache.'));
+                try {
+                    require('./lib/telegramControl').sendTelegramNotice(
+                        '🚨 Main Bot WhatsApp 403 forbidden — account restriction hote pare. Reconnect loop bondho kora hoyeche, session preserve ache (delete/archive hoy nai). WhatsApp app-e restriction/review notice ache kina dekho; thik hole Telegram theke ON/Restart chapo.'
+                    ).catch(() => {});
+                } catch (_) {}
+            } else if (plan.action === 'archive') {
                 authSessionInvalidated = true;
                 // These creds are dead: never auto-restore them again
                 // (archive-name marker alone looped, 2026-12-13 13:00).
@@ -1243,6 +1259,7 @@ global.__mahiruSetMainBotMode = async (mode) => {
         // WhatsApp notice — Telegram confirmation only.
         require('./lib/pairingGate').assertSocketAllowed('main');
         power.setMode(mode);
+        forbiddenHold = false; // owner nije ON/Restart chaple abar try
         if (!activeSocket?.user) {
             if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
             await startXeonBotInc();
@@ -1307,6 +1324,7 @@ global.__mahiruLogoutMainBot = async () => {
 };
 global.__mahiruRestartMainBot = async () => {
     require('./lib/pairingGate').assertSocketAllowed('main');
+    forbiddenHold = false; // owner nije chaple abar try
     // Restart from Full OFF implies ON; Silent ON stays silent.
     try { const pw = require('./lib/mainBotPower'); if (pw.getMode() === 'off') pw.setMode('on'); } catch (_) {}
     if (restartMainInProgress) throw new Error('Restart already চলছে, একটু wait করো.');
@@ -1348,6 +1366,7 @@ global.__mahiruRepairMainBot = async (targetMode) => {
     // Before teardown/archive: re-pair under hold must not touch session.
     require('./lib/pairingGate').assertSocketAllowed('main');
     // Re-pair implies ON.
+    forbiddenHold = false; // owner nije chaple abar try
     try { require('./lib/mainBotPower').setEnabled(true); } catch (_) {}
     if (repairMainInProgress) throw new Error('Re-pair already চলছে, একটু wait করো.');
     repairMainInProgress = true;

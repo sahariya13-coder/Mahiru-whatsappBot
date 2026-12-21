@@ -25,6 +25,7 @@ assert.strictEqual(_planSubClose({ code: 401, registered: true, consecutive401: 
 assert.strictEqual(_planSubClose({ code: 401, registered: true, consecutive401: 2 }).action, 'reconnect');
 assert.strictEqual(_planSubClose({ code: 401, registered: true, consecutive401: 3 }).action, 'archive', 'retry seshe archive, delete na');
 assert.strictEqual(_planSubClose({ code: 428, registered: true }).action, 'reconnect');
+assert.strictEqual(_planSubClose({ code: 403, registered: true }).action, 'forbidden', 'sub 403 loop bondho');
 
 assert.ok(sub.includes('if (state.creds.registered) entry.registered = true'), 'creds.update entry registered update');
 assert.ok(sub.includes('entry.credsSavePromise'), 'sub creds save tracked');
