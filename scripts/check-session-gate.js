@@ -29,6 +29,14 @@ for (const a of ['update','update_yes','update_private_yes','bots','restart','re
 for (const a of ['wa','inbox','groups:0','wagroups:0','broadcast','broadcast_yes','fwd:reply:1',
     'x:animu:pat','x:pick:send:0','ngleave:1','subctx:1:groups','subctx:1:wa','anticall','gtoggles']) assert.ok(g.isWhatsAppDependent(a), a);
 assert.ok(g.isSafeAction('subctx:1:menu'));
+// Sub-bot category screens render buttons only: disconnected main/sub must
+// still reach Status & Info -> Status & Manage -> ON/Silent/OFF. The real
+// WhatsApp actions inside those categories remain gated above.
+for (const a of ['subctx:1:cat-status','subctx:1:cat-whatsapp','subctx:1:cat-control','subctx:1:cat-bots',
+    'substatus:1','subpower:1','subpower:1:on','subpower:1:silent','subpower:1:off'])
+    assert.ok(g.isSafeAction(a), a);
+for (const a of ['subctx:1:inbox','subctx:1:broadcast','subctx:1:profile','subctx:1:shop','subctx:1:chanwa'])
+    assert.ok(g.isWhatsAppDependent(a), a);
 // Hold prompt: restriction, no code promise
 process.env.MAHIRU_PAIRING_HOLD = '1';
 assert.ok(/restriction/.test(g.pairingPromptText()));
