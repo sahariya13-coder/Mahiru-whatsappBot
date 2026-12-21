@@ -15,11 +15,21 @@ process.env.MAHIRU_GROUP_HISTORY_FILE = path.join(
     fs.mkdtempSync(path.join(os.tmpdir(), 'gh-')), 'group-history.json');
 const gh = require('../lib/groupHistory');
 // On-demand phone fetch chunk must pass the socket sync gate, full sync must not.
-const syncMsg = (t) => ({ message: { protocolMessage: { historySyncNotification: { syncType: t } } } });
-assert.strictEqual(gh.shouldSyncHistoryMessage(syncMsg(6)), true, 'ON_DEMAND chunk accepted');
-assert.strictEqual(gh.shouldSyncHistoryMessage(syncMsg('ON_DEMAND')), true);
-assert.strictEqual(gh.shouldSyncHistoryMessage(syncMsg(2)), false, 'FULL sync stays off');
+// Baileys 7.2.3 asole je shape-e dake (chats.js getHistoryMsg ->
+// shouldSyncHistoryMessage(historyMsg), socket.js { syncType }):
+// sorasori HistorySyncNotification proto, WAMessage noy. Ager test
+// WAMessage shape diye pass korto, live-e gate sob false dito.
+assert.strictEqual(gh.shouldSyncHistoryMessage({ syncType: 6 }), true, 'ON_DEMAND proto accepted');
+assert.strictEqual(gh.shouldSyncHistoryMessage({ syncType: 'ON_DEMAND' }), true);
+assert.strictEqual(gh.shouldSyncHistoryMessage({ syncType: 0, chunkOrder: 1 }), true, 'INITIAL_BOOTSTRAP (LID mapping)');
+assert.strictEqual(gh.shouldSyncHistoryMessage({ syncType: 4 }), true, 'PUSH_NAME');
+assert.strictEqual(gh.shouldSyncHistoryMessage({ syncType: 5 }), true, 'NON_BLOCKING_DATA');
+assert.strictEqual(gh.shouldSyncHistoryMessage({ syncType: 2 }), false, 'FULL sync stays off');
+assert.strictEqual(gh.shouldSyncHistoryMessage({ syncType: 3 }), false, 'RECENT sync stays off');
 assert.strictEqual(gh.shouldSyncHistoryMessage({}), false);
+assert.strictEqual(gh.shouldSyncHistoryMessage(
+    { message: { protocolMessage: { historySyncNotification: { syncType: 6 } } } }), true,
+    'legacy WAMessage shape-o cholbe');
 
 const G = '120363000000000001@g.us';
 const BOT = '8801000000001@s.whatsapp.net';
@@ -320,6 +330,10 @@ const bundle = (receivers) => ({
         }),
         fetchMessageHistory: async (count, key, ts) => {
             fetchArgs = { count, key, ts };
+            // Baileys-er motoi gate: chunk ashar age
+            // shouldSyncHistoryMessage(historyMsg proto) — false hole
+            // messaging-history.set kokhonoi emit hoy na (live bug).
+            if (!gh.shouldSyncHistoryMessage({ syncType: 6, chunkOrder: 1 })) return 'dropped-by-gate';
             setImmediate(() => sockFetch.ev.emit('messaging-history.set', {
                 syncType: 6, // ON_DEMAND
                 messages: [
