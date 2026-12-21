@@ -18,7 +18,7 @@ for (const a of ['menu','status','logs20','backup','pair','pair_resend','subbots
 // 18:40: Update dile session-gate notice asto — confirm callback update_yes
 // safe list-e chilo na). Update/Restart/Status/Logs/Backup-Restore/Pair/
 // Pairing Mode/Sub-Bots/toggles/settings sob session charai cholbe.
-for (const a of ['update','update_yes','restart','restart_yes','status','details','logs','errorlogs',
+for (const a of ['update','update_yes','update_private_yes','bots','restart','restart_yes','status','details','logs','errorlogs',
     'backup','restore','restore_yes','restore_cancel','x:restorefile:0:yes','backuplist',
     'pair','pair_edit','pair_resend','pair_cancel','pairmode','subbots','subadd','subpower:1:off',
     'subremove:1','subpairmode:1','toggles','togcat:main','tg:chatbot:main','mode','mode_group',
@@ -34,6 +34,10 @@ process.env.MAHIRU_PAIRING_HOLD = '1';
 assert.ok(/restriction/.test(g.pairingPromptText()));
 delete process.env.MAHIRU_PAIRING_HOLD;
 assert.ok(/Pair button/.test(g.pairingPromptText()));
+// Disconnected wording: registered session thakle "session nai" bola jabe na
+assert.ok(/session আছে, কিন্তু connected নয়/.test(g.pairingPromptText({ registered: true })));
+assert.ok(!/session নাই/.test(g.pairingPromptText({ registered: true })));
+assert.ok(!/session নাই/.test(g.pairingPromptText()));
 // Wiring present
 const root = path.join(__dirname, '..');
 const tg = fs.readFileSync(path.join(root, 'lib/telegramControl.js'), 'utf8');
