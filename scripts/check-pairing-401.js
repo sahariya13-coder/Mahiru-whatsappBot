@@ -15,7 +15,9 @@ const tc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'telegramControl.js
 
 // Stale session archive before new pairing, registered never touched
 assert.ok(sub.includes('archiveStaleSubSession(slot, digits)'), 'pair age stale session archive');
-assert.ok(/if \(creds\.registered\) return false/.test(sub), 'registered session untouched');
+// Registered session untouched UNLESS proven 401 logout (2026-12-21):
+// tokhon archive kore fresh pairing, 403 alone-e preserve.
+assert.ok(sub.includes('consecutive401'), 'registered 401 logout-e fresh archive rule ache');
 assert.ok(sub.includes("type: wasPairing ? 'pairing-failed' : 'logged-out'"), 'pairing 401 alada event');
 assert.ok(sub.includes('entry.dead = true'), 'dead entry creds save bondho');
 assert.ok(/if \(entry\.dead \|\| slots\.get\(slot\) !== entry\) return/.test(sub), 'late saveCreds stale dir recreate korbe na');

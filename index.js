@@ -950,6 +950,16 @@ async function createXeonBotInc() {
             const statusCode = disconnectError?.output?.statusCode ?? disconnectError?.data?.statusCode
             const isConflict = Number(statusCode) === 440
             const isLoggedOut = Number(statusCode) === Number(DisconnectReason.loggedOut)
+            // 401 logged-out supersedes an earlier 403 hold: the hold used
+            // to block scheduleReconnect, so the bounded 401 retries never
+            // ran, the dead registered session was never archived and
+            // pairing could never issue a code (2026-12-21 live). Clearing
+            // the hold lets retry -> archive -> fresh pairing progress.
+            // A pure 403 (no 401) still holds + preserves the session.
+            if (isLoggedOut && forbiddenHold) {
+                forbiddenHold = false;
+                console.log(chalk.yellow('[CONNECTION] 401 logged-out — ager 403 hold clear, session archive/fresh pairing path khula.'));
+            }
             // Watchdog-কে সঙ্গে সঙ্গে logout signal (spam guard ওখানে)।
             if (isLoggedOut) { try { void require('./lib/watchdogHeartbeat').sendWatchdogLogout('Main Bot'); } catch (_) {} }
 
@@ -1399,6 +1409,7 @@ global.__mahiruRepairMainBot = async (targetMode) => {
 // now waits for / recreates a socket instead of failing instantly.
 global.__mahiruEnsurePairingSocket = async (timeoutMs = 25000) => {
     if (require('./lib/pairingGate').pairingHoldActive()) return null;
+    forbiddenHold = false; // owner Pair chaple ON/Restart-er motoi abar try
     // Owner tapped Pair: pairing implies ON, even from OFF state.
     try { require('./lib/mainBotPower').setEnabled(true); } catch (_) {}
     const deadline = Date.now() + timeoutMs;

@@ -11,11 +11,13 @@ mk('.mahiru-backup/data/users.json', '{}'); mk('.mahiru-backup/baileys_store.jso
 mk('.mahiru-backup/Mahiru-Backup-1.json.gz'); mk('.mahiru-backup/telegram-state.json', '{}');
 mk('.mahiru-backup/last-backup.json', '{}'); mk('data/backups/old.json.gz'); mk('index.js');
 const removed = cleanupLocalBackups(root);
-for (const gone of ['prepull-aa3899b-2026.tar.gz', '.mahiru-session-backups', '.mahiru-backup/data', '.mahiru-backup/session-archive-1', 'data/backups'])
+for (const gone of ['prepull-aa3899b-2026.tar.gz', '.mahiru-backup/data', 'data/backups'])
     assert(!fs.existsSync(path.join(root, gone)), gone + ' thaka uchit na');
-for (const keep of ['session/creds.json', 'session-sub1/creds.json', 'data/users.json', '.mahiru-backup/telegram-state.json', 'index.js'])
+// Archived sessions never auto-delete (401 logout archive, rollback)
+for (const keep of ['session/creds.json', 'session-sub1/creds.json', 'data/users.json', '.mahiru-backup/telegram-state.json', 'index.js',
+    '.mahiru-session-backups/session-1/creds.json', '.mahiru-backup/session-archive-1/creds.json'])
     assert(fs.existsSync(path.join(root, keep)), keep + ' thakte hobe');
-assert(removed.length >= 8);
+assert(removed.length >= 7);
 (async () => {
     let sent = false;
     const ok = await sendBackupToTelegram(Buffer.from('x'), 'b.json.gz', 'cap',

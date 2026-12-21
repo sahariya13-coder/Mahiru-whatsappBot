@@ -26,8 +26,23 @@ for (const a of ['update','update_yes','update_private_yes','bots','restart','re
     'envcheck','localdata','cmdstats','versioncheck','cleantmp_yes','lockdown_yes','clearsession_yes',
     'ownerlist','sudolist','tgadmins','banlist','topcmd']) assert.ok(g.isSafeAction(a), a);
 // WhatsApp-dependent stays gated
-for (const a of ['wa','inbox','groups:0','wagroups:0','broadcast','broadcast_yes','fwd:reply:1',
-    'x:animu:pat','x:pick:send:0','ngleave:1','subctx:1:groups','subctx:1:wa','anticall','gtoggles']) assert.ok(g.isWhatsAppDependent(a), a);
+for (const a of ['wa','groups:0','wagroups:0','broadcast','broadcast_yes','fwd:reply:1',
+    'ngleave:1','subctx:1:groups','subctx:1:wa','subctx:1:inbox','subctx:1:broadcast','subctx:1:profile',
+    'wa:sendpick:0','waact:1:send','inboxreply:1','shop:paid:1','shop:deliver:1','giveaway:start:1',
+    'x:pick:media:0','x:groupcreate','block','custbtn:send']) assert.ok(g.isWhatsAppDependent(a), a);
+// Owner rule 2026-12-21: pairing charai admin-er sob kaj cholbe —
+// local/settings/catalog/order/channel/giveaway-vault/notes/shadow/
+// fedban/anticall/inbox-view/sub-bot manage gate-e atkabe na.
+for (const a of ['inbox','inboxchat:0','inboxview:0','anticall','anticall_on','shop','shop:items','shop:orders',
+    'shop:item:add','shop:payinfo','chanwa','chanwa:add','giveaway','giveaway:vault:0','custnotes','learn',
+    'shadowadmin','fedban','payments','reports','errdoctor','logdoctor','srvstatus','postsajano','apkdl',
+    'subctx:1:shop','subctx:1:chanwa','subctx:1:giveaway','subctx:1:toggles','subctx:1:mode','subctx:1:sudo',
+    'x:menu','x:autoreply','x:daily','x:fun','x:calls','x:contacts:0','maintransfer','sublimitmenu'])
+    assert.ok(g.isSafeAction(a), a);
+// Pending: WA-send flow gated, admin input safe
+for (const k of ['broadcast','inbox-reply','wa-send','x-media-status']) assert.ok(g.isWhatsAppDependentPending(k), k);
+for (const k of ['pair-number','shop-item-add-name','chanwa-channel','custnote-add','restore-file','x-media-transcribe','tg-broadcast'])
+    assert.ok(!g.isWhatsAppDependentPending(k), k);
 assert.ok(g.isSafeAction('subctx:1:menu'));
 // Sub-bot category screens render buttons only: disconnected main/sub must
 // still reach Status & Info -> Status & Manage -> ON/Silent/OFF. The real
@@ -35,8 +50,7 @@ assert.ok(g.isSafeAction('subctx:1:menu'));
 for (const a of ['subctx:1:cat-status','subctx:1:cat-whatsapp','subctx:1:cat-control','subctx:1:cat-bots',
     'substatus:1','subpower:1','subpower:1:on','subpower:1:silent','subpower:1:off'])
     assert.ok(g.isSafeAction(a), a);
-for (const a of ['subctx:1:inbox','subctx:1:broadcast','subctx:1:profile','subctx:1:shop','subctx:1:chanwa'])
-    assert.ok(g.isWhatsAppDependent(a), a);
+// (subctx live-WA target upore gated, local target safe — 2026-12-21)
 // Hold prompt: restriction, no code promise
 process.env.MAHIRU_PAIRING_HOLD = '1';
 assert.ok(/restriction/.test(g.pairingPromptText()));
