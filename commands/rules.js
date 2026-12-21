@@ -265,21 +265,148 @@ async function sendRulesList(sock, chatId, options = {}) {
 const RULES_AUTO_DELETE_MS = 2 * 60 * 1000;
 
 // Delete ONLY the bot's own rules message after 2 minutes.
-// In-memory timer: if the bot restarts inside the window the
-// message simply stays (graceful, no crash).
+// Live bug (Msk screenshot 2026-12-21 11:28, LM Discussion): card
+// 2 minute poreo chilo. Duto karon:
+// 1) Group-e nijer message-er revoke key-te participant chilo na —
+//    sendInteractiveCard-er key {remoteJid, fromMe, id} matro.
+//    Group edit-eo participant na hole kaj hoy na (index.js
+//    restart-notice-e ei shikkha agei lekha ache); revoke-o
+//    WhatsApp chupchap ignore kore, sendMessage throw kore na,
+//    tai log-e "auto-deleted" esheo card theke jeto.
+// 2) Timer shudhu memory-te chilo — 2 minute-er modhye
+//    restart/.update hole delete hariye jeto, keu jantoo na.
+// Fix: pending delete scoped file-e (main/sub alada) save thake,
+// connect hole resume hoy (overdue hole sathe sathe), delete-e
+// group participant shoho full key jay, fail hole retry + entry
+// file-e theke jay (porer connect-e abar try), chupchap haray na.
+const RULES_PENDING_FILE = 'rules-pending-delete.json';
+const rulesDeleteTimers = new Map();
+
+function rulesPendingPath(sock) {
+    const botScope = require('../lib/botScope');
+    return botScope.scopedPathForScope(RULES_PENDING_FILE, botScope.scopeOfSock(sock));
+}
+
+function loadRulesPending(sock) {
+    try {
+        const parsed = JSON.parse(fs.readFileSync(rulesPendingPath(sock), 'utf8'));
+        return Array.isArray(parsed) ? parsed.filter(e => e?.chatId && e?.id) : [];
+    } catch { return []; }
+}
+
+function saveRulesPending(sock, entries) {
+    const file = rulesPendingPath(sock);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tempFile = file + '.tmp';
+    fs.writeFileSync(tempFile, JSON.stringify(entries, null, 2), 'utf8');
+    fs.renameSync(tempFile, file);
+}
+
+function normalizeOwnJid(jid) {
+    return String(jid || '').replace(/:\d+(?=@)/, '');
+}
+
+// Group revoke-er jonno participant shoho full key. Participant
+// group-er addressing mode onujayi lid ba phone JID hote pare —
+// channelToWhatsApp.groupParticipant metadata theke asol-ta ber
+// kore; tao na mille nijer lid/phone dutoi try hobe. Server
+// ignore korle throw ashe na bole sob variant pathano hoy
+// (revoke idempotent, bar bar pathale khoti nai).
+async function rulesDeleteKeys(sock, entry) {
+    const base = { remoteJid: entry.chatId, fromMe: true, id: entry.id };
+    if (!String(entry.chatId).endsWith('@g.us')) return [base];
+    const participants = [];
+    const add = value => {
+        const v = normalizeOwnJid(value);
+        if (v && !participants.includes(v)) participants.push(v);
+    };
+    add(entry.participant);
+    try {
+        add(await require('../lib/channelToWhatsApp')
+            .groupParticipant(sock, {}, base, entry.chatId));
+    } catch {}
+    add(sock?.user?.lid);
+    add(sock?.user?.id);
+    const keys = participants.map(participant => ({ ...base, participant }));
+    keys.push(base);
+    return keys;
+}
+
+async function deleteRulesMessage(sock, entry) {
+    const keys = await rulesDeleteKeys(sock, entry);
+    let lastError = null;
+    let sent = 0;
+    for (const key of keys) {
+        try {
+            await sock.sendMessage(entry.chatId, { delete: key });
+            sent++;
+        } catch (error) {
+            lastError = error;
+        }
+    }
+    if (!sent) throw lastError || new Error('rules delete failed');
+    return sent;
+}
+
+function armRulesDeleteTimer(sock, entry, delayMs) {
+    const botScope = require('../lib/botScope');
+    const timerKey = botScope.scopeOfSock(sock) + '|' + entry.chatId + '|' + entry.id;
+    if (rulesDeleteTimers.has(timerKey)) return rulesDeleteTimers.get(timerKey);
+    const timer = setTimeout(async () => {
+        rulesDeleteTimers.delete(timerKey);
+        // Fail hole 20s / 60s pore abar; tao fail hole entry file-e
+        // theke jabe, porer connect-e resume abar try korbe.
+        for (const waitMs of [0, 20000, 60000]) {
+            if (waitMs) await new Promise(r => { const t = setTimeout(r, waitMs); t.unref?.(); });
+            try {
+                await deleteRulesMessage(sock, entry);
+                saveRulesPending(sock, loadRulesPending(sock)
+                    .filter(e => !(e.chatId === entry.chatId && e.id === entry.id)));
+                console.log(`[RULES] auto-deleted rules message in ${entry.chatId}`);
+                return;
+            } catch (error) {
+                console.error('[RULES] auto-delete failed, retry hobe:', error?.message || error);
+            }
+        }
+        console.error(`[RULES] auto-delete ekhono hoy ni, pending file-e roilo: ${entry.chatId}`);
+    }, Math.max(0, delayMs));
+    if (typeof timer.unref === 'function') timer.unref();
+    rulesDeleteTimers.set(timerKey, timer);
+    return timer;
+}
+
 function scheduleRulesAutoDelete(sock, chatId, sent, delayMs = RULES_AUTO_DELETE_MS) {
     const key = sent?.key;
-    if (!key?.id || !key?.remoteJid) return null;
-    const timer = setTimeout(async () => {
-        try {
-            await sock.sendMessage(chatId, { delete: key });
-            console.log(`[RULES] auto-deleted rules message in ${chatId} after ${Math.round(delayMs / 1000)}s`);
-        } catch (error) {
-            console.error('[RULES] auto-delete failed:', error?.message || error);
-        }
-    }, delayMs);
-    if (typeof timer.unref === 'function') timer.unref();
-    return timer;
+    if (!key?.id || !(key?.remoteJid || chatId)) return null;
+    const entry = {
+        chatId: key.remoteJid || chatId,
+        id: key.id,
+        ...(key.participant ? { participant: normalizeOwnJid(key.participant) } : {}),
+        dueAt: Date.now() + delayMs
+    };
+    try {
+        const entries = loadRulesPending(sock)
+            .filter(e => !(e.chatId === entry.chatId && e.id === entry.id));
+        entries.push(entry);
+        saveRulesPending(sock, entries.slice(-100));
+    } catch (error) {
+        // File-e save fail holeo timer cholbe, shudhu restart-e harabe.
+        console.error('[RULES] pending delete save failed:', error?.message || error);
+    }
+    return armRulesDeleteTimer(sock, entry, delayMs);
+}
+
+// Connect hole (main index.js / sub lib/subBots.js): restart-er age
+// schedule kora rules delete resume — due par hole sathe sathe,
+// na hole baki somoy pore.
+function resumePendingRulesDeletes(sock) {
+    let resumed = 0;
+    for (const entry of loadRulesPending(sock)) {
+        armRulesDeleteTimer(sock, entry, Number(entry.dueAt || 0) - Date.now());
+        resumed++;
+    }
+    if (resumed) console.log(`[RULES] ${resumed} pending rules delete resume holo`);
+    return resumed;
 }
 
 function shouldDeleteTapBubble(tapKey, replyKey) {
@@ -288,4 +415,4 @@ function shouldDeleteTapBubble(tapKey, replyKey) {
     return true;
 }
 
-module.exports = { rulesCommand, getGroupRules, sendRulesCard, sendRulesList, buildRulesRows, shouldDeleteTapBubble, scheduleRulesAutoDelete, isRulesTriggerText, extractTapDisplayText, isButtonTapMessage, RULES_AUTO_DELETE_MS, DEFAULT_RULES };
+module.exports = { rulesCommand, getGroupRules, sendRulesCard, sendRulesList, buildRulesRows, shouldDeleteTapBubble, scheduleRulesAutoDelete, resumePendingRulesDeletes, deleteRulesMessage, rulesDeleteKeys, isRulesTriggerText, extractTapDisplayText, isButtonTapMessage, RULES_AUTO_DELETE_MS, DEFAULT_RULES };
