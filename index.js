@@ -833,6 +833,7 @@ async function createXeonBotInc() {
         
         if (connection == "open") {
             XeonBotInc.__mahiruConnectionState = 'open';
+            XeonBotInc.__mahiruLoggedOut = false;
             conflictRetryDelay = 30000
             reconnectAttempts = 0
             forbiddenHold = false
@@ -961,6 +962,9 @@ async function createXeonBotInc() {
                 console.log(chalk.yellow('[CONNECTION] 401 logged-out — ager 403 hold clear, session archive/fresh pairing path khula.'));
             }
             // Watchdog-কে সঙ্গে সঙ্গে logout signal (spam guard ওখানে)।
+            // Flag-ta heartbeat payload-e main_status=logged_out pathate
+            // lage (2026-12-22), na hole shudhu disconnected dekhato.
+            if (isLoggedOut) XeonBotInc.__mahiruLoggedOut = true;
             if (isLoggedOut) { try { void require('./lib/watchdogHeartbeat').sendWatchdogLogout('Main Bot'); } catch (_) {} }
 
             // Session guard decides reconnect vs archive. A registered
