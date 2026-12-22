@@ -2,7 +2,7 @@ const yts = require('yt-search');
 const settings = require('../settings');
 const APIs = require('../lib/api');
 const youtubeApi = require('../lib/mahiruYoutube');
-const { fetchWhatsAppVideoFile } = require('../lib/waVideo');
+const { fetchWhatsAppVideoFile, ensurePlayableVideo } = require('../lib/waVideo');
 const { snapytVideoCandidates } = require('../lib/snapyt');
 const fileRule = require('../lib/fileRule');
 const { hasAudioTrack } = require('../lib/videoFormat');
@@ -44,13 +44,13 @@ async function probeSize(url) {
   const headers = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36' };
   try {
     const head = await fetch(url, { method: 'HEAD', headers,
-      signal: AbortSignal.timeout(10000), redirect: 'follow' });
+      signal: AbortSignal.timeout(6000), redirect: 'follow' });
     const length = Number(head.headers?.get?.('content-length')) || 0;
     if (length > 0) return length;
   } catch {}
   try {
     const res = await fetch(url, { headers: { ...headers, Range: 'bytes=0-0' },
-      signal: AbortSignal.timeout(10000), redirect: 'follow' });
+      signal: AbortSignal.timeout(6000), redirect: 'follow' });
     const range = res.headers?.get?.('content-range') || '';
     const total = Number(range.split('/')[1]) || 0;
     try { await res.body?.cancel?.(); } catch {}
@@ -109,10 +109,12 @@ async function resolveVideo(videoUrl, onProgress, owner) {
     const tmp = path.join(os.tmpdir(), 'mahiru-wa-video-' + process.pid + '-' + Date.now() + '-' + Math.random().toString(16).slice(2) + '.mp4');
     fs.writeFileSync(tmp, out.data);
     onProgress?.(0, 0, 'stage:92');
+    // Height 720p cap + 64MB-er beshi hoile compress playable
+    const size = await ensurePlayableVideo(tmp);
     console.log('[video] Downloaded via Mahiru yt-dlp');
     return {
       title: out.title || 'Video', provider: 'Mahiru yt-dlp',
-      file: { path: tmp, size: out.data.length, cleanup: () => { try { fs.unlinkSync(tmp); } catch {} } },
+      file: { path: tmp, size, cleanup: () => { try { fs.unlinkSync(tmp); } catch {} } },
     };
   } catch (error) {
     console.log('[video] Mahiru yt-dlp failed, bahirer API try:', error?.message || error);
@@ -149,13 +151,16 @@ async function resolveVideo(videoUrl, onProgress, owner) {
 
   const failures = [];
   const deadline = Date.now() + EXTERNAL_BUDGET_MS;
+  // Shob provider-ei limit-er bhitore na paile shesh upay:
+  // shobcheye chhoto boro candidate/file compress kore playable
+  // (document na — Msk 2026-12-22)
+  let oversizeCandidate = null; // {name, title, candidate, size}
+  let oversizeFile = null;      // {title, file, provider}
   for (const [name, run] of steps) {
     if (Date.now() > deadline - 10000) {
       failures.push(name + ': time budget sesh');
       break;
     }
-    let fallbackFile = null; // limit-এর বাইরের সবচেয়ে ভালো quality (file হইবো)
-    let fallbackCandidate = null;  // probe-এ বড় জানা, download করা হয় নাই
     try {
       const result = await raceTimeout(run(), Math.min(60000, Math.max(5000, deadline - Date.now())), name);
       let candidates = result?.candidates;
@@ -169,24 +174,29 @@ async function resolveVideo(videoUrl, onProgress, owner) {
       candidates = candidates.filter(c => c?.url && /^https?:\/\//i.test(c.url)).slice(0, 5);
       if (!candidates.length) throw new Error('Provider returned no valid download URL');
 
-      // Limit-এর ভিতরে playable, quality ভালো (Msk): ভালো quality
-      // আগে try, limit পার হইলে পরের quality; কোনোটাই না ঢুকলে
-      // সবচেয়ে ভালোটাই আগের মতো file/document হইয়া যাবে.
+      // Limit-এর ভিতরে playable, quality ভালো (Msk 2026-12-22):
+      // size জানা না থাকলে download-এর আগেই মাপা বাধ্যতামূলক
+      // (একটাই candidate হইলেও); 64MB-র বড় candidate download
+      // না কইরা পরের ছোট quality/provider. সবই বড় হইলে শেষে
+      // সবচেয়ে ছোট বড়টা compress কইরা playable, document না.
       let lastError;
       for (let i = 0; i < candidates.length; i++) {
         const candidate = candidates[i];
         const hasNext = i < candidates.length - 1;
         let size = candidate.size || 0;
-        if (!size && candidates.length > 1) size = await probeSize(candidate.url);
+        if (!size) {
+          size = await probeSize(candidate.url);
+          if (candidate.audioUrl) size += await probeSize(candidate.audioUrl);
+        }
         if (size > fileRule.WA_MAX_BYTES) {
-          // 2GB-এর বড় WhatsApp-এ file হিসেবেও যাবে না, skip
           console.log('[video] ' + name + ' candidate ' + fileRule.fmtSize(size) + ' 2GB-এর বড়, skip');
           continue;
         }
-        if (size > fileRule.WA_VIDEO_MAX && hasNext) {
-          if (!fallbackCandidate && !fallbackFile) fallbackCandidate = candidate;
+        if (size > fileRule.WA_VIDEO_MAX) {
+          if (!oversizeCandidate || size < oversizeCandidate.size)
+            oversizeCandidate = { name, title: result.title || 'Video', candidate, size };
           console.log('[video] ' + name + ' candidate ' + fileRule.fmtSize(size) +
-            ' limit-এর বাইরে, পরের quality try');
+            ' limit-এর বাইরে, download না কইরা পরের quality try');
           continue;
         }
         let file;
@@ -198,32 +208,39 @@ async function resolveVideo(videoUrl, onProgress, owner) {
           throw error;
         }
         if (file.size <= fileRule.WA_VIDEO_MAX) {
-          if (fallbackFile) fallbackFile.cleanup();
+          if (oversizeFile) { oversizeFile.file.cleanup(); oversizeFile = null; }
           return { title: result.title || 'Video', file, provider: name };
         }
-        // Download-এর পরেও limit-এর বাইরে: পরের quality থাকলে
-        // এইটা fallback রাইখা আগাই, না থাকলে এইটাই file
-        if (hasNext) {
-          if (!fallbackFile) fallbackFile = file; else file.cleanup();
-          continue;
-        }
-        if (fallbackFile) { file.cleanup(); file = fallbackFile; fallbackFile = null; }
-        return { title: result.title || 'Video', file, provider: name };
+        // Download-এর পরেও limit-এর বাইরে (probe মাপতে পারে নাই
+        // বা re-encode-এ বড় হইছে): সবচেয়ে ছোটটা রাইখা আগাই,
+        // শেষে compress হইবো
+        if (!oversizeFile || file.size < oversizeFile.file.size) {
+          if (oversizeFile) oversizeFile.file.cleanup();
+          oversizeFile = { title: result.title || 'Video', file, provider: name };
+        } else file.cleanup();
       }
-      if (fallbackFile) {
-        const file = fallbackFile; fallbackFile = null;
-        return { title: result.title || 'Video', file, provider: name };
-      }
-      if (fallbackCandidate) {
-        const file = await downloadWithRetry(name, fallbackCandidate, onProgress, deadline);
-        return { title: result.title || 'Video', file, provider: name };
-      }
-      throw lastError || new Error('Video transfer failed');
+      throw lastError || new Error('Limit-এর ভিতরে কোনো quality নাই');
     } catch (error) {
-      if (fallbackFile) fallbackFile.cleanup();
       failures.push(name + ': ' + String(error?.message || error).slice(0, 180));
       console.log('[video] ' + name + ' failed:', error?.message || error);
     }
+  }
+
+  // সব quality/provider-ই 64MB-র বড়: document না, সবচেয়ে
+  // ছোট বড়টা compress কইরা playable video (Msk 2026-12-22)
+  if (oversizeFile) {
+    const { title, file, provider } = oversizeFile;
+    file.size = await ensurePlayableVideo(file.path);
+    console.log('[video] Oversize file compress kore playable, provider ' + provider);
+    return { title, file, provider };
+  }
+  if (oversizeCandidate) {
+    const { name, title, candidate } = oversizeCandidate;
+    console.log('[video] Shob quality boro, shobcheye chhoto boro candidate ' +
+      'download+compress kore playable: ' + name);
+    const file = await downloadWithRetry(name, candidate, onProgress,
+      Date.now() + 3 * 60 * 1000);
+    return { title, file, provider: name };
   }
 
   throw new Error('সব Video source ব্যর্থ হয়েছে। ' + failures.join(' | '));
@@ -298,12 +315,19 @@ async function videoCommand(sock, chatId, message) {
     const title = dl.title || preview.title || 'Video';
     const fileName = (title.replace(/[^\w\s-]/g, '').trim() || 'video') + '.mp4';
 
-    // Limit-er bhitore playable video, quality bhalo; limit par
-    // hoile ager motoi file/document, link na (Msk)
+    // Playable video-i jabe (720p cap, boro hoile compress);
+    // caption-e title-er shathe Duration/Views (Msk 2026-12-22),
+    // metadata na paile bhua man na, oi line-i thakbe na
+    const durText = fmtDuration(preview.timestamp || preview.duration);
+    const viewsText = formatViews(preview.views ?? preview.viewCount ?? preview.view_count);
+    const caption = '*' + title + '*' +
+      (durText && durText !== '—' ? '\n⏱ Duration: ' + durText : '') +
+      (viewsText && viewsText !== 'Unavailable' ? '\n👀 Views: ' + viewsText : '') +
+      '\n\n> *_ডাউনলোড করেছে ' + botName + '_*';
     try {
       await sock.sendMessage(chatId, fileRule.waContent({
         filePath: dl.file.path, size: dl.file.size, mime: 'video/mp4', fileName,
-        caption: '*' + title + '*\n\n> *_ডাউনলোড করেছে ' + botName + '_*',
+        caption,
       }), { quoted: message });
     } finally { dl.file.cleanup(); }
     await loading.remove();

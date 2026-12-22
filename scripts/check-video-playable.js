@@ -1,8 +1,8 @@
 'use strict';
-/** 🎬 .video playable test (Msk 2026-12-15): limit-এর ভিতরে
- *  সবচেয়ে ভালো quality playable video, limit পার হইলে আগের
- *  মতোই file/document. Screenshot case: 1080p 71MB file হইছিল,
- *  720p limit-এ ঢুকলে ওইটাই playable যাইবো. */
+/** 🎬 .video playable test (Msk 2026-12-22): quality সর্বোচ্চ
+ *  720p, লম্বা video হইলে 480p আগে; size মেপে 64MB-র বড়
+ *  candidate download না; সবই বড় হইলে compress কইরা playable
+ *  video, document না. Screenshot case: 91MB document হইছিল. */
 const assert = require('assert');
 const fr = require('../lib/fileRule');
 const vf = require('../lib/videoFormat');
@@ -14,23 +14,33 @@ const fmt = (height, mb, extra = {}) => ({
   ...(mb ? { contentLength: String(mb * MB) } : {}), ...extra,
 });
 
-// 1080p 71MB limit-এর বাইরে, 720p 40MB ভিতরে -> 720p playable
+// Height cap 720p: 1080p candidate-i na, 720p playable
 let formats = [fmt(1080, 71), fmt(720, 40), fmt(480, 20)];
-assert.strictEqual(vf.pickVideoFormat(formats).height, 720, 'limit-e dhoke emon best quality');
-assert.deepStrictEqual(vf.videoCandidates(formats).map(f => f.height), [1080, 720, 480],
-  'trial order quality desc, fallback file best quality');
+assert.strictEqual(vf.pickVideoFormat(formats).height, 720, '720p cap, limit-e dhoke');
+assert.deepStrictEqual(vf.videoCandidates(formats).map(f => f.height), [720, 480],
+  '1080p candidate list-e nai');
 
-// 1080p নিজেই limit-এ ঢুকলে quality কমানো না
+// 1080p limit-e dhukleo cap 720p-i (Msk 2026-12-22)
 formats = [fmt(1080, 40), fmt(720, 25)];
-assert.strictEqual(vf.pickVideoFormat(formats).height, 1080, 'fit hoile best quality-i');
+assert.strictEqual(vf.pickVideoFormat(formats).height, 720, 'fit hoileo 720p cap');
+
+// Shob-i 720p-er beshi hoile chhoto height age (compress-e nambe)
+formats = [fmt(2160, 300), fmt(1080, 90)];
+assert.deepStrictEqual(vf.videoCandidates(formats).map(f => f.height), [1080, 2160],
+  'shob tall hoile chhoto height age');
+
+// Lomba video (10 minute+) hoile 480p age
+formats = [fmt(720, 0, { approxDurationMs: 900000 }), fmt(480, 0, { approxDurationMs: 900000 })];
+assert.strictEqual(vf.videoCandidates(formats)[0].height, 480, 'lomba video-te 480p age');
+assert.strictEqual(vf.pickVideoFormat(formats).height, 480, 'lomba video pick 480p');
 
 // Size অজানা হইলে 720p (ভালো quality, সাধারণত limit-এ ঢোকে)
 formats = [fmt(2160), fmt(1080), fmt(720), fmt(480)];
 assert.strictEqual(vf.pickVideoFormat(formats).height, 720, 'size ojana hoile 720p');
 
-// সবই limit-এর বাইরে হইলে সবচেয়ে ভালোটাই file/document (আগের মতো)
-formats = [fmt(1080, 200), fmt(720, 90)];
-assert.strictEqual(vf.pickVideoFormat(formats).height, 1080, 'sob boro hoile best file');
+// সবই limit-এর বাইরে হইলে সবচেয়ে ছোট size-এরটা (compress হইবো)
+formats = [fmt(720, 200), fmt(480, 90)];
+assert.strictEqual(vf.pickVideoFormat(formats).height, 480, 'sob boro hoile chhoto size compress');
 assert.ok(fr.waContent({ buffer: Buffer.alloc(1), size: 200 * MB, mime: 'video/mp4', fileName: 'v.mp4' }).document,
   'limit par hoile document file');
 assert.ok(fr.waContent({ buffer: Buffer.alloc(1), size: 40 * MB, mime: 'video/mp4', fileName: 'v.mp4' }).video,
@@ -122,6 +132,15 @@ assert.ok(Math.abs(vf.formatSizeBytes(formats[0]) - 6.37 * MB) < MB * 0.01, 'app
       c.on('close', () => resolve(err));
     });
     assert.ok(/Video: h264/.test(info) && /Audio: aac/.test(info), 'mux-e video+audio dui-i');
+    // 1080p file ensurePlayable-e 720p-te neme ashe
+    const tall = path.join(dir, 'tall.mp4');
+    execFileSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'testsrc=duration=1:size=1920x1080:rate=10',
+      '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1',
+      '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', tall], { stdio: 'ignore' });
+    await wa.ensurePlayableVideo(tall);
+    const tallInfo = await wa.inspectMedia(tall);
+    assert.strictEqual(tallInfo.height, 720, '1080p theke 720p-te namlo');
+    assert.ok(tallInfo.audio, 'scale-er por audio ache');
   } catch (e) { if (!e.skipMux) throw e; }
   finally { fs.rmSync(dir, { recursive: true, force: true }); }
 
@@ -140,6 +159,18 @@ assert.ok(Math.abs(vf.formatSizeBytes(formats[0]) - 6.37 * MB) < MB * 0.01, 'app
   assert.ok(videoSrc.includes('EXTERNAL_BUDGET_MS'), 'video provider mot budget');
   assert.ok(songSrc.includes('deadline'), 'song provider mot budget');
   assert.ok(videoSrc.includes('fillMissingInfo'), 'video duration/views puron');
+  // 2026-12-22 document fix: size mepe candidate, compress
+  // playable, caption-e Duration/Views
+  assert.ok(videoSrc.includes('if (!size) {'), 'size ojana hoile probe badhyotamulok');
+  assert.ok(videoSrc.includes('oversizeCandidate'), 'boro candidate download na, shesh-e compress');
+  assert.ok(videoSrc.includes('ensurePlayableVideo'), 'compress kore playable path');
+  assert.ok(videoSrc.includes("'\\n⏱ Duration: '"), 'final caption-e Duration');
+  assert.ok(videoSrc.includes("'\\n👀 Views: '"), 'final caption-e Views');
+  assert.strictEqual(typeof wa.compressForWhatsApp, 'function', 'compress export ache');
+  assert.strictEqual(typeof wa.ensurePlayableVideo, 'function', 'ensurePlayable export ache');
+  const waSrc = fs.readFileSync('lib/waVideo.js', 'utf8');
+  assert.ok(waSrc.includes("min(720,ih)"), 'height 720p cap scale');
+  assert.ok(!waSrc.includes('min(1080'), '1080p scale ar nai');
   assert.ok(songSrc.includes('fillMissingInfo'), 'song duration/views puron');
 
   // Duration/Views faka thakle merge (card-e —/Unavailable na)
