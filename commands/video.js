@@ -62,23 +62,43 @@ async function probeSize(url) {
   return 0;
 }
 
-async function downloadWithRetry(name, candidate, onProgress) {
+// Bahirer provider chain-er mot somoy sima (Msk 2026-12-22):
+// age 5 provider x 5 candidate x 2 retry x 30 minute hote parto,
+// error pete osim deri. Ekhon mot 4 minute, prottek provider
+// 60s, download baki somoyer moddhe — somoy par hoile card-e error.
+const EXTERNAL_BUDGET_MS = 4 * 60 * 1000;
+function raceTimeout(promise, ms, label) {
+  return Promise.race([
+    Promise.resolve(promise),
+    new Promise((_, reject) => {
+      const t = setTimeout(() => reject(new Error(label + ' timeout')), ms);
+      t.unref?.();
+    }),
+  ]);
+}
+async function downloadWithRetry(name, candidate, onProgress, deadline) {
   const download = typeof candidate === 'string' ? candidate : candidate.url;
   const audioUrl = typeof candidate === 'string' ? null : candidate.audioUrl;
-  // Retry a closed CDN connection once, then continue to the next candidate.
   let lastError;
   for (let attempt = 1; attempt <= 2; attempt++) {
+    const remaining = deadline ? deadline - Date.now() : 3 * 60 * 1000;
+    if (remaining < 15000) break;
     try {
-      const file = await fetchWhatsAppVideoFile(download, {}, { audioUrl, onProgress, onStage: (n) => onProgress?.(0, 0, 'stage:' + n) });
+      const file = await fetchWhatsAppVideoFile(download, {}, {
+        audioUrl, onProgress, timeoutMs: Math.min(remaining, 3 * 60 * 1000),
+        onStage: (n) => onProgress?.(0, 0, 'stage:' + n),
+      });
       console.log('[video] Downloaded via ' + name + (attempt > 1 ? ' (retry)' : ''));
       return file;
     } catch (error) {
       lastError = error;
       console.log('[video] ' + name + ' transfer attempt ' + attempt + ' failed:', error?.message || error);
-      if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 1200));
+      if (attempt < 2 && (!deadline || deadline - Date.now() > 30000))
+        await new Promise(resolve => setTimeout(resolve, 1200));
+      else break;
     }
   }
-  throw lastError || new Error('Video transfer failed');
+  throw lastError || new Error('Video transfer failed (time budget sesh)');
 }
 
 async function resolveVideo(videoUrl, onProgress, owner) {
@@ -86,7 +106,7 @@ async function resolveVideo(videoUrl, onProgress, owner) {
   try {
     onProgress?.(0, 0, 'stage:50');
     const out = await downloadMedia(videoUrl, 'video', { owner: owner === true });
-    const tmp = path.join(os.tmpdir(), 'mahiru-wa-video-' + Date.now() + '.mp4');
+    const tmp = path.join(os.tmpdir(), 'mahiru-wa-video-' + process.pid + '-' + Date.now() + '-' + Math.random().toString(16).slice(2) + '.mp4');
     fs.writeFileSync(tmp, out.data);
     onProgress?.(0, 0, 'stage:92');
     console.log('[video] Downloaded via Mahiru yt-dlp');
@@ -128,11 +148,16 @@ async function resolveVideo(videoUrl, onProgress, owner) {
   ];
 
   const failures = [];
+  const deadline = Date.now() + EXTERNAL_BUDGET_MS;
   for (const [name, run] of steps) {
+    if (Date.now() > deadline - 10000) {
+      failures.push(name + ': time budget sesh');
+      break;
+    }
     let fallbackFile = null; // limit-এর বাইরের সবচেয়ে ভালো quality (file হইবো)
     let fallbackCandidate = null;  // probe-এ বড় জানা, download করা হয় নাই
     try {
-      const result = await run();
+      const result = await raceTimeout(run(), Math.min(60000, Math.max(5000, deadline - Date.now())), name);
       let candidates = result?.candidates;
       if (!candidates?.length) {
         const download = result?.download || result?.dl_url || result?.dl || result?.url;
@@ -166,7 +191,7 @@ async function resolveVideo(videoUrl, onProgress, owner) {
         }
         let file;
         try {
-          file = await downloadWithRetry(name, candidate, onProgress);
+          file = await downloadWithRetry(name, candidate, onProgress, deadline);
         } catch (error) {
           lastError = error;
           if (hasNext) continue;
@@ -190,7 +215,7 @@ async function resolveVideo(videoUrl, onProgress, owner) {
         return { title: result.title || 'Video', file, provider: name };
       }
       if (fallbackCandidate) {
-        const file = await downloadWithRetry(name, fallbackCandidate, onProgress);
+        const file = await downloadWithRetry(name, fallbackCandidate, onProgress, deadline);
         return { title: result.title || 'Video', file, provider: name };
       }
       throw lastError || new Error('Video transfer failed');
@@ -207,7 +232,8 @@ async function resolveVideo(videoUrl, onProgress, owner) {
 async function resolveSearch(query) {
   try {
     const videos = await youtubeApi.search(query, 'video');
-    if (videos.length) return videos[0];
+    // Duration/Views faka thakle fallback tothyo diye puron
+    if (videos.length) return youtubeApi.fillMissingInfo(videos[0], yts);
   } catch (error) {
     console.log('[video] Mahiru YouTube search failed:', error.message);
   }
@@ -240,7 +266,7 @@ async function videoCommand(sock, chatId, message) {
       videoUrl = extractUrl(query);
       const id = youtubeApi.extractYouTubeId(videoUrl);
       try {
-        preview = await youtubeApi.videoDetails(id);
+        preview = await youtubeApi.fillMissingInfo(await youtubeApi.videoDetails(id), yts);
       } catch {
         preview = {
           title: 'YouTube Video',

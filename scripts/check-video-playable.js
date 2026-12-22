@@ -99,10 +99,12 @@ assert.ok(Math.abs(vf.formatSizeBytes(formats[0]) - 6.37 * MB) < MB * 0.01, 'app
   try { wa = require('../lib/waVideo'); } finally { Module._load = origLoad; }
   // ffmpeg na thakle (CI runner-e age chilo na, spawnSync ENOENT-e
   // puro npm test fail korto) ei ongsho skip — baki assert cholbe.
+  let hasFfmpeg = true;
   try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); }
-  catch { console.log('check-video-playable: PASS (ffmpeg nai, mux ongsho skip)'); return; }
+  catch { hasFfmpeg = false; }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wavcheck-'));
   try {
+    if (!hasFfmpeg) throw Object.assign(new Error('skip mux'), { skipMux: true });
     const audioOnly = path.join(dir, 'a.m4a');
     execFileSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1',
       '-c:a', 'aac', audioOnly], { stdio: 'ignore' });
@@ -120,7 +122,45 @@ assert.ok(Math.abs(vf.formatSizeBytes(formats[0]) - 6.37 * MB) < MB * 0.01, 'app
       c.on('close', () => resolve(err));
     });
     assert.ok(/Video: h264/.test(info) && /Audio: aac/.test(info), 'mux-e video+audio dui-i');
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } catch (e) { if (!e.skipMux) throw e; }
+  finally { fs.rmSync(dir, { recursive: true, force: true }); }
+
+  // 92%-e atke thaka fix (Msk 2026-12-22): ffmpeg/inspect timeout,
+  // download timeout 30 minute na, provider chain mot budget-e.
+  assert.ok(wa.FFMPEG_TIMEOUT_MS <= 3 * 60 * 1000, 'ffmpeg timeout simito');
+  assert.ok(wa.INSPECT_TIMEOUT_MS <= 30 * 1000, 'inspect timeout simito');
+  if (hasFfmpeg) await assert.rejects(
+    wa.runFfmpeg(['-y', '-f', 'lavfi', '-i', 'testsrc=duration=60:size=320x240:rate=10',
+      '-c:v', 'libx264', '-preset', 'veryslow', '-f', 'null', '/dev/null'], 300),
+    /timeout/, 'ffmpeg hang hoile timeout-e mere error');
+  assert.ok(fr.DOWNLOAD_TIMEOUT_MS <= 10 * 60 * 1000, 'download timeout 30 minute na');
+  assert.ok(fr.DOWNLOAD_STALL_MS <= 60 * 1000, 'stall timeout ache');
+  const videoSrc = fs.readFileSync('commands/video.js', 'utf8');
+  const songSrc = fs.readFileSync('commands/song.js', 'utf8');
+  assert.ok(videoSrc.includes('EXTERNAL_BUDGET_MS'), 'video provider mot budget');
+  assert.ok(songSrc.includes('deadline'), 'song provider mot budget');
+  assert.ok(videoSrc.includes('fillMissingInfo'), 'video duration/views puron');
+  assert.ok(songSrc.includes('fillMissingInfo'), 'song duration/views puron');
+
+  // Duration/Views faka thakle merge (card-e —/Unavailable na)
+  let yt;
+  Module._load = function (req, ...a) {
+    if (req === 'axios') return { create: () => ({ get: async () => { throw new Error('stub'); } }) };
+    return origLoad.call(this, req, ...a);
+  };
+  try { yt = require('../lib/mahiruYoutube'); } finally { Module._load = origLoad; }
+  const merged = yt.mergeVideoInfo(
+    { id: 'abcdefghijk', title: 'Manike', timestamp: '—', views: null },
+    { videoId: 'abcdefghijk', timestamp: '3:45', views: 1234567 });
+  assert.strictEqual(merged.timestamp, '3:45', 'duration puron');
+  assert.strictEqual(merged.views, 1234567, 'views puron');
+  assert.ok(!yt.missingInfo(merged), 'merge-er por faka nai');
+  const filled = await yt.fillMissingInfo(
+    { id: 'abcdefghijk', title: 'Manike', timestamp: '—', views: null },
+    async () => ({ videos: [{ videoId: 'abcdefghijk', timestamp: '3:45', views: 99 }] }));
+  assert.strictEqual(filled.timestamp, '3:45', 'yt-search fallback duration');
+  assert.strictEqual(filled.views, 99, 'yt-search fallback views');
+
   console.log('check-video-playable: PASS');
 })().catch((e) => { console.error(e); process.exit(1); });
 

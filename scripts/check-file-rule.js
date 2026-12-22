@@ -55,5 +55,23 @@ const bigFetch = (mb) => async () => {
     assert.ok(gf.deletePrize(rec.id));
     assert.ok(!fs.existsSync(gf.prizeFilePath(rec)), 'delete-e file clean');
 
+    // Stall: byte asa bondho hoile abort, card jome thakbe na
+    // (Msk 2026-12-22; age 30 minute timeout chilo)
+    assert.ok(fr.DOWNLOAD_TIMEOUT_MS <= 10 * 60 * 1000, 'download timeout simito');
+    const stallFetch = (url, opts) => Promise.resolve({
+        ok: true, status: 200,
+        headers: { get: () => '1000000' },
+        body: new ReadableStream({
+            start(c) {
+                c.enqueue(Buffer.alloc(1024, 1));
+                opts.signal.addEventListener('abort', () => {
+                    try { c.error(opts.signal.reason || new Error('aborted')); } catch {}
+                });
+            }
+        }) });
+    await assert.rejects(
+        fr.downloadToTemp('https://x/stall', { fetchImpl: stallFetch, stallTimeout: 120 }),
+        /stall|abort/i, 'stall hoile download abort');
+
     console.log('check-file-rule: PASS');
 })().catch((e) => { console.error(e); process.exit(1); });

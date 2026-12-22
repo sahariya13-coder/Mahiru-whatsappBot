@@ -428,10 +428,10 @@ async function handleMessages(sock, messageUpdate, printLog) {
     // Per-bot data isolation: puro message handling ei bot-er scope-e
     // cholbe, data store gula slot onujayi alada file/key pabe.
     const run = () => require('./lib/botScope').runWithSock(sock, () => handleMessagesScoped(sock, messageUpdate, printLog));
-    // Bhari command per-chat queue (Msk 2026-12-19): .play/.video shoho
-    // erokom sob command ek-i chat-e serial-e asbe, reject hobe na;
-    // alada chat/main/sub parallel. Halka command, button tap ar
-    // prompt reply queue-te na.
+    // Bhari command unlimited parallel (Msk 2026-12-22): .play/.video
+    // shoho erokom sob command ek-i chat-eo ekhoni parallel shuru,
+    // queue/cap/reject nai, prottek job-er nijer timeout. Halka
+    // command, button tap ar prompt reply ei pothe na.
     try {
         if (messageUpdate?.type !== 'notify') return run();
         const first = messageUpdate?.messages?.[0];
@@ -450,8 +450,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
         let mode = 'on';
         try { mode = require('./lib/botMode').modeForSock(sock); } catch {}
         if (mode === 'off') return run();
-        // Silent-e queue notice gele silence bhangbe, tai notice chara.
-        return queuedMedia(sock, chatId, first, run, { notify: mode !== 'silent' });
+        return queuedMedia(sock, chatId, first, run);
     } catch {
         return run();
     }

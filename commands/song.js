@@ -18,7 +18,7 @@ async function resolveVideoInfo(query) {
     const id = extractYouTubeId(query);
     if (!id) throw new Error('Invalid YouTube URL');
     try {
-      return await youtubeApi.videoDetails(id);
+      return await youtubeApi.fillMissingInfo(await youtubeApi.videoDetails(id), yts);
     } catch {
       return {
         id,
@@ -32,7 +32,8 @@ async function resolveVideoInfo(query) {
 
   try {
     const videos = await youtubeApi.search(query, 'video');
-    if (videos.length) return videos[0];
+    // Duration/Views faka thakle fallback tothyo diye puron
+    if (videos.length) return youtubeApi.fillMissingInfo(videos[0], yts);
   } catch (error) {
     console.log('[song] Mahiru YouTube search failed:', error.message);
   }
@@ -100,9 +101,21 @@ async function tryAudioProviders(videoUrl, attempt) {
     ['SaveDock', () => api.saveDockSongDownload(videoUrl)]
   ];
 
+  // Mot somoy sima (Msk 2026-12-22): 12 provider ek ek kore
+  // osim somoy nibe na. Provider URL ana 45s, download baki
+  // budget-er moddhe abort hobe — duplicate send-er jhuki nai.
+  const deadline = Date.now() + 4 * 60 * 1000;
   for (const [name, download] of providers) {
+    if (Date.now() > deadline - 10000) break;
     try {
-      const result = await download();
+      const result = await Promise.race([
+        Promise.resolve().then(download),
+        new Promise((_, reject) => {
+          const t = setTimeout(() => reject(new Error(name + ' timeout')),
+            Math.min(45000, Math.max(5000, deadline - Date.now())));
+          t.unref?.();
+        }),
+      ]);
       const url = result?.download_url || result?.download || result?.dl_url || result?.url;
       if (!url || !/^https?:\/\//i.test(url)) throw new Error('API returned no valid audio URL');
       if (api.isIpLockedCdn?.(url)) throw new Error('API returned an IP-locked YouTube URL');
@@ -111,7 +124,8 @@ async function tryAudioProviders(videoUrl, attempt) {
         url,
         title: result.title || null,
         filename: result.filename || null,
-        thumbnail: result.thumbnail || null
+        thumbnail: result.thumbnail || null,
+        timeoutMs: Math.max(15000, deadline - Date.now())
       });
       console.log('[song] Audio sent through provider:', name);
       return;
@@ -192,6 +206,7 @@ async function songCommand(sock, chatId, message, commandText = '') {
     // Ek provider-er URL download-e 403 hoile porer provider try.
     await tryAudioProviders(video.url, async (audio) => {
       await require('../lib/fileRule').sendUrlAsWaFile(sock, chatId, audio.url, {
+        timeout: audio.timeoutMs || 3 * 60 * 1000,
         mime: 'audio/mpeg', caption: songCaption, quoted: message,
         onProgress: (b, total) => loading.setBytes(b, total, 35, 92),
         onBeforeSend: () => loading.complete(),
