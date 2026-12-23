@@ -100,13 +100,16 @@ app = Client("MSKVideoCompressorBot", workdir=DATA_DIR, api_id=API_ID, api_hash=
 @app.on_message(filters.command("start"))
 async def start_cmd(client, message):
     header = to_small_caps("Welcome to VideoSensi Compression Bot!")
+    markup = None
+    if not message.from_user or message.from_user.id not in ADMIN_IDS:
+        markup = InlineKeyboardMarkup([[
+            InlineKeyboardButton("Join Channel", url="https://t.me/M_S_K_Internet")
+        ]])
     await message.reply_text(
         f"<b>{header}</b>\n\n"
         "Send me any video to get started. I can compress large files up to 2GB.\n"
         "You can also send an image to set it as a custom thumbnail.",
-        reply_markup=InlineKeyboardMarkup([[
-            InlineKeyboardButton("Join Channel", url="https://t.me/JubairFF")
-        ]])
+        reply_markup=markup
     )
 
 @app.on_message(filters.video | filters.document)
