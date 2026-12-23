@@ -291,7 +291,8 @@ def parse_progress_time(line):
     return None
 
 async def run_ffmpeg_progress(args, duration, quality, status_msg,
-                              user_id, chat_id, message_id):
+                              user_id, chat_id, message_id,
+                              output_path=None, input_size=0):
     """ffmpeg chalao, asol ogrogoti onujayi 10-box bar edit koro.
     Double lekha noy: ek line heading, ek line bar + %. 100 hole ferot."""
     process = await asyncio.create_subprocess_exec(
@@ -299,6 +300,7 @@ async def run_ffmpeg_progress(args, duration, quality, status_msg,
     err_task = asyncio.create_task(process.stderr.read())
     last_edit = 0.0
     last_pct = -1.0
+    started = time.time()
 
     async def show(pct):
         nonlocal last_edit, last_pct
@@ -307,10 +309,19 @@ async def run_ffmpeg_progress(args, duration, quality, status_msg,
         if pct < 100 and now - last_edit < 5 and int(pct) == int(last_pct):
             return
         last_edit, last_pct = now, pct
+        elapsed = max(now - started, 0.001)
+        eta = round(elapsed * (100 - pct) / pct) if pct > 0 else 0
+        out_size = 0
+        if output_path and os.path.exists(output_path):
+            out_size = os.path.getsize(output_path)
+        speed = out_size / elapsed
         try:
             await status_msg.edit_text(
                 f"⚙️ <b>Compressing ({quality}):</b>\n"
-                f"<code>{render_bar(pct)}</code> <b>{round(pct, 2)}%</b>")
+                f"<code>{render_bar(pct)}</code> <b>{round(pct, 2)}%</b>\n"
+                f"<b>Size:</b> {humanbytes(out_size)} / {humanbytes(input_size)}\n"
+                f"<b>Speed:</b> {humanbytes(speed)}/s\n"
+                f"<b>ETA:</b> {str(timedelta(seconds=eta))}")
         except Exception:
             pass
 
@@ -769,7 +780,9 @@ async def run_compression(client, user_id, chat_id, video_msg, quality, status_m
         ]
         rc, err = await run_ffmpeg_progress(
             ffmpeg_args, duration, quality, status_msg,
-            user_id, chat_id, message_id)
+            user_id, chat_id, message_id,
+            output_path=output_path,
+            input_size=os.path.getsize(file_path) if os.path.exists(file_path) else 0)
         if rc != 0:
             raise Exception(f"FFmpeg error: {err.decode(errors='ignore')[-200:]}")
 
