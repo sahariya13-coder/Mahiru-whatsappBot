@@ -345,21 +345,16 @@ async function shopAutoHandle(sock, chatId, message, senderId, text, senderCands
   if (isGroupChat(chatId)) return false;
   const t = String(text || '').trim();
   if (t.startsWith('.')) return false;
-  // Owner nije trigger likhleo catalog ashbe (Msk live 2026-12-16
-  // 6:33 PM: "Ryze paid file lagbe" nijer account theke pathano,
-  // matchTrigger substring-e match kore kintu fromMe gate-e atke
-  // catalog ashe nai; .ping cholto). Buyer trigger ager motoi.
-  // Bot-er nijer pathano catalog/order echo kokhonoi trigger na
-  // (loop hobe), ar fromMe proof-o na — proof shudhu buyer-er.
+  // Bot login account theke owner nije inbox-e trigger likhle
+  // catalog ashbe na (Msk 2026-12-23: "ami likhle kaj korbe na,
+  // buyer likhle kaj korbe"). Buyer-er incoming trigger ager
+  // motoi. fromMe proof-o na — proof shudhu buyer-er. Pending
+  // number select path bodlano hoy nai.
   const fromMe = Boolean(message.key.fromMe);
-  if (fromMe) {
-    try {
-      if (require('../lib/mahiruCore').isBotOwnOutgoing(chatId, message.key.id, t, false)) return false;
-    } catch {}
-  } else if (await shopProofHandle(sock, chatId, message, senderId, t, senderCands)) return true;
+  if (!fromMe && await shopProofHandle(sock, chatId, message, senderId, t, senderCands)) return true;
   if (!t) return false;
-  if (shop.matchTrigger(t)) {
-    console.log('[SHOP] trigger match:', fromMe ? 'owner-fromMe' : 'buyer', 'inbox');
+  if (!fromMe && shop.matchTrigger(t)) {
+    console.log('[SHOP] trigger match: buyer inbox');
     await sendCatalog(sock, chatId, message, senderId, senderCands); return true;
   }
   if (shop.getPendingSel(senderId, chatId, senderCands)) {

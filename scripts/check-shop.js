@@ -62,10 +62,9 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     assert.strictEqual(await shopCmd.shopAutoHandle(fakeSock, '555@g.us', fakeMsg, '222@lid', 'paid file lagbe'), false, 'group trigger Catalog cholche');
     assert.strictEqual(await shopCmd.shopProofHandle(fakeSock, '555@g.us', fakeMsg, '222@lid', 'payment korechi'), false, 'group proof cholche');
     assert.strictEqual(await shopCmd.catalogCommand(fakeSock, '555@g.us', fakeMsg, '222@lid', '', false), false, 'group .catalog cholche');
-    // Owner nije trigger likhleo catalog (Msk live 2026-12-16 6:33 PM:
-    // "Ryze paid file lagbe" fromMe gate-e atke catalog ashe nai).
-    // Bakyer majhe trigger match, group-e fromMe-o silent, bot-er
-    // nijer catalog echo loop na.
+    // Bot login account theke owner nije trigger likhle catalog
+    // ashbe na, buyer likhle ashbe (Msk 2026-12-23). Bakyer majhe
+    // trigger match, group-e buyer/fromMe duitai silent.
     assert(shop.matchTrigger('Ryze paid file lagbe'), 'bakyer majhe trigger match nai');
     const ownerSent = [];
     const ownerSock = { user: { id: '999@s.whatsapp.net' },
@@ -74,13 +73,17 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     const ownerMsg = { key: { fromMe: true, id: 'OWN1', remoteJid: '999@s.whatsapp.net' },
       message: { conversation: 'Ryze paid file lagbe' } };
     assert.strictEqual(await shopCmd.shopAutoHandle(ownerSock, '999@s.whatsapp.net', ownerMsg,
-      '999@s.whatsapp.net', 'Ryze paid file lagbe'), true, 'owner fromMe trigger-e catalog nai');
-    assert(ownerSent.length === 1 && JSON.stringify(ownerSent[0]).includes('Paid File'), 'owner catalog send nai');
-    const echoMsg = { key: { fromMe: true, id: 'OWN-CAT-1', remoteJid: '999@s.whatsapp.net' },
-      message: { conversation: ownerSent[0].text || shop.catalogText() } };
-    assert.strictEqual(await shopCmd.shopAutoHandle(ownerSock, '999@s.whatsapp.net', echoMsg,
-      '999@s.whatsapp.net', ownerSent[0].text || shop.catalogText()), false, 'bot catalog echo loop hoitache');
-    assert.strictEqual(ownerSent.length, 1, 'echo-te abar catalog gelo');
+      '999@s.whatsapp.net', 'Ryze paid file lagbe'), false, 'bot account fromMe trigger-e catalog geche');
+    assert.strictEqual(ownerSent.length, 0, 'bot account trigger-e catalog send hoise');
+    const buyerSent = [];
+    const buyerSock = { user: { id: '999@s.whatsapp.net' },
+      relayMessage: async (jid, c) => { buyerSent.push(c); return 'BUYER-CAT-1'; },
+      sendMessage: async (jid, c) => { buyerSent.push(c); return { key: { id: 'BUYER-CAT-1', remoteJid: jid } }; } };
+    const buyerMsg = { key: { fromMe: false, id: 'BUYER1', remoteJid: '111@s.whatsapp.net' },
+      message: { conversation: 'Ryze paid file lagbe' } };
+    assert.strictEqual(await shopCmd.shopAutoHandle(buyerSock, '111@s.whatsapp.net', buyerMsg,
+      '111@s.whatsapp.net', 'Ryze paid file lagbe'), true, 'buyer trigger-e catalog nai');
+    assert(buyerSent.length === 1 && JSON.stringify(buyerSent[0]).includes('Paid File'), 'buyer catalog send nai');
     const ownerGroupMsg = { key: { fromMe: true, id: 'OWN2', remoteJid: '555@g.us' },
       message: { conversation: 'paid file lagbe' } };
     assert.strictEqual(await shopCmd.shopAutoHandle(fakeSock, '555@g.us', ownerGroupMsg,
@@ -244,6 +247,11 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
   // wiring
   const main = read('main.js');
   for (const a of ['shopAutoHandle', 'catalogCommand', 'orderCommand', 'invoiceCommand']) assert(main.includes(a), 'main-e ' + a + ' nai');
+  // Main/sub/prottek sub-bot ek-i handler, data scope alada:
+  // runWithSock prottek sock-er scope bosay, shop scoped file pore.
+  assert(main.includes('runWithSock(sock, () => handleMessagesScoped'), 'main/sub ek-i scoped handler nai');
+  assert(read('lib/shop.js').includes('readScopedJson') && read('lib/shop.js').includes('writeScopedJson'), 'shop data scoped na');
+  assert(read('commands/shop.js').includes('if (!fromMe && shop.matchTrigger(t))'), 'fromMe trigger gate nai');
   const tg = read('lib/telegramControl.js');
   for (const a of ["'shop'", 'shop:items', 'shop:triggers', 'shop:orders', 'shop:item:add', 'shop:trigger:add', 'shop:trigger:edit:', '🛒 Catalog / Order', 'shop-item-add-name', 'shop-item-add-price', 'shop-item-add-desc', 'shop:item:skipdesc', 'shop-trigger-edit'])
     assert(tg.includes(a), 'telegram-e ' + a + ' nai');
