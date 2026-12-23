@@ -583,13 +583,88 @@ QUALITY_CONFIGS = {
     "high": {"crf": "20", "preset": "medium", "b_v": "3000k"},
 }
 
+# Customize: resolution (0 = Original) ar target size MB (0 = No limit)
+CUSTOM_RESOLUTIONS = [360, 480, 720, 1080, 0]
+CUSTOM_TARGET_MB = [10, 25, 50, 100, 0]
+CUSTOM_AUDIO_KBPS = 128
+
+def scale_filter(resolution):
+    """Height resolution-e namiye ano, aspect thik rekhe, boro na kore.
+    force_divisible_by=2 diye width/height jora songkhya thakbe."""
+    return f"scale=-2:min({int(resolution)}\\,ih):force_divisible_by=2"
+
+def calc_target_video_kbps(target_mb, duration):
+    """Target size theke video bitrate (kbps). Audio 128k baad,
+    container-er jonno 5% nirapod margin. Duration na janle None."""
+    if not target_mb or not duration or duration <= 0:
+        return None
+    total_bits = float(target_mb) * 1024 * 1024 * 8
+    video_bps = total_bits * 0.95 / float(duration) - CUSTOM_AUDIO_KBPS * 1000
+    return max(100, int(video_bps // 1000))
+
+def build_ffmpeg_args(file_path, output_path, quality, duration,
+                      custom_resolution=0, custom_target_mb=0):
+    args = ["ffmpeg", "-i", file_path]
+    if quality == "custom":
+        if custom_resolution:
+            args += ["-vf", scale_filter(custom_resolution)]
+        args += ["-c:v", "libx264", "-preset", "veryfast"]
+        kbps = calc_target_video_kbps(custom_target_mb, duration)
+        if kbps:
+            args += ["-b:v", f"{kbps}k", "-maxrate", f"{kbps}k",
+                     "-bufsize", f"{kbps * 2}k"]
+        else:
+            # Size bola nei ba duration jana nei: CRF poddhati
+            args += ["-crf", "23"]
+    else:
+        cfg = QUALITY_CONFIGS[quality]
+        args += ["-c:v", "libx264",
+                 "-crf", str(cfg["crf"]), "-preset", cfg["preset"],
+                 "-b:v", cfg["b_v"], "-maxrate", cfg["b_v"], "-bufsize", "2M"]
+    args += ["-c:a", "aac", "-b:a", "128k", "-pix_fmt", "yuv420p",
+             "-progress", "pipe:1", "-nostats", "-y", output_path]
+    return args
+
+def quality_label(quality, job=None):
+    if quality != "custom":
+        return quality
+    job = job or {}
+    res = job.get("custom_resolution") or 0
+    target = job.get("custom_target_mb") or 0
+    res_text = f"{res}p" if res else "Original"
+    size_text = f"{target} MB" if target else "No limit"
+    return f"custom {res_text} · {size_text}"
+
 def quality_markup(message_id):
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("Low Compression", callback_data=f"comp_low_{message_id}"),
          InlineKeyboardButton("Medium", callback_data=f"comp_med_{message_id}")],
-        [InlineKeyboardButton("High Compression", callback_data=f"comp_high_{message_id}")],
+        [InlineKeyboardButton("High Compression", callback_data=f"comp_high_{message_id}"),
+         InlineKeyboardButton("⚙️ Customize", callback_data=f"cust_{message_id}")],
         [InlineKeyboardButton("Set Thumbnail (Send Image)", callback_data="set_thumb")],
         [InlineKeyboardButton("❌ Cancel", callback_data=f"cancel_task_{message_id}")],
+    ])
+
+def resolution_markup(message_id):
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("360p", callback_data=f"custres_360_{message_id}"),
+         InlineKeyboardButton("480p", callback_data=f"custres_480_{message_id}"),
+         InlineKeyboardButton("720p", callback_data=f"custres_720_{message_id}")],
+        [InlineKeyboardButton("1080p", callback_data=f"custres_1080_{message_id}"),
+         InlineKeyboardButton("Original", callback_data=f"custres_0_{message_id}")],
+        [InlineKeyboardButton("⬅️ Back", callback_data=f"custback_{message_id}"),
+         InlineKeyboardButton("❌ Cancel", callback_data=f"cancel_task_{message_id}")],
+    ])
+
+def target_size_markup(message_id, resolution):
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("10 MB", callback_data=f"custsize_{resolution}_10_{message_id}"),
+         InlineKeyboardButton("25 MB", callback_data=f"custsize_{resolution}_25_{message_id}"),
+         InlineKeyboardButton("50 MB", callback_data=f"custsize_{resolution}_50_{message_id}")],
+        [InlineKeyboardButton("100 MB", callback_data=f"custsize_{resolution}_100_{message_id}"),
+         InlineKeyboardButton("No limit", callback_data=f"custsize_{resolution}_0_{message_id}")],
+        [InlineKeyboardButton("⬅️ Back", callback_data=f"cust_{message_id}"),
+         InlineKeyboardButton("❌ Cancel", callback_data=f"cancel_task_{message_id}")],
     ])
 
 def file_received_text(file):
@@ -620,6 +695,8 @@ async def handle_video(client, message: Message):
         "chat_id": message.chat.id,
         "message_id": message.id,
         "quality": None,
+        "custom_resolution": None,
+        "custom_target_mb": None,
         "stage": "waiting_quality",
         "thumb_path": prev.get("thumb"),
         "thumb_message_id": prev.get("thumb_message_id"),
@@ -755,7 +832,6 @@ async def run_compression(client, user_id, chat_id, video_msg, quality, status_m
     """Download -> compress -> upload. Stage jobs.json-e update hoy,
     shesh hole job muche jay. Restart hole resume_jobs abar ekhan thekei
     (download theke) shuru kore."""
-    cfg = QUALITY_CONFIGS[quality]
     message_id = video_msg.id
     file_path = os.path.join(DOWNLOAD_DIR, f"{user_id}_{message_id}_input.mp4")
     output_path = os.path.join(DOWNLOAD_DIR, f"{user_id}_{message_id}_compressed.mp4")
@@ -771,15 +847,13 @@ async def run_compression(client, user_id, chat_id, video_msg, quality, status_m
         # 2. Compress Video (asol ogrogoti-r 10-box loading bar)
         update_job(user_id, chat_id, message_id, stage="compressing")
         duration = await get_duration(file_path)
-        ffmpeg_args = [
-            "ffmpeg", "-i", file_path, "-c:v", "libx264",
-            "-crf", str(cfg["crf"]), "-preset", cfg["preset"],
-            "-b:v", cfg["b_v"], "-maxrate", cfg["b_v"], "-bufsize", "2M",
-            "-c:a", "aac", "-b:a", "128k", "-pix_fmt", "yuv420p",
-            "-progress", "pipe:1", "-nostats", "-y", output_path,
-        ]
+        job = find_job(user_id, chat_id, message_id) or {}
+        ffmpeg_args = build_ffmpeg_args(
+            file_path, output_path, quality, duration,
+            custom_resolution=job.get("custom_resolution") or 0,
+            custom_target_mb=job.get("custom_target_mb") or 0)
         rc, err = await run_ffmpeg_progress(
-            ffmpeg_args, duration, quality, status_msg,
+            ffmpeg_args, duration, quality_label(quality, job), status_msg,
             user_id, chat_id, message_id,
             output_path=output_path,
             input_size=os.path.getsize(file_path) if os.path.exists(file_path) else 0)
@@ -931,7 +1005,7 @@ async def resume_jobs(client):
         await restore_thumbnail(client, job)
         user_data.setdefault(user_id, {})["video_msg"] = video_msg
         quality = job.get("quality")
-        if not quality or quality not in QUALITY_CONFIGS:
+        if not quality or (quality not in QUALITY_CONFIGS and quality != "custom"):
             # Quality bacha hoyni, button abar pathao
             file = video_msg.video or video_msg.document
             try:
@@ -955,15 +1029,12 @@ async def resume_jobs(client):
         await run_compression(client, user_id, chat_id, video_msg, quality, status_msg)
         await process_queued_jobs(client, user_id)
 
-@app.on_callback_query(filters.regex("^comp_"))
-async def compression_callback(client, callback: CallbackQuery):
+async def start_job(client, callback, quality, message_id, extra_fields=None):
+    """Quality (ba customize) bacha hole kaj shuru ba queue-te rakho.
+    Bachai jobs.json-e save thake, resume-eo eki thakbe."""
     user_id = callback.from_user.id
     chat_id = callback.message.chat.id
-    parts = callback.data.split("_")
-    quality = parts[1] if len(parts) > 1 else ""
-    if quality not in QUALITY_CONFIGS:
-        return await callback.answer("Bujhte parini. Video-ta abar pathan.", show_alert=True)
-    message_id = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else None
+    extra_fields = extra_fields or {}
 
     job = find_job(user_id, chat_id, message_id) if message_id else None
     if job is None:
@@ -977,6 +1048,7 @@ async def compression_callback(client, callback: CallbackQuery):
             "quality": quality, "stage": "waiting_quality",
             "thumb_path": user_data.get(user_id, {}).get("thumb"),
             "thumb_message_id": user_data.get(user_id, {}).get("thumb_message_id"),
+            **extra_fields,
         })
     else:
         video_msg = await fetch_job_message(client, job)
@@ -985,16 +1057,85 @@ async def compression_callback(client, callback: CallbackQuery):
 
     # Onno kaj cholle queue-te rakho, shesh hole nijei shuru hobe
     if user_data.get(user_id, {}).get("task"):
-        update_job(user_id, chat_id, message_id, quality=quality, stage="queued")
+        update_job(user_id, chat_id, message_id, quality=quality,
+                   stage="queued", **extra_fields)
         await callback.answer("Queue-te rakha hoyeche.")
         return await callback.message.edit_text(
             "⏳ <b>Queue-te ache.</b> Ager kaj shesh holei eta shuru hobe.")
 
-    update_job(user_id, chat_id, message_id, quality=quality, stage="downloading")
+    update_job(user_id, chat_id, message_id, quality=quality,
+               stage="downloading", **extra_fields)
     user_data.setdefault(user_id, {})["video_msg"] = video_msg
     status_msg = await callback.message.edit_text("⏳ <b>Initializing...</b>")
     await run_compression(client, user_id, chat_id, video_msg, quality, status_msg)
     await process_queued_jobs(client, user_id)
+
+@app.on_callback_query(filters.regex("^comp_"))
+async def compression_callback(client, callback: CallbackQuery):
+    parts = callback.data.split("_")
+    quality = parts[1] if len(parts) > 1 else ""
+    if quality not in QUALITY_CONFIGS:
+        return await callback.answer("Bujhte parini. Video-ta abar pathan.", show_alert=True)
+    message_id = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else None
+    await start_job(client, callback, quality, message_id,
+                    {"custom_resolution": None, "custom_target_mb": None})
+
+@app.on_callback_query(filters.regex(r"^cust_\d+$"))
+async def customize_callback(client, callback: CallbackQuery):
+    user_id = callback.from_user.id
+    chat_id = callback.message.chat.id
+    message_id = int(callback.data.split("_")[1])
+    if find_job(user_id, chat_id, message_id) is None:
+        return await callback.answer("No active file found. Send the video again.", show_alert=True)
+    await callback.answer()
+    await callback.message.edit_text(
+        "⚙️ <b>Customize</b>\n\nProthome resolution bachun:",
+        reply_markup=resolution_markup(message_id))
+
+@app.on_callback_query(filters.regex(r"^custback_\d+$"))
+async def customize_back_callback(client, callback: CallbackQuery):
+    user_id = callback.from_user.id
+    chat_id = callback.message.chat.id
+    message_id = int(callback.data.split("_")[1])
+    job = find_job(user_id, chat_id, message_id)
+    if job is None:
+        return await callback.answer("No active file found. Send the video again.", show_alert=True)
+    await callback.answer()
+    label_file = to_small_caps("File Received")
+    label_size = to_small_caps("Size")
+    await callback.message.edit_text(
+        f"<b>{label_file}:</b> <code>{html.escape(str(job.get('file_name') or 'video.mp4'))}</code>\n"
+        f"<b>{label_size}:</b> {humanbytes(job.get('file_size'))}\n\n"
+        "Choose an action below:",
+        reply_markup=quality_markup(message_id))
+
+@app.on_callback_query(filters.regex(r"^custres_\d+_\d+$"))
+async def customize_resolution_callback(client, callback: CallbackQuery):
+    user_id = callback.from_user.id
+    chat_id = callback.message.chat.id
+    _, resolution, message_id = callback.data.split("_")
+    resolution, message_id = int(resolution), int(message_id)
+    if resolution not in CUSTOM_RESOLUTIONS:
+        return await callback.answer("Bujhte parini. Video-ta abar pathan.", show_alert=True)
+    if find_job(user_id, chat_id, message_id) is None:
+        return await callback.answer("No active file found. Send the video again.", show_alert=True)
+    update_job(user_id, chat_id, message_id, custom_resolution=resolution)
+    await callback.answer()
+    res_text = f"{resolution}p" if resolution else "Original"
+    await callback.message.edit_text(
+        f"⚙️ <b>Customize</b>\n\nResolution: <b>{res_text}</b>\n"
+        "Ebar target file size bachun:",
+        reply_markup=target_size_markup(message_id, resolution))
+
+@app.on_callback_query(filters.regex(r"^custsize_\d+_\d+_\d+$"))
+async def customize_size_callback(client, callback: CallbackQuery):
+    _, resolution, target_mb, message_id = callback.data.split("_")
+    resolution, target_mb, message_id = int(resolution), int(target_mb), int(message_id)
+    if resolution not in CUSTOM_RESOLUTIONS or target_mb not in CUSTOM_TARGET_MB:
+        return await callback.answer("Bujhte parini. Video-ta abar pathan.", show_alert=True)
+    await start_job(client, callback, "custom", message_id,
+                    {"custom_resolution": resolution,
+                     "custom_target_mb": target_mb})
 
 @app.on_callback_query(filters.regex("^cancel_task"))
 async def cancel_callback(client, callback: CallbackQuery):
