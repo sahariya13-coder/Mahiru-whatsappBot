@@ -213,12 +213,12 @@ def humanbytes(size):
         if size < 1024.0: return f"{size:.2f} {unit}"
         size /= 1024.0
 
-async def progress_bar(current, total, text, message, start_time):
+async def progress_bar(current, total, text, message, start_time, base=0):
     now = time.time()
     diff = now - start_time
-    if round(diff % 5.00) == 0 or current == total:
+    if total and (round(diff % 5.00) == 0 or current == total):
         percentage = current * 100 / total
-        speed = current / diff if diff > 0 else 0
+        speed = max(current - base, 0) / diff if diff > 0 else 0
         time_to_completion = round((total - current) / speed) if speed > 0 else 0
         estimated_total_time = round(diff + time_to_completion)
 
@@ -253,6 +253,8 @@ async def clean_old_files():
         now = time.time()
         for root, dirs, files in os.walk(DOWNLOAD_DIR):
             for f in files:
+                if f.endswith(".part"):
+                    continue  # ordhek download, resume-r jonno thakbe
                 path = os.path.join(root, f)
                 if os.stat(path).st_mtime < now - 1800:
                     try: os.remove(path)
@@ -514,6 +516,9 @@ async def handle_video(client, message: Message):
         "thumb_message_id": prev.get("thumb_message_id"),
         "file_name": file.file_name or "video.mp4",
         "file_size": file.file_size,
+        "partial_path": partial_path_for(user_id, message.id),
+        "downloaded_bytes": (os.path.getsize(partial_path_for(user_id, message.id))
+                             if os.path.exists(partial_path_for(user_id, message.id)) else 0),
     })
 
     # Initialize user state (cholti task thakle seta noshto hobe na)
@@ -544,6 +549,99 @@ async def handle_thumb(client, message: Message):
                        thumb_path=path, thumb_message_id=message.id)
     await message.reply_text("✅ <b>Thumbnail saved!</b> It will be applied to your next compression.")
 
+
+# --- ORDHEK DOWNLOAD RESUME ---
+# Pyrogram stream_media-r offset byte noy, 1 MiB chunk hisabe. Tai partial
+# file-er size theke chunk offset ber kore prothom chunk-er ager ongsho
+# kete baki-ta append kora hoy. Restart hole ordhek thekei continue.
+CHUNK_SIZE = 1024 * 1024
+
+class JobCancelled(Exception):
+    pass
+
+def partial_path_for(user_id, message_id):
+    return os.path.join(DOWNLOAD_DIR, f"{user_id}_{message_id}_input.mp4.part")
+
+async def _stream_to_partial(client, video_msg, partial_path, have, total,
+                             user_id, chat_id, message_id, status_msg):
+    """have byte theke stream kore partial-e append. Mot byte ferot dey."""
+    offset_chunks = have // CHUNK_SIZE
+    skip = have - offset_chunks * CHUNK_SIZE
+    start_time = time.time()
+    done = have
+    with open(partial_path, "ab") as f:
+        async for chunk in client.stream_media(video_msg, offset=offset_chunks):
+            if skip:
+                chunk = chunk[skip:]
+                skip = 0
+                if not chunk:
+                    continue
+            f.write(chunk)
+            f.flush()
+            done += len(chunk)
+            # Cancel hole job muche jay, tokhon theme partial muchte hobe
+            if find_job(user_id, chat_id, message_id) is None:
+                raise JobCancelled()
+            update_job(user_id, chat_id, message_id,
+                       partial_path=partial_path, downloaded_bytes=done)
+            if total:
+                await progress_bar(done, total, "📥 <b>Downloading:</b>",
+                                   status_msg, start_time, base=have)
+    return done
+
+async def download_with_resume(client, user_id, chat_id, video_msg, file_path, status_msg):
+    """Chunked download, ordhek thakle sekhan thekei. Shesh hole .part
+    theke asol naam. Offset poddhati fail hole goda theke fallback."""
+    message_id = video_msg.id
+    media = getattr(video_msg, "video", None) or getattr(video_msg, "document", None)
+    total = getattr(media, "file_size", None) or 0
+    partial_path = partial_path_for(user_id, message_id)
+    have = os.path.getsize(partial_path) if os.path.exists(partial_path) else 0
+    if total and have > total:
+        print(f"[RESUME-DL] partial size ({have}) mot size ({total})-er beshi, goda theke nambe")
+        have = 0
+        os.remove(partial_path)
+    update_job(user_id, chat_id, message_id, stage="downloading",
+               partial_path=partial_path, downloaded_bytes=have,
+               file_size=total or None)
+    if total and have == total:
+        print(f"[RESUME-DL] puro file-i nama ache ({have} byte), download lagbe na")
+    else:
+        if have:
+            print(f"[RESUME-DL] ordhek download paoa geche {have}/{total} byte, sekhan thekei continue")
+        try:
+            done = await _stream_to_partial(client, video_msg, partial_path, have, total,
+                                            user_id, chat_id, message_id, status_msg)
+        except JobCancelled:
+            raise
+        except Exception as e:
+            print(f"[RESUME-DL] offset stream fail ({e}), goda theke download hobe")
+            with open(partial_path, "wb"):
+                pass
+            update_job(user_id, chat_id, message_id, downloaded_bytes=0)
+            try:
+                done = await _stream_to_partial(client, video_msg, partial_path, 0, total,
+                                                user_id, chat_id, message_id, status_msg)
+            except JobCancelled:
+                raise
+            except Exception as e2:
+                print(f"[RESUME-DL] stream fail ({e2}), download_media fallback")
+                start_time = time.time()
+                await video_msg.download(
+                    file_name=file_path,
+                    progress=progress_bar,
+                    progress_args=("📥 <b>Downloading:</b>", status_msg, start_time))
+                try:
+                    os.remove(partial_path)
+                except Exception:
+                    pass
+                return file_path
+        if total and done != total:
+            raise Exception(f"Download incomplete: {done}/{total} byte")
+    os.replace(partial_path, file_path)
+    update_job(user_id, chat_id, message_id, downloaded_bytes=total or have)
+    return file_path
+
 async def run_compression(client, user_id, chat_id, video_msg, quality, status_msg):
     """Download -> compress -> upload. Stage jobs.json-e update hoy,
     shesh hole job muche jay. Restart hole resume_jobs abar ekhan thekei
@@ -553,16 +651,13 @@ async def run_compression(client, user_id, chat_id, video_msg, quality, status_m
     file_path = os.path.join(DOWNLOAD_DIR, f"{user_id}_{message_id}_input.mp4")
     output_path = os.path.join(DOWNLOAD_DIR, f"{user_id}_{message_id}_compressed.mp4")
     user_data.setdefault(user_id, {})["task"] = True
+    partial_path = partial_path_for(user_id, message_id)
     try:
-        # 1. Download Video
+        # 1. Download Video (ordhek thakle sekhan thekei continue)
         update_job(user_id, chat_id, message_id, quality=quality, stage="downloading")
-        start_time = time.time()
         await status_msg.edit_text("📥 <b>Downloading video...</b>")
-        await video_msg.download(
-            file_name=file_path,
-            progress=progress_bar,
-            progress_args=("📥 <b>Downloading:</b>", status_msg, start_time)
-        )
+        await download_with_resume(client, user_id, chat_id, video_msg,
+                                   file_path, status_msg)
 
         # 2. Compress Video
         update_job(user_id, chat_id, message_id, stage="compressing")
@@ -610,10 +705,21 @@ async def run_compression(client, user_id, chat_id, video_msg, quality, status_m
         await status_msg.delete()
         remove_job(user_id, chat_id, message_id)
         return True
+    except JobCancelled:
+        # Cancel hole partial-o muche jabe, error message noy
+        try:
+            os.remove(partial_path)
+        except Exception:
+            pass
+        return False
     except Exception as e:
         # Error hole job rekhe dile prottek restart-e abar fail korbe,
         # tai muche diye user-ke janiye dao.
         remove_job(user_id, chat_id, message_id)
+        try:
+            os.remove(partial_path)
+        except Exception:
+            pass
         try:
             await client.send_message(chat_id, f"❌ <b>Error:</b> <code>{html.escape(str(e))}</code>")
         except Exception:
@@ -783,10 +889,18 @@ async def cancel_callback(client, callback: CallbackQuery):
     message_id = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else None
     if message_id:
         remove_job(user_id, chat_id, message_id)
+        try:
+            os.remove(partial_path_for(user_id, message_id))
+        except Exception:
+            pass
     else:
         for job in load_jobs():
             if int(job["user_id"]) == int(user_id) and job.get("stage") == "waiting_quality":
                 remove_job(user_id, job["chat_id"], job["message_id"])
+                try:
+                    os.remove(partial_path_for(user_id, job["message_id"]))
+                except Exception:
+                    pass
     if not any(int(j["user_id"]) == int(user_id) for j in load_jobs()):
         user_data.pop(user_id, None)
     await callback.message.edit_text("❌ <b>Task cancelled and temporary data cleared.</b>")
