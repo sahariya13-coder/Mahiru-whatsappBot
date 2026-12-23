@@ -589,9 +589,10 @@ CUSTOM_TARGET_MB = [10, 25, 50, 100, 0]
 CUSTOM_AUDIO_KBPS = 128
 
 def scale_filter(resolution):
-    """Height resolution-e namiye ano, aspect thik rekhe, boro na kore.
+    """Height thik resolution-e nao, aspect thik rekhe. Customize pothe
+    boro korar badha nei: chhoto video 720p/1080p bachle upscale hobe.
     force_divisible_by=2 diye width/height jora songkhya thakbe."""
-    return f"scale=-2:min({int(resolution)}\\,ih):force_divisible_by=2"
+    return f"scale=-2:{int(resolution)}:force_divisible_by=2"
 
 def calc_target_video_kbps(target_mb, duration):
     """Target size theke video bitrate (kbps). Audio 128k baad,
