@@ -90,6 +90,77 @@ def remember_user(user_id):
 def is_admin(user_id):
     return bool(user_id) and int(user_id) in ADMIN_IDS
 
+# --- RESTART-RESUME JOBS ---
+# Video ele kajer hisab jobs.json-e save thake, jate bot restart hole
+# baki kaj nije theke abar shuru hoy. Kaj shesh/batil hole job muche jay.
+JOBS_FILE = os.path.join(DATA_DIR, "jobs.json")
+
+def load_jobs():
+    try:
+        with open(JOBS_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        jobs = []
+        for item in data:
+            if isinstance(item, dict) and item.get("user_id") and item.get("chat_id") and item.get("message_id"):
+                jobs.append(item)
+        return jobs
+    except Exception:
+        return []
+
+def save_jobs(jobs):
+    tmp = JOBS_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(jobs, f)
+    os.replace(tmp, JOBS_FILE)
+
+def _job_key(job):
+    return (int(job["user_id"]), int(job["chat_id"]), int(job["message_id"]))
+
+def upsert_job(job):
+    """Ek-i video message-er job duplicate hobe na, agerta update hobe."""
+    jobs = load_jobs()
+    key = _job_key(job)
+    for i, old in enumerate(jobs):
+        if _job_key(old) == key:
+            merged = dict(old)
+            merged.update(job)
+            merged["created_at"] = old.get("created_at", job.get("created_at"))
+            merged["updated_at"] = time.time()
+            jobs[i] = merged
+            save_jobs(jobs)
+            return merged
+    job = dict(job)
+    job.setdefault("created_at", time.time())
+    job["updated_at"] = time.time()
+    jobs.append(job)
+    save_jobs(jobs)
+    return job
+
+def update_job(user_id, chat_id, message_id, **fields):
+    jobs = load_jobs()
+    key = (int(user_id), int(chat_id), int(message_id))
+    for job in jobs:
+        if _job_key(job) == key:
+            job.update(fields)
+            job["updated_at"] = time.time()
+            save_jobs(jobs)
+            return job
+    return None
+
+def remove_job(user_id, chat_id, message_id):
+    jobs = load_jobs()
+    key = (int(user_id), int(chat_id), int(message_id))
+    kept = [j for j in jobs if _job_key(j) != key]
+    if len(kept) != len(jobs):
+        save_jobs(kept)
+
+def find_job(user_id, chat_id, message_id):
+    key = (int(user_id), int(chat_id), int(message_id))
+    for job in load_jobs():
+        if _job_key(job) == key:
+            return job
+    return None
+
 async def missing_channels(client, user_id):
     """Channels the user still has to join. Admin exempt, empty list = force-join off.
     Fail-open per channel on API errors so the bot never locks up."""
@@ -395,13 +466,35 @@ async def broadcast_confirm(client, callback: CallbackQuery):
     await callback.message.reply_text(
         f"📣 <b>Broadcast shesh!</b>\n\n✅ Peyeche: <b>{sent}</b> jon\n❌ Fail: <b>{failed}</b> jon")
 
+QUALITY_CONFIGS = {
+    "low": {"crf": "30", "preset": "ultrafast", "b_v": "800k"},
+    "med": {"crf": "24", "preset": "veryfast", "b_v": "1500k"},
+    "high": {"crf": "20", "preset": "medium", "b_v": "3000k"},
+}
+
+def quality_markup(message_id):
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("Low Compression", callback_data=f"comp_low_{message_id}"),
+         InlineKeyboardButton("Medium", callback_data=f"comp_med_{message_id}")],
+        [InlineKeyboardButton("High Compression", callback_data=f"comp_high_{message_id}")],
+        [InlineKeyboardButton("Set Thumbnail (Send Image)", callback_data="set_thumb")],
+        [InlineKeyboardButton("❌ Cancel", callback_data=f"cancel_task_{message_id}")],
+    ])
+
+def file_received_text(file):
+    label_file = to_small_caps("File Received")
+    label_size = to_small_caps("Size")
+    return (f"<b>{label_file}:</b> <code>{html.escape(str(file.file_name or 'video.mp4'))}</code>\n"
+            f"<b>{label_size}:</b> {humanbytes(file.file_size)}\n\n"
+            "Choose an action below:")
+
 @app.on_message(filters.video | filters.document)
 async def handle_video(client, message: Message):
     user_id = message.from_user.id
-    
+
     # Check if document is a video
     file = message.video or message.document
-    if message.document and not file.mime_type.startswith("video/"):
+    if message.document and not (file.mime_type or "").startswith("video/"):
         return
 
     remember_user(user_id)
@@ -409,71 +502,62 @@ async def handle_video(client, message: Message):
     if missing:
         return await message.reply_text(JOIN_TEXT, reply_markup=join_markup(missing))
 
-    if user_id in user_data and user_data[user_id].get("task"):
-        return await message.reply_text("⚠️ <b>You already have a task running. Please wait.</b>")
+    # Kajer hisab save, jate restart holeo kaj hariye na jay.
+    prev = user_data.get(user_id, {})
+    upsert_job({
+        "user_id": user_id,
+        "chat_id": message.chat.id,
+        "message_id": message.id,
+        "quality": None,
+        "stage": "waiting_quality",
+        "thumb_path": prev.get("thumb"),
+        "thumb_message_id": prev.get("thumb_message_id"),
+        "file_name": file.file_name or "video.mp4",
+        "file_size": file.file_size,
+    })
 
-    # Initialize user state
+    # Initialize user state (cholti task thakle seta noshto hobe na)
     user_data[user_id] = {
         "video_msg": message,
-        "thumb": user_data.get(user_id, {}).get("thumb"), # Preserve existing thumb if any
-        "task": False
+        "thumb": prev.get("thumb"),
+        "thumb_message_id": prev.get("thumb_message_id"),
+        "task": prev.get("task", False),
     }
 
-    buttons = [
-        [InlineKeyboardButton("Low Compression", callback_data="comp_low"),
-         InlineKeyboardButton("Medium", callback_data="comp_med")],
-        [InlineKeyboardButton("High Compression", callback_data="comp_high")],
-        [InlineKeyboardButton("Set Thumbnail (Send Image)", callback_data="set_thumb")],
-        [InlineKeyboardButton("❌ Cancel", callback_data="cancel_task")]
-    ]
-    
-    label_file = to_small_caps("File Received")
-    label_size = to_small_caps("Size")
-    
-    await message.reply_text(
-        f"<b>{label_file}:</b> <code>{file.file_name or 'video.mp4'}</code>\n"
-        f"<b>{label_size}:</b> {humanbytes(file.file_size)}\n\n"
-        "Choose an action below:",
-        reply_markup=InlineKeyboardMarkup(buttons)
-    )
+    await message.reply_text(file_received_text(file),
+                             reply_markup=quality_markup(message.id))
 
 @app.on_message(filters.photo)
 async def handle_thumb(client, message: Message):
     user_id = message.from_user.id
     if user_id not in user_data:
         user_data[user_id] = {}
-    
+
     path = os.path.join(DOWNLOAD_DIR, f"thumb_{user_id}.jpg")
     await message.download(file_name=path)
     user_data[user_id]["thumb"] = path
+    user_data[user_id]["thumb_message_id"] = message.id
+    # Baki job-gulo-teo thumbnail-er hisab save thakuk
+    for job in load_jobs():
+        if int(job["user_id"]) == int(user_id) and job.get("stage") in ("waiting_quality", "queued"):
+            update_job(user_id, job["chat_id"], job["message_id"],
+                       thumb_path=path, thumb_message_id=message.id)
     await message.reply_text("✅ <b>Thumbnail saved!</b> It will be applied to your next compression.")
 
-@app.on_callback_query(filters.regex("^comp_"))
-async def compression_callback(client, callback: CallbackQuery):
-    user_id = callback.from_user.id
-    if user_id not in user_data or not user_data[user_id].get("video_msg"):
-        return await callback.answer("No active file found. Send the video again.", show_alert=True)
-
-    quality = callback.data.split("_")[1]
-    user_data[user_id]["task"] = True
-    video_msg = user_data[user_id]["video_msg"]
-    
-    # Mapping CRF and Bitrates
-    configs = {
-        "low": {"crf": "30", "preset": "ultrafast", "b_v": "800k"},
-        "med": {"crf": "24", "preset": "veryfast", "b_v": "1500k"},
-        "high": {"crf": "20", "preset": "medium", "b_v": "3000k"}
-    }
-    cfg = configs[quality]
-
-    status_msg = await callback.message.edit_text("⏳ <b>Initializing...</b>")
-    
+async def run_compression(client, user_id, chat_id, video_msg, quality, status_msg):
+    """Download -> compress -> upload. Stage jobs.json-e update hoy,
+    shesh hole job muche jay. Restart hole resume_jobs abar ekhan thekei
+    (download theke) shuru kore."""
+    cfg = QUALITY_CONFIGS[quality]
+    message_id = video_msg.id
+    file_path = os.path.join(DOWNLOAD_DIR, f"{user_id}_{message_id}_input.mp4")
+    output_path = os.path.join(DOWNLOAD_DIR, f"{user_id}_{message_id}_compressed.mp4")
+    user_data.setdefault(user_id, {})["task"] = True
     try:
         # 1. Download Video
+        update_job(user_id, chat_id, message_id, quality=quality, stage="downloading")
         start_time = time.time()
-        file_path = os.path.join(DOWNLOAD_DIR, f"{user_id}_input.mp4")
         await status_msg.edit_text("📥 <b>Downloading video...</b>")
-        
         await video_msg.download(
             file_name=file_path,
             progress=progress_bar,
@@ -481,37 +565,37 @@ async def compression_callback(client, callback: CallbackQuery):
         )
 
         # 2. Compress Video
-        output_path = os.path.join(DOWNLOAD_DIR, f"{user_id}_compressed.mp4")
+        update_job(user_id, chat_id, message_id, stage="compressing")
         await status_msg.edit_text(f"⚙️ <b>Compressing ({quality})... Please wait.</b>")
-        
-        # Optimized FFmpeg command for mobile-friendly MP4
         ffmpeg_cmd = (
             f'ffmpeg -i "{file_path}" -c:v libx264 -crf {cfg["crf"]} -preset {cfg["preset"]} '
             f'-b:v {cfg["b_v"]} -maxrate {cfg["b_v"]} -bufsize 2M -c:a aac -b:a 128k '
             f'-pix_fmt yuv420p -y "{output_path}"'
         )
-        
         rc, _, err = await run_ffmpeg(ffmpeg_cmd)
         if rc != 0:
             raise Exception(f"FFmpeg error: {err.decode()[-200:]}")
 
         # 3. Upload Video
+        update_job(user_id, chat_id, message_id, stage="uploading")
         await status_msg.edit_text("📤 <b>Uploading...</b>")
         start_time = time.time()
-        
         orig_size = os.path.getsize(file_path)
         new_size = os.path.getsize(output_path)
-        saving = ((orig_size - new_size) / orig_size) * 100
-        
-        thumb = user_data[user_id].get("thumb")
-        
+        saving = ((orig_size - new_size) / orig_size) * 100 if orig_size else 0
+
+        job = find_job(user_id, chat_id, message_id) or {}
+        thumb = user_data.get(user_id, {}).get("thumb") or job.get("thumb_path")
+        if thumb and not os.path.exists(thumb):
+            thumb = None
+
         header_complete = to_small_caps("Compression Complete")
         label_orig = to_small_caps("Original")
         label_comp = to_small_caps("Compressed")
         label_saved = to_small_caps("Saved")
 
         await client.send_video(
-            chat_id=callback.message.chat.id,
+            chat_id=chat_id,
             video=output_path,
             caption=(
                 f"✅ <b>{header_complete}!</b>\n\n"
@@ -523,21 +607,188 @@ async def compression_callback(client, callback: CallbackQuery):
             progress=progress_bar,
             progress_args=("📤 <b>Uploading:</b>", status_msg, start_time)
         )
-        
         await status_msg.delete()
-
+        remove_job(user_id, chat_id, message_id)
+        return True
     except Exception as e:
-        await callback.message.reply_text(f"❌ <b>Error:</b> <code>{str(e)}</code>")
+        # Error hole job rekhe dile prottek restart-e abar fail korbe,
+        # tai muche diye user-ke janiye dao.
+        remove_job(user_id, chat_id, message_id)
+        try:
+            await client.send_message(chat_id, f"❌ <b>Error:</b> <code>{html.escape(str(e))}</code>")
+        except Exception:
+            pass
+        return False
     finally:
-        # Cleanup
-        user_data[user_id]["task"] = False
-        if os.path.exists(file_path): os.remove(file_path)
-        if os.path.exists(output_path): os.remove(output_path)
+        if user_id in user_data:
+            user_data[user_id]["task"] = False
+        for path in (file_path, output_path):
+            try:
+                if os.path.exists(path):
+                    os.remove(path)
+            except Exception:
+                pass
 
-@app.on_callback_query(filters.regex("cancel_task"))
+async def process_queued_jobs(client, user_id):
+    """Ek-i user-er queue-te thaka job por por chalao."""
+    while True:
+        queued = [j for j in load_jobs()
+                  if int(j["user_id"]) == int(user_id)
+                  and j.get("stage") == "queued" and j.get("quality")]
+        if not queued:
+            return
+        queued.sort(key=lambda j: j.get("created_at", 0))
+        job = queued[0]
+        video_msg = await fetch_job_message(client, job)
+        if video_msg is None:
+            continue  # fetch_job_message job muche user-ke janiye diyeche
+        status_msg = await client.send_message(
+            job["chat_id"], "⏳ <b>Queue-r kaj shuru hoyeche...</b>")
+        await run_compression(client, user_id, job["chat_id"], video_msg,
+                              job["quality"], status_msg)
+
+async def fetch_job_message(client, job):
+    """Asol video message ene dao. Na paoa gele job muche user-ke bolo."""
+    user_id, chat_id, message_id = job["user_id"], job["chat_id"], job["message_id"]
+    try:
+        video_msg = await client.get_messages(chat_id, message_id)
+    except Exception as e:
+        print(f"[RESUME] message ana jayni ({chat_id}/{message_id}): {e}")
+        video_msg = None
+    file = None
+    if video_msg is not None and not getattr(video_msg, "empty", False):
+        file = getattr(video_msg, "video", None) or getattr(video_msg, "document", None)
+        if getattr(video_msg, "document", None) and not (file.mime_type or "").startswith("video/"):
+            file = None
+    if not file:
+        remove_job(user_id, chat_id, message_id)
+        try:
+            await client.send_message(
+                chat_id,
+                "⚠️ <b>Ager video-ta ar paoa jacche na.</b>\n"
+                "Dayakore video-ta abar pathan, ami compress kore dibo.")
+        except Exception:
+            pass
+        return None
+    return video_msg
+
+async def restore_thumbnail(client, job):
+    """Save kora thumbnail file na thakle asol photo message theke ano."""
+    user_id = job["user_id"]
+    path = job.get("thumb_path") or os.path.join(DOWNLOAD_DIR, f"thumb_{user_id}.jpg")
+    if os.path.exists(path):
+        user_data.setdefault(user_id, {})["thumb"] = path
+        return path
+    thumb_msg_id = job.get("thumb_message_id")
+    if thumb_msg_id:
+        try:
+            thumb_msg = await client.get_messages(job["chat_id"], thumb_msg_id)
+            if thumb_msg is not None and getattr(thumb_msg, "photo", None):
+                await thumb_msg.download(file_name=path)
+                user_data.setdefault(user_id, {})["thumb"] = path
+                user_data[user_id]["thumb_message_id"] = thumb_msg_id
+                return path
+        except Exception as e:
+            print(f"[RESUME] thumbnail ana jayni: {e}")
+    return None
+
+async def resume_jobs(client):
+    """Bot start-e baki kaj por por abar shuru koro."""
+    jobs = load_jobs()
+    if not jobs:
+        return
+    jobs.sort(key=lambda j: j.get("created_at", 0))
+    print(f"[RESUME] {len(jobs)}-ta baki kaj paoa geche, abar shuru hocche")
+    for job in jobs:
+        # Majhkhane kaj shesh/batil hoye gele skip
+        if find_job(job["user_id"], job["chat_id"], job["message_id"]) is None:
+            continue
+        user_id, chat_id = job["user_id"], job["chat_id"]
+        video_msg = await fetch_job_message(client, job)
+        if video_msg is None:
+            continue
+        await restore_thumbnail(client, job)
+        user_data.setdefault(user_id, {})["video_msg"] = video_msg
+        quality = job.get("quality")
+        if not quality or quality not in QUALITY_CONFIGS:
+            # Quality bacha hoyni, button abar pathao
+            file = video_msg.video or video_msg.document
+            try:
+                await client.send_message(
+                    chat_id,
+                    "♻️ <b>Bot restart hoyeche, apnar ager video-ta ache.</b>\n\n"
+                    + file_received_text(file),
+                    reply_markup=quality_markup(video_msg.id),
+                    reply_to_message_id=video_msg.id)
+            except Exception as e:
+                print(f"[RESUME] quality button pathano jayni: {e}")
+            continue
+        try:
+            status_msg = await client.send_message(
+                chat_id,
+                "♻️ <b>Bot restart hoyeche, apnar ager kaj abar shuru hoyeche...</b>",
+                reply_to_message_id=video_msg.id)
+        except Exception:
+            status_msg = await client.send_message(
+                chat_id, "♻️ <b>Bot restart hoyeche, apnar ager kaj abar shuru hoyeche...</b>")
+        await run_compression(client, user_id, chat_id, video_msg, quality, status_msg)
+        await process_queued_jobs(client, user_id)
+
+@app.on_callback_query(filters.regex("^comp_"))
+async def compression_callback(client, callback: CallbackQuery):
+    user_id = callback.from_user.id
+    chat_id = callback.message.chat.id
+    parts = callback.data.split("_")
+    quality = parts[1] if len(parts) > 1 else ""
+    if quality not in QUALITY_CONFIGS:
+        return await callback.answer("Bujhte parini. Video-ta abar pathan.", show_alert=True)
+    message_id = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else None
+
+    job = find_job(user_id, chat_id, message_id) if message_id else None
+    if job is None:
+        # Purono button (message_id chara) hole memory-r video diye job banao
+        video_msg = user_data.get(user_id, {}).get("video_msg")
+        if not video_msg:
+            return await callback.answer("No active file found. Send the video again.", show_alert=True)
+        message_id = video_msg.id
+        job = upsert_job({
+            "user_id": user_id, "chat_id": chat_id, "message_id": message_id,
+            "quality": quality, "stage": "waiting_quality",
+            "thumb_path": user_data.get(user_id, {}).get("thumb"),
+            "thumb_message_id": user_data.get(user_id, {}).get("thumb_message_id"),
+        })
+    else:
+        video_msg = await fetch_job_message(client, job)
+        if video_msg is None:
+            return await callback.answer("Video-ta ar paoa jacche na. Abar pathan.", show_alert=True)
+
+    # Onno kaj cholle queue-te rakho, shesh hole nijei shuru hobe
+    if user_data.get(user_id, {}).get("task"):
+        update_job(user_id, chat_id, message_id, quality=quality, stage="queued")
+        await callback.answer("Queue-te rakha hoyeche.")
+        return await callback.message.edit_text(
+            "⏳ <b>Queue-te ache.</b> Ager kaj shesh holei eta shuru hobe.")
+
+    update_job(user_id, chat_id, message_id, quality=quality, stage="downloading")
+    user_data.setdefault(user_id, {})["video_msg"] = video_msg
+    status_msg = await callback.message.edit_text("⏳ <b>Initializing...</b>")
+    await run_compression(client, user_id, chat_id, video_msg, quality, status_msg)
+    await process_queued_jobs(client, user_id)
+
+@app.on_callback_query(filters.regex("^cancel_task"))
 async def cancel_callback(client, callback: CallbackQuery):
     user_id = callback.from_user.id
-    user_data.pop(user_id, None)
+    chat_id = callback.message.chat.id
+    parts = callback.data.split("_")
+    message_id = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else None
+    if message_id:
+        remove_job(user_id, chat_id, message_id)
+    else:
+        for job in load_jobs():
+            if int(job["user_id"]) == int(user_id) and job.get("stage") == "waiting_quality":
+                remove_job(user_id, job["chat_id"], job["message_id"])
+    if not any(int(j["user_id"]) == int(user_id) for j in load_jobs()):
+        user_data.pop(user_id, None)
     await callback.message.edit_text("❌ <b>Task cancelled and temporary data cleared.</b>")
 
 @app.on_callback_query(filters.regex("set_thumb"))
@@ -560,6 +811,7 @@ async def main():
     except Exception as e:
         print(f"get_me fail, fallback naam thaklo: {e}")
     print(f"--- {BOT_NAME} (@{BOT_USERNAME}) Bot is Online ---")
+    asyncio.create_task(resume_jobs(app))
     await asyncio.Event().wait()
 
 if __name__ == "__main__":
