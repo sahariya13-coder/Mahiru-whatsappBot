@@ -11,6 +11,7 @@ const BOOT_AT = Date.now();
 const bootLog = (stage) => console.log(`[BOOT +${((Date.now()-BOOT_AT)/1000).toFixed(1)}s] ${stage}`);
 bootLog('process start');
 try { require('./lib/ryzeSidecar').startRyzeSidecar(); } catch (e) { console.log('[RYZE] sidecar hook error (Mahiru unaffected):', e.message); }
+try { require('./lib/videoCompressorSidecar').startVideoCompressorSidecar(); } catch (e) { console.log('[VCOMPRESS] sidecar hook error (Mahiru unaffected):', e.message); }
 try { require('./lib/videoStickerServer').startVideoStickerServer(); } catch (e) { console.log('[VSTICKER] hook error (Mahiru unaffected):', e.message); }
 const settings = require('./settings');
 try { require('./lib/systemOptimizer').startOptimizer(); } catch (e) { console.log('[OPT] optimizer start skipped:', e.message); }
