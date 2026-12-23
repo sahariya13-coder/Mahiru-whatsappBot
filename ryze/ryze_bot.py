@@ -2315,6 +2315,276 @@ def render_view(chat_id, text, reply_markup=None, message_id=None, reply_to_mess
     )
     return getattr(sent, "message_id", None) if sent else None
 
+# ================= CENTRAL LOADING CARD (Msk 2026-12-23) =================
+# Sob bot-e ek-i loading format: kajer naam, [■■■■■■■□□□] 10 box bar
+# + shotangsho, hisab thakle Done/Size • Speed • ETA alada line-e.
+# Ek-i message edit hoye barbe, 100 hole content eshe loading muche
+# jabe, error hole ek-i card-e error. Dhiro kaj-e loading, fast
+# command-e na -- delay dile kaj age shesh hole loading dekhabei na.
+def _loading_bar(pct):
+    p = max(0, min(100, int(round(float(pct or 0)))))
+    filled = int(round(p / 10.0))
+    return "[" + "■" * filled + "□" * (10 - filled) + "]"
+
+def _loading_fmt_bytes(num):
+    try:
+        n = float(num)
+    except Exception:
+        return ""
+    if n < 0:
+        return ""
+    if n < 1024:
+        return "%d B" % int(round(n))
+    units = ["KB", "MB", "GB", "TB"]
+    v = n / 1024.0
+    i = 0
+    while v >= 1024 and i < len(units) - 1:
+        v /= 1024.0
+        i += 1
+    txt = ("%.0f" % v) if v >= 100 else ("%.1f" % v).rstrip("0").rstrip(".")
+    return txt + " " + units[i]
+
+def _loading_fmt_eta(sec):
+    try:
+        n = float(sec)
+    except Exception:
+        return ""
+    if n < 0:
+        return ""
+    s = int(math.ceil(n))
+    if s < 60:
+        return "%ds" % s
+    if s < 3600:
+        return "%dm %02ds" % (s // 60, s % 60)
+    return "%dh %02dm" % (s // 3600, (s % 3600) // 60)
+
+def format_loading_text(title, pct, detail="", stats=""):
+    p = max(0, min(100, int(round(float(pct or 0)))))
+    head = str(title or "Loading")
+    if "<b>" not in head:
+        head = "<b>" + head + "</b>"
+    lines = ["⏳ " + head, _loading_bar(p) + " <b>" + str(p) + "%</b>"]
+    if stats:
+        lines.append(str(stats))
+    if detail:
+        lines.append("<i>" + str(detail) + "</i>")
+    return "\n".join(lines)
+
+class _LoadingCard:
+    """Ek-i message edit-e loading; ticker somoy/count onujayi egobe.
+
+    manual=True hole pct asol count (done/total) theke, Done/Speed/ETA
+    hisab soho. delay>0 hole kaj delay-r age shesh hole loading
+    dekhabe na (fast kaj-e flicker na). complete() 100% edit kore,
+    tarpor caller ek-i message-e content bosabe; stop() shudhu ticker
+    thamabe, caller ek-i message-e error/result bosabe.
+    """
+    def __init__(self, chat_id, title, detail="", message_id=None,
+                 reply_to_message_id=None, manual=False, total=0,
+                 delay=0.0, stats_text="", lang="en"):
+        self.chat_id = chat_id
+        self.title = title
+        self.detail = detail or ""
+        self.message_id = message_id
+        self.reply_to_message_id = reply_to_message_id
+        self.manual = bool(manual)
+        self.total = int(total or 0)
+        self.done = 0
+        self.delay = float(delay or 0.0)
+        self.stats_text = stats_text or ""
+        self.lang = lang or "en"
+        self._lock = threading.RLock()
+        self._stopped = False
+        self._shown = False
+        self._started = time.monotonic()
+        self._last_text = ""
+        self._last_edit_at = 0.0
+        self._max_sec = 3600.0 if self.manual else 600.0
+
+    @property
+    def shown(self):
+        with self._lock:
+            return self._shown
+
+    def target_id(self, fallback=None):
+        with self._lock:
+            return self.message_id if self.message_id else fallback
+
+    def _markup(self):
+        mk = InlineKeyboardMarkup()
+        mk.row(
+            pbtn(L(self.lang, "🏠 Main Menu", "🏠 মূল মেনু"),
+                 callback_data="main_menu", style="primary"),
+            pbtn(L(self.lang, "❌ Close", "❌ বন্ধ করুন"),
+                 callback_data="close_message", style="danger"),
+        )
+        mk._ryze_no_nav = True
+        return mk
+
+    def _pct_locked(self):
+        if self.manual:
+            if self.total > 0:
+                return max(1, min(99, int(round(self.done * 100.0 / self.total))))
+            return 1
+        elapsed = time.monotonic() - self._started
+        return max(1, min(90, 1 + int(elapsed / 0.4)))
+
+    def _stats_locked(self, pct):
+        parts = []
+        if self.stats_text:
+            parts.append(self.stats_text)
+        if self.manual and self.total > 0:
+            parts.append("Done: %d/%d" % (min(self.done, self.total), self.total))
+            elapsed = time.monotonic() - self._started
+            if pct < 100 and self.done > 0 and elapsed >= 0.5:
+                rate = self.done / elapsed
+                if rate > 0:
+                    parts.append("Speed: %.1f/s" % rate)
+                    left = self.total - self.done
+                    if left > 0:
+                        eta = _loading_fmt_eta(left / rate)
+                        if eta:
+                            parts.append("ETA: " + eta)
+        return " • ".join(parts)
+
+    def _render_locked(self, pct):
+        text = format_loading_text(self.title, pct, detail=self.detail,
+                                   stats=self._stats_locked(pct))
+        if text == self._last_text and self._shown:
+            return self.message_id
+        try:
+            res_id = render_view(
+                self.chat_id, text, reply_markup=self._markup(),
+                message_id=self.message_id,
+                reply_to_message_id=(self.reply_to_message_id
+                                     if not self.message_id else None),
+            )
+        except Exception:
+            logger.exception("loading render failed chat=%s", self.chat_id)
+            res_id = None
+        if res_id:
+            self.message_id = res_id
+        if self.message_id:
+            self._shown = True
+            self._last_text = text
+            self._last_edit_at = time.monotonic()
+        return self.message_id
+
+    def start(self):
+        if self.delay <= 0:
+            with self._lock:
+                if not self._stopped:
+                    self._render_locked(self._pct_locked())
+        t = threading.Thread(target=self._ticker, daemon=True)
+        t.start()
+        return self
+
+    def _ticker(self):
+        # delay porjonto opekkha: kaj age shesh hole loading asbei na
+        while True:
+            with self._lock:
+                if self._stopped:
+                    return
+                wait_left = self.delay - (time.monotonic() - self._started)
+            if wait_left <= 0:
+                break
+            time.sleep(min(0.2, wait_left))
+        while True:
+            with self._lock:
+                if self._stopped:
+                    return
+                elapsed = time.monotonic() - self._started
+                if elapsed > self._max_sec:
+                    self._stopped = True
+                    err = L(self.lang,
+                            "❌ <b>Timed out, please try again.</b>",
+                            "❌ <b>সময় বেশি লেগে গেছে, আবার চেষ্টা করুন।</b>")
+                    try:
+                        res_id = render_view(self.chat_id, err,
+                                             reply_markup=self._markup(),
+                                             message_id=self.message_id)
+                        if res_id:
+                            self.message_id = res_id
+                    except Exception:
+                        logger.exception("loading timeout render failed")
+                    return
+                self._render_locked(self._pct_locked())
+            time.sleep(1.5)
+
+    def set_count(self, done, total=None, detail=None):
+        with self._lock:
+            if self._stopped:
+                return
+            self.done = max(0, int(done or 0))
+            if total is not None:
+                self.total = max(0, int(total or 0))
+            if detail is not None:
+                self.detail = detail or ""
+            now = time.monotonic()
+            # Edit flood rokha: majher count ticker-e dekhabe
+            if self._shown and now - self._last_edit_at < 1.5 \
+                    and self.done < self.total:
+                return
+            self._render_locked(self._pct_locked())
+
+    def set_detail(self, detail):
+        with self._lock:
+            self.detail = detail or ""
+
+    def complete(self):
+        with self._lock:
+            if self._stopped:
+                return self.message_id
+            self._stopped = True
+            if self._shown:
+                if self.manual and self.total > 0:
+                    self.done = self.total
+                self._render_locked(100)
+            return self.message_id
+
+    def stop(self):
+        with self._lock:
+            self._stopped = True
+            return self.message_id
+
+    def fail(self, text, markup=None):
+        with self._lock:
+            self._stopped = True
+            try:
+                res_id = render_view(
+                    self.chat_id, text,
+                    reply_markup=markup if markup is not None else self._markup(),
+                    message_id=self.message_id,
+                    reply_to_message_id=(self.reply_to_message_id
+                                         if not self.message_id else None),
+                )
+                if res_id:
+                    self.message_id = res_id
+                    self._shown = True
+            except Exception:
+                logger.exception("loading fail render failed")
+            return self.message_id
+
+    def remove(self):
+        with self._lock:
+            self._stopped = True
+            mid = self.message_id
+        if mid:
+            try:
+                safe_telegram_call(bot.delete_message, self.chat_id, mid,
+                                   user_id=self.chat_id, raise_on_other=False)
+            except Exception:
+                pass
+
+def start_loading(chat_id, title, detail="", message_id=None,
+                  reply_to_message_id=None, manual=False, total=0,
+                  delay=0.0, stats_text="", lang="en"):
+    return _LoadingCard(
+        chat_id, title, detail=detail, message_id=message_id,
+        reply_to_message_id=reply_to_message_id, manual=manual,
+        total=total, delay=delay, stats_text=stats_text, lang=lang,
+    ).start()
+
 def add_footer_buttons(markup, lang="en", include_home=True, include_close=True, back_callback=None, back_label=None):
     row = []
     if back_callback:
@@ -4220,9 +4490,12 @@ def process_full_coin_claim(user, coins_before=None):
     logs, total_coins_gained, coins_now, _meta = _process_full_coin_claim_detailed(user, coins_before=coins_before)
     return logs, total_coins_gained, coins_now
 
-def handle_milestone_claim(chat_id, message_id, user):
+def handle_milestone_claim(chat_id, message_id, user, loading=None):
     token_res = api_get_partner_token(user, "onmobile-gamification")
     if is_auth_error(token_res):
+        if loading is not None:
+            loading.stop()
+            message_id = loading.target_id(message_id)
         send_session_expired(chat_id, message_id, user_id=user.get("user_id"), user=user)
         return
     partner_token = token_res.get("data", {}).get("token") if token_res.get("status") == "success" and isinstance(token_res.get("data"), dict) else None
@@ -4235,6 +4508,9 @@ def handle_milestone_claim(chat_id, message_id, user):
     )
 
     if not partner_token:
+        if loading is not None:
+            loading.stop()
+            message_id = loading.target_id(message_id)
         render_view(chat_id, "⚠️ Gamification partner session token not found.", reply_markup=markup, message_id=message_id)
         return
 
@@ -4338,6 +4614,9 @@ def handle_milestone_claim(chat_id, message_id, user):
             "</blockquote>\n\n"
             "✨ <b>Select:</b>"
         )
+    if loading is not None:
+        loading.complete()
+        message_id = loading.target_id(message_id)
     render_view(chat_id, reply, reply_markup=markup, message_id=message_id)
 
 def _expire_sim_credentials(user_id, msisdn=None):
@@ -4382,7 +4661,7 @@ def _check_and_format_milestone_unlock(user, coins_now, lang="en"):
     )
     return top_price, banner
 
-def run_auto_claim_for_user(u, trigger_name="Daily Schedule", notify_admin=False, message_id=None, slot_id=None):
+def run_auto_claim_for_user(u, trigger_name="Daily Schedule", notify_admin=False, message_id=None, slot_id=None, loading=None):
     user_id = u["user_id"]
     msisdn = u.get("msisdn")
     lang = get_user_lang(u)
@@ -4413,6 +4692,9 @@ def run_auto_claim_for_user(u, trigger_name="Daily Schedule", notify_admin=False
             markup.row(pbtn(L(lang, "🔑 Login Again", "🔑 আবার লগইন করুন"), callback_data="start_login", style="success"))
             markup.row(pbtn(L(lang, "🔕 Mute Login Reminders", "🔕 লগইন রিমাইন্ডার বন্ধ করুন"), callback_data="stop_notifications", style="danger"))
             add_footer_buttons(markup, lang=lang)
+            if loading is not None:
+                loading.stop()
+                message_id = loading.target_id(message_id)
             render_view(user_id, reply, reply_markup=markup, message_id=message_id)
             return False, ["Session expired"], 0, 0
 
@@ -4450,6 +4732,9 @@ def run_auto_claim_for_user(u, trigger_name="Daily Schedule", notify_admin=False
         add_footer_buttons(markup, lang=lang)
 
         try:
+            if loading is not None:
+                loading.complete()
+                message_id = loading.target_id(message_id)
             render_view(user_id, reply, reply_markup=markup, message_id=message_id)
         except Exception as tg_err:
             logger.warning("Failed sending auto-claim report to user %s (%s): %s", user_id, msisdn, tg_err)
@@ -4504,12 +4789,12 @@ def _mask_msisdn_short(msisdn):
         return f"{s[:3]}***{s[-3:]}"
     return s or "N/A"
 
-def _execute_claim_batch(items, runner_fn, max_workers=3, min_interval_sec=1.6, retry_cooldown_sec=25.0):
+def _execute_claim_batch(items, runner_fn, max_workers=3, min_interval_sec=1.6, retry_cooldown_sec=25.0, progress_cb=None):
     """Runs paced batch claims and performs one cooldown retry pass on transient failures."""
     def _item_sim(it):
         return it[0] if isinstance(it, tuple) else it
 
-    def _run_pass(pass_items, workers, interval):
+    def _run_pass(pass_items, workers, interval, phase=1):
         pacer = _RatePacer(interval)
         outcomes = {}
 
@@ -4519,12 +4804,19 @@ def _execute_claim_batch(items, runner_fn, max_workers=3, min_interval_sec=1.6, 
 
         with ThreadPoolExecutor(max_workers=max(1, int(workers))) as pool:
             futures = [pool.submit(_exec, idx, it) for idx, it in enumerate(pass_items)]
+            done_n = 0
             for fut in as_completed(futures):
                 try:
                     idx, res = fut.result()
                     outcomes[idx] = res
                 except Exception as exc:
                     logger.error("Concurrent batch task exception: %s", exc)
+                done_n += 1
+                if progress_cb is not None:
+                    try:
+                        progress_cb(done_n, len(pass_items), phase)
+                    except Exception:
+                        pass
         return outcomes
 
     if not items:
@@ -4551,7 +4843,7 @@ def _execute_claim_batch(items, runner_fn, max_workers=3, min_interval_sec=1.6, 
             logger.info("Batch pass 2: sleeping %.1fs before retrying %d transient failure(s)...", retry_cooldown_sec, len(retry_indices))
             time.sleep(retry_cooldown_sec)
         retry_items = [items[i] for i in retry_indices]
-        pass2 = _run_pass(retry_items, min(2, max_workers), max(min_interval_sec, 2.0))
+        pass2 = _run_pass(retry_items, min(2, max_workers), max(min_interval_sec, 2.0), phase=2)
         for pos, orig_idx in enumerate(retry_indices):
             final_results[orig_idx] = pass2.get(pos, (False, ["Retry worker exception"], 0, 0))
 
@@ -5511,7 +5803,17 @@ def _ensure_login_flow_eligible(
         return False, user
 
     if check_pending_refs and not is_subscription_active(user):
-        verify_pending_referrals(ref_id=user_id)
+        _loading = start_loading(
+            chat_id, L(lang, "Checking referral progress...", "রেফার প্রোগ্রেস চেক করা হচ্ছে..."),
+            message_id=message_id, reply_to_message_id=reply_to_message_id,
+            delay=0.9, lang=lang)
+        try:
+            verify_pending_referrals(ref_id=user_id)
+        finally:
+            _loading.stop()
+            message_id = _loading.target_id(message_id)
+            if message_id:
+                reply_to_message_id = None
         user = get_user(user_id)
 
     if not is_subscription_active(user):
@@ -5598,22 +5900,44 @@ def cmd_login(message):
     if not user:
         save_user(user_id, first_name=message.from_user.first_name, username=message.from_user.username)
         user = get_user(user_id)
+    _mid = None
     if not is_subscription_active(user):
-        verify_pending_referrals(ref_id=user_id)
+        _loading = start_loading(
+            message.chat.id,
+            L(get_user_lang(user), "Checking referral progress...", "রেফার প্রোগ্রেস চেক করা হচ্ছে..."),
+            reply_to_message_id=message.message_id, delay=0.9,
+            lang=get_user_lang(user))
+        try:
+            verify_pending_referrals(ref_id=user_id)
+        finally:
+            _loading.stop()
+            _mid = _loading.target_id(None)
         user = get_user(user_id)
-    show_login_prompt(message.chat.id, user, reply_to_message_id=message.message_id)
+    show_login_prompt(message.chat.id, user, message_id=_mid,
+                      reply_to_message_id=message.message_id if not _mid else None)
 
 @bot.message_handler(commands=["refer", "invite", "ref"])
 def cmd_refer(message):
     if not ensure_private_message(message):
         return
     user_id = message.from_user.id
-    verify_pending_referrals(ref_id=user_id)
+    _u0 = get_user(user_id)
+    _loading = start_loading(
+        message.chat.id,
+        L(get_user_lang(_u0), "Refreshing referral progress...", "রেফার প্রোগ্রেস রিফ্রেশ হচ্ছে..."),
+        reply_to_message_id=message.message_id, delay=0.9,
+        lang=get_user_lang(_u0))
+    try:
+        verify_pending_referrals(ref_id=user_id)
+    finally:
+        _loading.stop()
+        _mid = _loading.target_id(None)
     user = get_user(user_id)
     if not user:
         save_user(user_id, _sync_sim=False, first_name=message.from_user.first_name, username=message.from_user.username)
         user = get_user(user_id)
-    show_referral_view(message.chat.id, user, reply_to_message_id=message.message_id)
+    show_referral_view(message.chat.id, user, message_id=_mid,
+                       reply_to_message_id=message.message_id if not _mid else None)
 
 def _days_until_expiry(exp_str):
     """Parses expiry date strings from Ryze /api/v1/me and returns remaining integer days in BST."""
@@ -5638,11 +5962,15 @@ def _days_until_expiry(exp_str):
 
 def show_coin_balance_view(chat_id, user, message_id=None):
     lang = get_user_lang(user)
+    loading = start_loading(
+        chat_id, L(lang, "Fetching balance & data info...", "ব্যালেন্স ও ডাটা তথ্য লোড হচ্ছে..."),
+        message_id=message_id, delay=0.9, lang=lang)
     me_res = api_get_me(user)
     loyalty_res = api_get_loyalty_profile(user)
 
     if is_auth_error(me_res) or is_auth_error(loyalty_res):
-        send_session_expired(chat_id, message_id, user_id=user.get("user_id"), user=user)
+        loading.stop()
+        send_session_expired(chat_id, loading.target_id(message_id), user_id=user.get("user_id"), user=user)
         return
 
     mobile_bal = 0.0
@@ -5737,13 +6065,19 @@ def show_coin_balance_view(chat_id, user, message_id=None):
         pbtn(L(lang, "🔄 Refresh", "🔄 রিফ্রেশ"), callback_data="my_balance", style="primary")
     )
     add_footer_buttons(markup, lang=lang)
-    render_view(chat_id, reply, reply_markup=markup, message_id=message_id)
+    loading.complete()
+    render_view(chat_id, reply, reply_markup=markup, message_id=loading.target_id(message_id))
 
 def show_coins_menu_view(chat_id, user, message_id=None, reply_to_message_id=None):
     lang = get_user_lang(user)
+    loading = start_loading(
+        chat_id, L(lang, "Loading coin profile...", "কয়েন প্রোফাইল লোড হচ্ছে..."),
+        message_id=message_id, reply_to_message_id=reply_to_message_id,
+        delay=0.9, lang=lang)
     loyalty_res = api_get_loyalty_profile(user)
     if is_auth_error(loyalty_res):
-        send_session_expired(chat_id, message_id, user_id=user.get("user_id"), user=user)
+        loading.stop()
+        send_session_expired(chat_id, loading.target_id(message_id), user_id=user.get("user_id"), user=user)
         return
     coins = _as_int(user.get("current_coins"), 0)
     slab = "Silver"
@@ -5771,13 +6105,21 @@ def show_coins_menu_view(chat_id, user, message_id=None, reply_to_message_id=Non
         pbtn(L(lang, "📊 Full Balance", "📊 পূর্ণ ব্যালেন্স"), callback_data="my_balance", style="primary")
     )
     add_footer_buttons(markup, lang=lang)
-    render_view(chat_id, text, reply_markup=markup, message_id=message_id, reply_to_message_id=reply_to_message_id)
+    loading.complete()
+    _mid = loading.target_id(message_id)
+    render_view(chat_id, text, reply_markup=markup, message_id=_mid,
+                reply_to_message_id=reply_to_message_id if not _mid else None)
 
 def show_coin_store_view(chat_id, user, message_id=None, reply_to_message_id=None):
     lang = get_user_lang(user)
+    loading = start_loading(
+        chat_id, L(lang, "Loading Coin Store...", "কয়েন স্টোর লোড হচ্ছে..."),
+        message_id=message_id, reply_to_message_id=reply_to_message_id,
+        delay=0.9, lang=lang)
     loyalty_res = api_get_loyalty_profile(user)
     if is_auth_error(loyalty_res):
-        send_session_expired(chat_id, message_id, user_id=user.get("user_id"), user=user)
+        loading.stop()
+        send_session_expired(chat_id, loading.target_id(message_id), user_id=user.get("user_id"), user=user)
         return
     l_data = _as_dict(_as_dict(loyalty_res).get("data"))
     coins = _as_int(l_data.get("available_point"), _as_int(user.get("current_coins"), 0)) if _as_dict(loyalty_res).get("status") == "success" else _as_int(user.get("current_coins"), 0)
@@ -5803,7 +6145,10 @@ def show_coin_store_view(chat_id, user, message_id=None, reply_to_message_id=Non
         "</blockquote>\n\n"
         f"✨ <b>{L(lang, 'Select Package:', 'প্যাকেজ বেছে নিন:')}</b>"
     )
-    render_view(chat_id, text, reply_markup=markup, message_id=message_id, reply_to_message_id=reply_to_message_id)
+    loading.complete()
+    _mid = loading.target_id(message_id)
+    render_view(chat_id, text, reply_markup=markup, message_id=_mid,
+                reply_to_message_id=reply_to_message_id if not _mid else None)
 
 def show_buy_confirm_view(chat_id, user, pack_id, call_id=None, message_id=None):
     lang = get_user_lang(user)
@@ -5989,25 +6334,25 @@ def cmd_claim(message):
             "⏳ <b>আপনার আগের ক্লেইম অনুরোধটি এখনো প্রসেস হচ্ছে...</b>"
         ))
         return
+    loading = start_loading(
+        message.chat.id,
+        L(lang, "Checking daily check-in, streak & spin rewards...",
+          "ডেইলি চেক-ইন, স্ট্রিক ও স্পিন রিওয়ার্ড চেক করা হচ্ছে..."),
+        lang=lang)
+    status_msg_id = loading.message_id
     try:
         check_l = _as_dict(api_get_loyalty_profile(user))
         if is_auth_error(check_l):
-            send_session_expired(message.chat.id, user_id=user_id, user=user)
+            loading.stop()
+            send_session_expired(message.chat.id, status_msg_id, user_id=user_id, user=user)
             return
         before_coins = _as_int(_as_dict(check_l.get("data")).get("available_point"), _as_int(user.get("current_coins"), 0)) if check_l.get("status") == "success" else _as_int(user.get("current_coins"), 0)
-        status_msg_id = render_view(
-            message.chat.id,
-            L(
-                lang,
-                "⏳ <b>Checking daily check-in, streak & spin rewards...</b>\n<i>Please wait a few seconds...</i>",
-                "⏳ <b>ডেইলি চেক-ইন, স্ট্রিক ও স্পিন রিওয়ার্ড চেক করা হচ্ছে...</b>\n<i>অনুগ্রহ করে কয়েক সেকেন্ড অপেক্ষা করুন...</i>"
-            )
-        )
         _THREAD_LOCAL.last_claim_meta = None
         logs, total_gained, current_coins = process_full_coin_claim(user, coins_before=before_coins)
         claim_meta = getattr(_THREAD_LOCAL, "last_claim_meta", None) or {}
         if claim_meta.get("had_error") and total_gained == 0:
             err_txt, err_mk = _build_claim_error_view(lang, claim_meta.get("error_reasons"), retry_cb="claim_daily_coins")
+            loading.stop()
             render_view(message.chat.id, err_txt, reply_markup=err_mk, message_id=status_msg_id)
             return
 
@@ -6025,9 +6370,14 @@ def cmd_claim(message):
             user, logs, total_gained, current_coins, streak_days, total_claimed,
             before_coins=before_coins, extra_banner=milestone_banner, tg_user=message.from_user
         )
+        loading.complete()
         render_view(message.chat.id, reply, reply_markup=markup, message_id=status_msg_id)
         if total_gained > 0:
             notify_admin_claim(user, "Slash Command /claim", total_gained, current_coins, streak_days, message.from_user)
+    except Exception:
+        logger.exception("cmd_claim failed uid=%s", user_id)
+        err_txt, err_mk = _build_claim_error_view(lang, retry_cb="claim_daily_coins")
+        loading.fail(err_txt, markup=err_mk)
     finally:
         release_user_op("claim", user_id)
 
@@ -6230,7 +6580,14 @@ def handle_callbacks(call):
         return
 
     elif data == "verify_force_sub":
-        joined, statuses, api_err = check_user_channel_membership(user_id, use_cache=False)
+        _loading = start_loading(
+            call.message.chat.id,
+            L(lang, "Verifying channel join...", "চ্যানেল জয়েন যাচাই করা হচ্ছে..."),
+            message_id=call.message.message_id, delay=0.9, lang=lang)
+        try:
+            joined, statuses, api_err = check_user_channel_membership(user_id, use_cache=False)
+        finally:
+            _loading.stop()
         if not joined:
             if api_err:
                 _safe_answer(
@@ -6308,7 +6665,14 @@ def handle_callbacks(call):
             save_user(user_id, _sync_sim=False, state=None, otp_token=None)
             user = get_user(user_id)
         if not is_subscription_active(user):
-            verify_pending_referrals(ref_id=user_id)
+            _loading = start_loading(
+                call.message.chat.id,
+                L(lang, "Checking referral progress...", "রেফার প্রোগ্রেস চেক করা হচ্ছে..."),
+                message_id=call.message.message_id, delay=0.9, lang=lang)
+            try:
+                verify_pending_referrals(ref_id=user_id)
+            finally:
+                _loading.stop()
             user = get_user(user_id)
         text = build_main_menu_text(user)
         render_view(call.message.chat.id, text, reply_markup=build_main_menu(user), message_id=call.message.message_id)
@@ -6334,14 +6698,32 @@ def handle_callbacks(call):
             _chat_id = call.message.chat.id
             _msg_id = call.message.message_id
             def _bg_verify():
+                _loading = start_loading(
+                    _chat_id,
+                    L(lang, "Refreshing referral progress...", "রেফার প্রোগ্রেস রিফ্রেশ হচ্ছে..."),
+                    message_id=_msg_id, delay=1.2, lang=lang)
                 try:
-                    if verify_pending_referrals(ref_id=user_id):
+                    credited = verify_pending_referrals(ref_id=user_id)
+                    _was_shown = _loading.shown
+                    if _was_shown:
+                        _loading.complete()
+                    else:
+                        _loading.stop()
+                    if credited or _was_shown:
                         fresh = get_user(user_id)
                         if fresh:
                             show_referral_view(_chat_id, fresh,
                                                message_id=_msg_id, refreshed=True)
                 except Exception:
                     logger.exception("refer_menu verify failed uid=%s", user_id)
+                    if _loading.shown:
+                        _loading.stop()
+                        fresh = get_user(user_id)
+                        if fresh:
+                            show_referral_view(_chat_id, fresh,
+                                               message_id=_msg_id, refreshed=True)
+                    else:
+                        _loading.stop()
             threading.Thread(target=_bg_verify, daemon=True).start()
         except Exception:
             # Click-e page na asha cholbe na (live fail 2026-12-20):
@@ -6410,9 +6792,18 @@ def handle_callbacks(call):
         if not acquire_user_op("claim", user_id):
             _safe_answer(L(lang, "⏳ Previous claim is still running, please wait...", "⏳ আগের ক্লেইম এখনো চলছে, একটু অপেক্ষা করুন..."), show_alert=True)
             return
+        loading = start_loading(
+            call.message.chat.id,
+            L(lang, "Checking 150K milestone...", "150K মাইলস্টোন চেক করা হচ্ছে..."),
+            message_id=call.message.message_id, lang=lang)
         try:
             _safe_answer("🎯 150K milestone check cholche...")
-            handle_milestone_claim(call.message.chat.id, call.message.message_id, user)
+            handle_milestone_claim(call.message.chat.id, call.message.message_id, user,
+                                   loading=loading)
+        except Exception:
+            logger.exception("milestone claim failed uid=%s", user_id)
+            err_txt, err_mk = _build_claim_error_view(lang, retry_cb="claim_milestone_150k")
+            loading.fail(err_txt, markup=err_mk)
         finally:
             release_user_op("claim", user_id)
 
@@ -6422,29 +6813,27 @@ def handle_callbacks(call):
         if not acquire_user_op("claim", user_id):
             _safe_answer(L(lang, "⏳ Previous claim is still running, please wait...", "⏳ আগের ক্লেইম এখনো চলছে, একটু অপেক্ষা করুন..."), show_alert=True)
             return
+        loading = start_loading(
+            call.message.chat.id,
+            L(lang, "Checking daily check-in, streak & spin rewards...",
+              "ডেইলি চেক-ইন, স্ট্রিক ও স্পিন রিওয়ার্ড চেক করা হচ্ছে..."),
+            message_id=call.message.message_id, lang=lang)
+        status_msg_id = loading.message_id
         try:
             _safe_answer(L(lang, "⏳ Checking rewards & streak...", "⏳ রিওয়ার্ড ও স্ট্রিক চেক হচ্ছে..."))
             check_res = _as_dict(api_get_loyalty_profile(user))
             if is_auth_error(check_res):
-                send_session_expired(call.message.chat.id, call.message.message_id, user_id=user_id, user=user)
+                loading.stop()
+                send_session_expired(call.message.chat.id, status_msg_id, user_id=user_id, user=user)
                 return
             before_coins = _as_int(_as_dict(check_res.get("data")).get("available_point"), _as_int(user.get("current_coins"), 0)) if check_res.get("status") == "success" else _as_int(user.get("current_coins"), 0)
-
-            status_msg_id = render_view(
-                call.message.chat.id,
-                L(
-                    lang,
-                    "⏳ <b>Checking daily check-in, streak & spin rewards...</b>\n<i>Please wait a few seconds...</i>",
-                    "⏳ <b>ডেইলি চেক-ইন, স্ট্রিক ও স্পিন রিওয়ার্ড চেক করা হচ্ছে...</b>\n<i>অনুগ্রহ করে কয়েক সেকেন্ড অপেক্ষা করুন...</i>"
-                ),
-                message_id=call.message.message_id
-            )
 
             _THREAD_LOCAL.last_claim_meta = None
             logs, total_gained, current_coins = process_full_coin_claim(user, coins_before=before_coins)
             claim_meta = getattr(_THREAD_LOCAL, "last_claim_meta", None) or {}
             if claim_meta.get("had_error") and total_gained == 0:
                 err_txt, err_mk = _build_claim_error_view(lang, claim_meta.get("error_reasons"), retry_cb="claim_daily_coins")
+                loading.stop()
                 render_view(call.message.chat.id, err_txt, reply_markup=err_mk, message_id=status_msg_id)
                 return
 
@@ -6463,11 +6852,16 @@ def handle_callbacks(call):
                 user, logs, total_gained, current_coins, streak_days, total_claimed,
                 before_coins=before_coins, extra_banner=milestone_banner, tg_user=call.from_user
             )
+            loading.complete()
             render_view(call.message.chat.id, reply, reply_markup=markup, message_id=status_msg_id)
 
             # NOTIFY ADMIN OF MANUAL CLAIM ONLY IF COINS GAINED
             if total_gained > 0:
                 notify_admin_claim(user, "Manual Button Claim", total_gained, current_coins, streak_days, call.from_user)
+        except Exception:
+            logger.exception("claim_daily_coins failed uid=%s", user_id)
+            err_txt, err_mk = _build_claim_error_view(lang, retry_cb="claim_daily_coins")
+            loading.fail(err_txt, markup=err_mk)
         finally:
             release_user_op("claim", user_id)
 
@@ -6488,23 +6882,19 @@ def handle_callbacks(call):
         if not acquire_user_op("buy", user_id):
             _safe_answer(L(lang, "⏳ Purchase already in progress, please wait!", "⏳ ক্রয় প্রক্রিয়া এখনো চলছে, অপেক্ষা করুন!"), show_alert=True)
             return
+        _pid, p_code, price_raw, name, val_en, val_bn = pack_map[pack_id]
+        val_txt = val_bn if lang == "bn" else val_en
+        loading = start_loading(
+            call.message.chat.id,
+            L(lang, "Processing " + esc(name) + " exchange...",
+              esc(name) + " এক্সচেঞ্জ প্রসেস হচ্ছে..."),
+            message_id=call.message.message_id, lang=lang)
+        status_msg_id = loading.message_id
         try:
-            _pid, p_code, price_raw, name, val_en, val_bn = pack_map[pack_id]
-            val_txt = val_bn if lang == "bn" else val_en
             _safe_answer(L(lang, f"Exchanging for {name}...", f"{name} নেওয়া হচ্ছে..."))
-
-            status_msg_id = render_view(
-                call.message.chat.id,
-                L(
-                    lang,
-                    f"⏳ <b>Processing {esc(name)} exchange...</b>\n<i>Please wait...</i>",
-                    f"⏳ <b>{esc(name)} এক্সচেঞ্জ প্রসেস হচ্ছে...</b>\n<i>অনুগ্রহ করে অপেক্ষা করুন...</i>"
-                ),
-                message_id=call.message.message_id
-            )
-
             res = api_buy_with_coin(user, pack_id, p_code, price_raw)
             if is_auth_error(res):
+                loading.stop()
                 send_session_expired(call.message.chat.id, status_msg_id, user_id=user_id, user=user)
                 return
 
@@ -6548,7 +6938,17 @@ def handle_callbacks(call):
                     "</blockquote>\n\n"
                     f"<i>{L(lang, 'Tip: Check your available coin balance and try again.', 'টিপস: আপনার পর্যাপ্ত কয়েন ব্যালেন্স আছে কিনা দেখে আবার চেষ্টা করুন।')}</i>"
                 )
+            loading.complete()
             render_view(call.message.chat.id, reply, reply_markup=markup, message_id=status_msg_id)
+        except Exception:
+            logger.exception("exec_buy failed uid=%s", user_id)
+            _mk = InlineKeyboardMarkup()
+            _mk.row(pbtn(L(lang, "🛒 Coin Store", "🛒 স্টোর"), callback_data="coins_buy_menu", style="primary"))
+            add_footer_buttons(_mk, lang=lang)
+            loading.fail(
+                L(lang, "⚠️ <b>PACK PURCHASE FAILED</b>\nPlease try again in a moment.",
+                  "⚠️ <b>প্যাক কেনা ব্যর্থ হয়েছে</b>\nএকটু পর আবার চেষ্টা করুন।"),
+                markup=_mk)
         finally:
             release_user_op("buy", user_id)
 
@@ -6636,25 +7036,29 @@ def handle_callbacks(call):
         if not acquire_user_op("claim", user_id):
             _safe_answer(L(lang, "⏳ Claim already in progress, please wait!", "⏳ ক্লেইম ইতিমধ্যে চলছে, একটু অপেক্ষা করুন!"), show_alert=True)
             return
+        loading = start_loading(
+            call.message.chat.id,
+            L(lang, "Running auto-claim now...", "এখনই অটো-ক্লেইম চালানো হচ্ছে..."),
+            detail=L(lang, "Checking coins, streaks and spin rewards...",
+                     "কয়েন, স্ট্রিক ও স্পিন রিওয়ার্ড চেক হচ্ছে..."),
+            message_id=call.message.message_id, lang=lang)
+        status_msg_id = loading.message_id
         try:
             _safe_answer(L(lang, "Starting auto-claim...", "অটো-ক্লেইম চালু হচ্ছে..."))
-            status_msg_id = render_view(
-                call.message.chat.id,
-                L(
-                    lang,
-                    "⏳ <b>Running auto-claim now...</b>\n<i>Checking coins, streaks and spin rewards...</i>",
-                    "⏳ <b>এখনই অটো-ক্লেইম চালানো হচ্ছে...</b>\n<i>কয়েন, স্ট্রিক ও স্পিন রিওয়ার্ড চেক হচ্ছে...</i>"
-                ),
-                message_id=call.message.message_id
-            )
             ok, err_logs, _gained, _coins = run_auto_claim_for_user(
                 user,
                 trigger_name=L(lang, "Manual Run", "ম্যানুয়াল রান"),
-                message_id=status_msg_id
+                message_id=status_msg_id,
+                loading=loading
             )
             if not ok and "session expired" not in "; ".join(str(x) for x in (err_logs or [])).lower():
                 err_txt, err_mk = _build_claim_error_view(lang, err_logs, retry_cb="autoclaim_run_now")
+                loading.stop()
                 render_view(call.message.chat.id, err_txt, reply_markup=err_mk, message_id=status_msg_id)
+        except Exception:
+            logger.exception("autoclaim_run_now failed uid=%s", user_id)
+            err_txt, err_mk = _build_claim_error_view(lang, retry_cb="autoclaim_run_now")
+            loading.fail(err_txt, markup=err_mk)
         finally:
             release_user_op("claim", user_id)
 
@@ -6707,13 +7111,18 @@ def handle_callbacks(call):
         if not sims:
             ui_send(call.message.chat.id, f"⚠️ User <code>{target_uid}</code> has no active SIMs.")
             return
+        loading = start_loading(
+            call.message.chat.id, f"Running claim for {target_uid}...",
+            message_id=call.message.message_id, manual=True, total=len(sims))
         gained_total = 0
         ok_cnt = 0
-        for s in sims:
+        for _i, s in enumerate(sims, 1):
             ok, _logs, gained, _c = run_auto_claim_for_user(s, trigger_name="Admin Force Claim", notify_admin=False)
             if ok:
                 ok_cnt += 1
                 gained_total += gained
+            loading.set_count(_i, len(sims))
+        loading.complete()
         ui_send(
             call.message.chat.id,
             f"✅ Forced claim complete for <code>{target_uid}</code>: <b>{ok_cnt}/{len(sims)}</b> SIM(s), <code>+{format_coins(gained_total)} Coins</code>."
@@ -6823,18 +7232,25 @@ def handle_callbacks(call):
                 _safe_answer("⚠️ আগে backup file পাঠাও", show_alert=True)
             else:
                 _safe_answer("⏳ Safety backup + restore চলতেছে…")
+                _loading = start_loading(
+                    call.message.chat.id, "Safety backup + restore চলতেছে…",
+                    detail="Users: %s · SIMs: %s" % (_p["users"], _p["sims"]),
+                    message_id=call.message.message_id, lang="bn")
                 try:
                     _dest, _made = _apply_restore(_p)
                     _txt = result_card("Restore হইয়া গেছে", lines=[f"Users: {_p['users']}", f"SIMs: {_p['sims']}", f"Safety backup: {os.path.basename(_dest)}"])
                     _m = InlineKeyboardMarkup(row_width=2)
                     _m.row(pbtn("⬅️ Admin Panel", callback_data="admin_page_0", style="primary"), pbtn("🏠 Main Menu", callback_data="main_menu", style="primary"))
+                    _loading.complete()
                     render_view(call.message.chat.id, _txt, reply_markup=_m, message_id=call.message.message_id)
                     for _f in _made:
                         with open(_f, "rb") as _fh:
                             safe_telegram_call(bot.send_document, call.message.chat.id, _fh, caption="🛟 <b>Safety Backup</b>\n• Restore-এর আগের data", parse_mode="HTML", user_id=call.message.chat.id)
                 except Exception as _e:
                     logger.warning("restore failed: %s", _e)
-                    ui_send(call.message.chat.id, f"❌ <b>Restore fail:</b> {esc(_e)}\nCurrent data অক্ষত আছে (safety backup নেওয়া হইছে)।")
+                    _m = InlineKeyboardMarkup(row_width=2)
+                    _m.row(pbtn("⬅️ Admin Panel", callback_data="admin_page_0", style="primary"), pbtn("🏠 Main Menu", callback_data="main_menu", style="primary"))
+                    _loading.fail(f"❌ <b>Restore fail:</b> {esc(_e)}\nCurrent data অক্ষত আছে (safety backup নেওয়া হইছে)।", markup=_m)
                 finally:
                     if os.path.exists(_p["path"]): os.remove(_p["path"])
 
@@ -6890,7 +7306,7 @@ def handle_callbacks(call):
             ui_answer(call.id, "Unauthorized", show_alert=True)
             return
         ui_answer(call.id, "Exporting encrypted database snapshot...")
-        send_db_backups_to_chat(call.message.chat.id)
+        send_db_backups_to_chat(call.message.chat.id, with_loading=True)
 
     # ---- Emoji Picker Callbacks (admin only) ----
     elif data.startswith("ep_slots_"):
@@ -6939,7 +7355,15 @@ def handle_callbacks(call):
         except ValueError:
             pidx, pg = 0, 0
         ui_answer(call.id, "Loading emojis…")
-        text, markup = build_ep_emoji_grid(slot_key, pidx, pg)
+        _loading = start_loading(call.message.chat.id, "Loading emojis…",
+                                 message_id=call.message.message_id, delay=0.9)
+        try:
+            text, markup = build_ep_emoji_grid(slot_key, pidx, pg)
+        except Exception:
+            logger.exception("ep_grid build failed")
+            _loading.fail("⚠️ Could not load emojis for this pack right now. Please tap Back and retry.")
+            return
+        _loading.complete()
         render_view(call.message.chat.id, text, reply_markup=markup, message_id=call.message.message_id)
 
     elif data.startswith("ep_apply_"):
@@ -6959,6 +7383,8 @@ def handle_callbacks(call):
             ui_answer(call.id, "⚠️ Unknown slot", show_alert=True)
             return
         alt = slot["keys"][0]
+        _loading = start_loading(call.message.chat.id, "Loading emojis…",
+                                 message_id=call.message.message_id, delay=0.9)
         if pack_idx is not None and 0 <= pack_idx < len(PACK_CATALOG):
             pack_emojis = fetch_pack_emojis(PACK_CATALOG[pack_idx][0])
             alt = next((ea for eid, ea in pack_emojis if eid == emoji_id), alt)
@@ -6969,6 +7395,7 @@ def handle_callbacks(call):
             )
             if found_alt:
                 alt = found_alt
+        _loading.complete()
         apply_emoji_override(slot_key, emoji_id, alt)
         ui_answer(call.id, f"✅ Applied to {slot['label']}!", show_alert=False)
         slot_idx = next((i for i, (k, _) in enumerate(EMOJI_SLOTS) if k == slot_key), 0)
@@ -6995,18 +7422,31 @@ def handle_callbacks(call):
 
 def run_admin_batch_claim_async(notify_chat_id):
     """Runs rate-paced batch claim across all eligible active SIM accounts for admin."""
-    ui_send(notify_chat_id, "⚡ <b>Starting paced Auto-Claim batch for all active SIMs...</b>\n<i>You will receive a summary when complete.</i>")
+    loading = start_loading(
+        notify_chat_id,
+        "Starting paced Auto-Claim batch for all active SIMs...",
+        detail="You will receive a summary when complete.",
+        manual=True, total=0)
     def _run_batch():
+      try:
         sims = [
             s for s in get_all_active_sim_accounts()
             if not s.get("bot_blocked") and s.get("auto_claim", 1) != 0
         ]
+        loading.set_count(0, len(sims))
+        def _progress(done_n, total_n, phase):
+            if phase == 2:
+                loading.set_count(len(sims), len(sims),
+                                  detail="Retry %d/%d" % (done_n, total_n))
+            else:
+                loading.set_count(done_n, total_n)
         batch_res = _execute_claim_batch(
             sims,
             lambda s: run_auto_claim_for_user(s, "Admin Batch Trigger"),
             max_workers=3,
             min_interval_sec=1.6,
             retry_cooldown_sec=25.0,
+            progress_cb=_progress,
         )
         ok_count = batch_res["earned"] + batch_res["zero_ok"]
         fail_count = batch_res["failed"]
@@ -7022,7 +7462,9 @@ def run_admin_batch_claim_async(notify_chat_id):
         if batch_res["failed_details"]:
             shown = [f"• {esc(x)}" for x in batch_res["failed_details"][:10]]
             fail_block = "\n\n⚠️ <b>Failed Details:</b>\n" + "\n".join(shown)
-        send_admin_alert(
+        loading.complete()
+        render_view(
+            notify_chat_id,
             "⚡ <b>Admin Batch Claim Complete</b>\n\n"
             "<blockquote>"
             f"✅ <b>Coins Claimed (&gt;0):</b> <code>{batch_res['earned']}/{len(sims)}</code>\n"
@@ -7031,8 +7473,12 @@ def run_admin_batch_claim_async(notify_chat_id):
             f"🪙 <b>Total Coins Collected:</b> <code>+{format_coins(total_gained)} Coins</code>\n"
             f"🕒 <b>Completed At:</b> <code>{end_str} BST</code>"
             "</blockquote>"
-            f"{fail_block}"
+            f"{fail_block}",
+            message_id=loading.message_id,
         )
+      except Exception:
+        logger.exception("admin batch claim failed")
+        loading.fail("❌ <b>Admin Batch Claim failed.</b>\nPlease try again in a moment.")
     threading.Thread(target=_run_batch, daemon=True).start()
 
 def _find_admin_user_by_query(query_str):
@@ -7251,8 +7697,29 @@ def _apply_restore(info):
     flush_backup_to_disk_now()
     return dest, made
 
-def send_db_backups_to_chat(chat_id):
+def send_db_backups_to_chat(chat_id, with_loading=False):
     """Flushes encrypted JSON backup and sends a WAL-consistent SQLite snapshot."""
+    loading = None
+    if with_loading:
+        _size = 0
+        for _f in (BACKUP_FILE, DB_FILE):
+            try:
+                _size += os.path.getsize(_f)
+            except Exception:
+                pass
+        loading = start_loading(
+            chat_id, "Exporting encrypted database snapshot...",
+            stats_text=("Size: " + _loading_fmt_bytes(_size)) if _size else "")
+      # file pathano shesh hole 100% + loading message muche jabe
+    try:
+        return _send_db_backups_inner(chat_id, loading)
+    except Exception as exc:
+        if loading is not None:
+            loading.fail(f"⚠️ <i>Backup export failed: {esc(exc)}</i>")
+            return False
+        raise
+
+def _send_db_backups_inner(chat_id, loading=None):
     flush_backup_to_disk_now()
     if os.path.exists(BACKUP_FILE):
         with open(BACKUP_FILE, "rb") as f:
@@ -7269,6 +7736,10 @@ def send_db_backups_to_chat(chat_id):
                     os.remove(tmp_db)
                 except Exception:
                     pass
+    if loading is not None:
+        loading.complete()
+        loading.remove()
+    return True
 
 # ================= ADMIN COMMANDS =================
 @bot.message_handler(commands=["admin", "report", "users", "stats", "dashboard"])
@@ -7331,6 +7802,10 @@ def handle_restore_document(message):
     doc = message.document
     if (doc.file_size or 0) > 20 * 1024 * 1024:
         ui_send(message.chat.id, "❌ File 20 MB-এর বেশি — Telegram bot limit।"); return
+    _loading = start_loading(
+        message.chat.id, "Backup file download হচ্ছে…",
+        stats_text=("Size: " + _loading_fmt_bytes(doc.file_size)) if doc.file_size else "",
+        lang="bn")
     try:
         fi = bot.get_file(doc.file_id)
         raw = bot.download_file(fi.file_path)
@@ -7340,9 +7815,10 @@ def handle_restore_document(message):
         info.update(path=path, name=doc.file_name or "backup")
         _RESTORE_PENDING[message.from_user.id] = info
         _t, _m = build_restore_admin(2, info)
-        ui_send(message.chat.id, _t, reply_markup=_m)
+        _loading.complete()
+        render_view(message.chat.id, _t, reply_markup=_m, message_id=_loading.message_id)
     except Exception as e:
-        ui_send(message.chat.id, f"❌ <b>Backup file ঠিক নাই:</b> {esc(e)}")
+        _loading.fail(f"❌ <b>Backup file ঠিক নাই:</b> {esc(e)}")
 
 @bot.message_handler(commands=["export", "backup"])
 def cmd_admin_export(message):
@@ -7366,7 +7842,7 @@ def cmd_admin_export(message):
                 f"</blockquote>"
             )
             ui_send(message.chat.id, status_text)
-        send_db_backups_to_chat(message.chat.id)
+        send_db_backups_to_chat(message.chat.id, with_loading=True)
     except Exception as exc:
         logger.warning("Manual admin export failed: %s", exc)
         ui_send(message.chat.id, f"⚠️ <i>Backup export failed: {esc(exc)}</i>")
@@ -7674,11 +8150,12 @@ def cmd_broadcast(message):
         skipped_blocked = c.fetchone()[0]
 
     total_target = len(all_user_ids)
-    status_msg = ui_send(
+    loading = start_loading(
         message.chat.id,
-        f"⏳ <b>Broadcast started for {total_target} users</b> <i>(skipped {skipped_blocked} blocked)</i>...\n<i>Please wait while messages are delivered.</i>"
-    )
-    status_msg_id = getattr(status_msg, "message_id", None)
+        f"Broadcast started for {total_target} users",
+        detail=f"skipped {skipped_blocked} blocked",
+        manual=True, total=total_target)
+    status_msg_id = loading.message_id
 
     def _send_broadcast_text_one(target_id, txt):
         try:
@@ -7699,57 +8176,64 @@ def cmd_broadcast(message):
         success_count = 0
         blocked_count = 0
         t0 = time.time()
-
-        for target_id in all_user_ids:
-            try:
-                if broadcast_msg:
-                    copy_kwargs = {}
-                    if broadcast_caption_override is not None:
-                        copy_kwargs["caption"] = apply_premium_emojis(rich_card(broadcast_caption_override))[:1024] if broadcast_caption_override else ""
-                    try:
-                        res = safe_telegram_call(
-                            bot.copy_message, target_id, message.chat.id, broadcast_msg.message_id,
-                            user_id=target_id, max_retries=2, raise_on_other=True, **copy_kwargs
-                        )
-                    except ApiTelegramException as cp_err:
-                        if broadcast_caption_override is not None and "can't parse entities" in str(cp_err).lower():
+        done_count = 0
+        try:
+            for target_id in all_user_ids:
+                try:
+                    if broadcast_msg:
+                        copy_kwargs = {}
+                        if broadcast_caption_override is not None:
+                            copy_kwargs["caption"] = apply_premium_emojis(rich_card(broadcast_caption_override))[:1024] if broadcast_caption_override else ""
+                        try:
                             res = safe_telegram_call(
                                 bot.copy_message, target_id, message.chat.id, broadcast_msg.message_id,
-                                caption=broadcast_caption_override, parse_mode=None,
-                                user_id=target_id, max_retries=2, raise_on_other=False
+                                user_id=target_id, max_retries=2, raise_on_other=True, **copy_kwargs
                             )
-                        else:
-                            logger.warning("Broadcast copy error (uid=%s): %s", target_id, cp_err)
-                            res = None
-                else:
-                    res = _send_broadcast_text_one(target_id, broadcast_text)
-                if res is not None:
-                    success_count += 1
-                else:
+                        except ApiTelegramException as cp_err:
+                            if broadcast_caption_override is not None and "can't parse entities" in str(cp_err).lower():
+                                res = safe_telegram_call(
+                                    bot.copy_message, target_id, message.chat.id, broadcast_msg.message_id,
+                                    caption=broadcast_caption_override, parse_mode=None,
+                                    user_id=target_id, max_retries=2, raise_on_other=False
+                                )
+                            else:
+                                logger.warning("Broadcast copy error (uid=%s): %s", target_id, cp_err)
+                                res = None
+                    else:
+                        res = _send_broadcast_text_one(target_id, broadcast_text)
+                    if res is not None:
+                        success_count += 1
+                    else:
+                        blocked_count += 1
+                except Exception as b_err:
+                    logger.warning("Broadcast send error (uid=%s): %s", target_id, b_err)
                     blocked_count += 1
-            except Exception as b_err:
-                logger.warning("Broadcast send error (uid=%s): %s", target_id, b_err)
-                blocked_count += 1
-            time.sleep(0.05)  # Safe ~20 msgs/sec + 429 retry-after support
+                time.sleep(0.05)  # Safe ~20 msgs/sec + 429 retry-after support
+                done_count += 1
+                loading.set_count(done_count, total_target)
 
-        duration = round(time.time() - t0, 1)
-        summary = (
-            "📢 <b>Broadcast Completed!</b>\n"
-            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-            "<blockquote>"
-            f"👥 <b>Total Target Users:</b> <code>{total_target}</code>\n"
-            f"✅ <b>Successfully Delivered:</b> <code>{success_count}</code>\n"
-            f"🚫 <b>Blocked / Failed:</b> <code>{blocked_count}</code> (Skipped pre-blocked: <code>{skipped_blocked}</code>)\n"
-            f"⏱️ <b>Time Taken:</b> <code>{duration}s</code>"
-            "</blockquote>"
-        )
-        if status_msg_id:
-            try:
-                ui_edit(summary, message.chat.id, status_msg_id)
-                return
-            except Exception:
-                pass
-        ui_send(message.chat.id, summary)
+            duration = round(time.time() - t0, 1)
+            summary = (
+                "📢 <b>Broadcast Completed!</b>\n"
+                "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+                "<blockquote>"
+                f"👥 <b>Total Target Users:</b> <code>{total_target}</code>\n"
+                f"✅ <b>Successfully Delivered:</b> <code>{success_count}</code>\n"
+                f"🚫 <b>Blocked / Failed:</b> <code>{blocked_count}</code> (Skipped pre-blocked: <code>{skipped_blocked}</code>)\n"
+                f"⏱️ <b>Time Taken:</b> <code>{duration}s</code>"
+                "</blockquote>"
+            )
+            loading.complete()
+            if status_msg_id:
+                try:
+                    ui_edit(summary, message.chat.id, status_msg_id)
+                    return
+                except Exception:
+                    pass
+            ui_send(message.chat.id, summary)
+        except Exception:
+            logger.exception("broadcast failed")
+            loading.fail("❌ <b>Broadcast failed.</b>\nPlease try again in a moment.")
 
     threading.Thread(target=run_broadcast, daemon=True).start()
 
@@ -7787,11 +8271,10 @@ def _dispatch_otp_send(chat_id, user_id, user, target_msisdn, message_id=None, c
 
     if call_id:
         ui_answer(call_id, L(lang, "Sending new OTP...", "নতুন OTP পাঠানো হচ্ছে..."))
-    status_id = render_view(
-        chat_id,
-        L(lang, "⏳ Sending OTP code...", "⏳ OTP কোড পাঠানো হচ্ছে..."),
-        message_id=message_id
-    )
+    loading = start_loading(
+        chat_id, L(lang, "Sending OTP code...", "OTP কোড পাঠানো হচ্ছে..."),
+        message_id=message_id, lang=lang)
+    status_id = loading.message_id
     if not user or not user.get("device_id"):
         save_user(user_id, _sync_sim=False)
         user = get_user(user_id)
@@ -7801,6 +8284,7 @@ def _dispatch_otp_send(chat_id, user_id, user, target_msisdn, message_id=None, c
     if res.get("status") == "success" and res_data.get("otp_token"):
         otp_token = res_data.get("otp_token")
         save_user(user_id, _sync_sim=False, otp_token=otp_token, state=f"WAITING_OTP:{target_msisdn}")
+        loading.complete()
         render_view(
             chat_id,
             f"✅ <b>{L(lang, 'OTP Code Sent!', 'OTP কোড পাঠানো হয়েছে!')}</b>\n\n"
@@ -7815,6 +8299,7 @@ def _dispatch_otp_send(chat_id, user_id, user, target_msisdn, message_id=None, c
     err_msg = esc(res.get("message", L(lang, "Failed to send OTP.", "OTP পাঠানো সম্ভব হয়নি।")))
     if "error" in res and isinstance(res["error"], dict) and "description" in res["error"]:
         err_msg += f"\n<i>{esc(res['error']['description'])}</i>"
+    loading.stop()
     render_view(
         chat_id,
         f"❌ <b>{L(lang, 'Request Failed', 'অনুরোধ ব্যর্থ হয়েছে')}:</b> {err_msg}\n\n"
@@ -7836,6 +8321,7 @@ def _complete_login_session(
     status_msg_id=None,
     device_id=None,
     lang="en",
+    loading=None,
 ):
     """Persists a verified Ryze login session (from OTP or Key) and renders the welcome hub."""
     now_bst_str = datetime.now(BST).strftime("%Y-%m-%d %I:%M:%S %p")
@@ -7917,6 +8403,9 @@ def _complete_login_session(
         voice_bal = _as_int(rem_bal.get("voice_balance"), 0)
 
     sched_compact = format_schedule_compact(claim_t.split(",")[0].strip(), lang)
+    if loading is not None:
+        loading.complete()
+        status_msg_id = loading.target_id(status_msg_id)
     render_view(
         chat_id,
         f"✅ <b>{L(lang, 'Logged In Successfully!', 'সফলভাবে লগইন হয়েছে!')}</b>\n\n"
@@ -8098,10 +8587,11 @@ def handle_text_inputs(message):
             cur_state = user.get("state") if user else None
             if not (cur_state and str(cur_state).startswith("WAITING_OTP") and user.get("otp_token")):
                 return
-            status_msg_id = render_view(
+            loading = start_loading(
                 message.chat.id,
-                L(lang, "⏳ Verifying OTP code...", "⏳ OTP কোড যাচাই করা হচ্ছে...")
-            )
+                L(lang, "Verifying OTP code...", "OTP কোড যাচাই করা হচ্ছে..."),
+                lang=lang)
+            status_msg_id = loading.message_id
             otp_req_user = dict(user, msisdn=target_msisdn) if target_msisdn else user
             res = _as_dict(api_login_otp(otp_req_user, otp))
             token_data = _as_dict(res.get("data"))
@@ -8121,6 +8611,7 @@ def handle_text_inputs(message):
                     token_data.get("expires_at"),
                     status_msg_id=status_msg_id,
                     lang=lang,
+                    loading=loading,
                 )
             else:
                 now_f = time.time()
@@ -8141,6 +8632,7 @@ def handle_text_inputs(message):
                     markup = InlineKeyboardMarkup()
                     markup.row(pbtn(L(lang, "🔑 Request New OTP", "🔑 নতুন OTP নিন"), callback_data="start_login", style="success"))
                     add_footer_buttons(markup, lang=lang)
+                    loading.stop()
                     render_view(
                         message.chat.id,
                         f"🔒 <b>{L(lang, 'Too many incorrect OTP attempts!', 'অতিরিক্ত ভুল OTP চেষ্টা করা হয়েছে!')}</b>\n\n"
@@ -8153,6 +8645,7 @@ def handle_text_inputs(message):
                 if "error" in res and isinstance(res["error"], dict) and "description" in res["error"]:
                     err_msg += f"\n<i>{esc(res['error']['description'])}</i>"
                 markup = _build_otp_action_markup(lang=lang, include_footer=False)
+                loading.stop()
                 render_view(
                     message.chat.id,
                     f"❌ <b>{L(lang, f'Login Failed ({fails}/5)', f'লগইন ব্যর্থ ({fails}/5)')}:</b> {err_msg}\n\n"
