@@ -11,6 +11,7 @@ import time
 import asyncio
 import math
 import shutil
+import html
 from datetime import datetime, timedelta
 from pyrogram import Client, filters, enums
 from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, Message, CallbackQuery
@@ -192,8 +193,13 @@ async def clean_old_files():
 # Enable HTML parsing globally
 app = Client("MSKVideoCompressorBot", workdir=DATA_DIR, api_id=API_ID, api_hash=API_HASH, bot_token=BOT_TOKEN, parse_mode=enums.ParseMode.HTML)
 
+# Bot-er naam hardcode noy: start-e get_me() diye first_name cache hoy,
+# owner BotFather-e naam bodlale restart/.update-er por automatic notun
+# naam asbe. get_me fail hole fallback naam thakbe.
+BOT_NAME = "Video Compressor"
+
 def welcome_text():
-    header = to_small_caps("Welcome to VideoSensi Compression Bot!")
+    header = to_small_caps(f"Welcome to {BOT_NAME}!")
     return (f"<b>{header}</b>\n\n"
             "Send me any video to get started. I can compress large files up to 2GB.\n"
             "You can also send an image to set it as a custom thumbnail.")
@@ -538,10 +544,17 @@ async def set_thumb_btn(client, callback: CallbackQuery):
 # --- STARTUP ---
 
 async def main():
-    print("--- VideoSensi Bot Starting ---")
+    global BOT_NAME
+    print("--- Video Compressor Bot Starting ---")
     asyncio.create_task(clean_old_files())
     await app.start()
-    print("--- Bot is Online ---")
+    try:
+        me = await app.get_me()
+        if me and me.first_name:
+            BOT_NAME = html.escape(me.first_name.strip())
+    except Exception as e:
+        print(f"get_me fail, fallback naam thaklo: {e}")
+    print(f"--- {BOT_NAME} Bot is Online ---")
     await asyncio.Event().wait()
 
 if __name__ == "__main__":
