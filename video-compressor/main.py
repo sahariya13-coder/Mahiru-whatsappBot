@@ -197,12 +197,15 @@ app = Client("MSKVideoCompressorBot", workdir=DATA_DIR, api_id=API_ID, api_hash=
 # owner BotFather-e naam bodlale restart/.update-er por automatic notun
 # naam asbe. get_me fail hole fallback naam thakbe.
 BOT_NAME = "Video Compressor"
+BOT_USERNAME = ""
 
 def welcome_text():
     header = to_small_caps(f"Welcome to {BOT_NAME}!")
+    footer = f"\n\n🤖 @{BOT_USERNAME}" if BOT_USERNAME else ""
     return (f"<b>{header}</b>\n\n"
             "Send me any video to get started. I can compress large files up to 2GB.\n"
-            "You can also send an image to set it as a custom thumbnail.")
+            "You can also send an image to set it as a custom thumbnail."
+            f"{footer}")
 
 def welcome_markup(user_id):
     if is_admin(user_id):
@@ -544,7 +547,7 @@ async def set_thumb_btn(client, callback: CallbackQuery):
 # --- STARTUP ---
 
 async def main():
-    global BOT_NAME
+    global BOT_NAME, BOT_USERNAME
     print("--- Video Compressor Bot Starting ---")
     asyncio.create_task(clean_old_files())
     await app.start()
@@ -552,9 +555,11 @@ async def main():
         me = await app.get_me()
         if me and me.first_name:
             BOT_NAME = html.escape(me.first_name.strip())
+        if me and me.username:
+            BOT_USERNAME = me.username.strip().lstrip("@")
     except Exception as e:
         print(f"get_me fail, fallback naam thaklo: {e}")
-    print(f"--- {BOT_NAME} Bot is Online ---")
+    print(f"--- {BOT_NAME} (@{BOT_USERNAME}) Bot is Online ---")
     await asyncio.Event().wait()
 
 if __name__ == "__main__":
