@@ -190,9 +190,12 @@ def join_markup(channels):
     rows.append([InlineKeyboardButton("✅ Joined", callback_data="joined_check")])
     return InlineKeyboardMarkup(rows)
 
-JOIN_TEXT = ("<b>⚠️ Age amader channel-e join korun!</b>\n\n"
-             "Bot use korte hole prothome niche-r channel-gulo-te join thakte hobe. "
-             "Join kore \"✅ Joined\" button-e chap din.")
+def join_text(channels):
+    lines = ["⚠️ <b>Age amader channel-e join korun!</b>",
+             "Bot use korte hole prothome niche-r channel-gulo-te join thakte hobe."]
+    lines += [f"📣 <b>{ch}</b>" for ch in channels]
+    lines.append("Join kore <b>✅ Joined</b> button-e chap din.")
+    return card("Force Join", lines)
 
 # In-memory storage for user states
 # { user_id: { "video": path, "thumb": path, "msg_id": int, "task": bool } }
@@ -206,6 +209,18 @@ def to_small_caps(text):
     small_caps = "ᴀʙᴄᴅᴇғɢʜɪᴊᴋʟᴍɴᴏᴘǫʀsᴛᴜᴠᴡxʏᴢ"
     table = str.maketrans(chars, small_caps)
     return text.translate(table)
+
+CARD_DIVIDER = "━━━━━━━━━━━━━━"
+
+def card(heading, lines, footer=None):
+    """Mahiru style rich card: boro heading, divider, bullet, chhoto footer.
+    Pyrogram-e inline button message-er nichei thake, card-er bhitore
+    bosanor API nei; lekha-ta card design-e sajano hoy."""
+    if footer is None:
+        footer = f"🤖 @{BOT_USERNAME}" if globals().get("BOT_USERNAME") else "🤖 Video Compressor"
+    body = "\n".join(f"• {line}" for line in lines)
+    return (f"<b>{to_small_caps(heading)}</b>\n{CARD_DIVIDER}\n{body}\n"
+            f"{CARD_DIVIDER}\n<i>{footer}</i>")
 
 def humanbytes(size):
     if not size: return "0 B"
@@ -382,16 +397,18 @@ BOT_NAME = "Video Compressor"
 BOT_USERNAME = ""
 
 def welcome_text():
-    header = to_small_caps(f"Welcome to {BOT_NAME}!")
-    footer = f"\n\n🤖 @{BOT_USERNAME}" if BOT_USERNAME else ""
-    return (f"<b>{header}</b>\n\n"
-            "Send me any video to get started. I can compress large files up to 2GB.\n"
-            "You can also send an image to set it as a custom thumbnail."
-            f"{footer}")
+    return card(f"Welcome to {BOT_NAME}!", [
+        "🎬 Send me any video to get started.",
+        "📦 I can compress large files up to <b>2GB</b>.",
+        "🖼️ Send an image to set it as a custom thumbnail.",
+        "⚙️ Customize-e resolution ar target size-o bacha jay.",
+    ])
 
 def welcome_markup(user_id):
     if is_admin(user_id):
-        return None
+        return InlineKeyboardMarkup([[
+            InlineKeyboardButton("🛠️ Admin Panel", callback_data="admin_panel")
+        ]])
     channels = load_channels()
     if not channels:
         return None
@@ -405,7 +422,7 @@ async def start_cmd(client, message):
     remember_user(user_id)
     missing = await missing_channels(client, user_id)
     if missing:
-        return await message.reply_text(JOIN_TEXT, reply_markup=join_markup(missing))
+        return await message.reply_text(join_text(missing), reply_markup=join_markup(missing))
     await message.reply_text(welcome_text(), reply_markup=welcome_markup(user_id))
 
 @app.on_callback_query(filters.regex("^joined_check$"))
@@ -415,7 +432,7 @@ async def joined_callback(client, callback: CallbackQuery):
     missing = await missing_channels(client, user_id)
     if missing:
         try:
-            await callback.message.edit_text(JOIN_TEXT, reply_markup=join_markup(missing))
+            await callback.message.edit_text(join_text(missing), reply_markup=join_markup(missing))
         except Exception:
             pass
         return await callback.answer("Apni ekhono sob channel-e join koren ni. Age join korun, tarpor abar chap din.", show_alert=True)
@@ -436,14 +453,17 @@ async def addchannel_cmd(client, message):
         return
     channel = normalize_channel(_command_arg(message))
     if not channel:
-        return await message.reply_text(
-            "📣 <b>Niyom:</b> <code>/addchannel @username</code> ba t.me link din.")
+        return await message.reply_text(card("Force-Join Channels", [
+            "📣 <b>Niyom:</b> <code>/addchannel @username</code> ba t.me link din."]))
     channels = load_channels()
     if channel in channels:
-        return await message.reply_text(f"ℹ️ <b>{channel}</b> age thekei list-e ache.")
+        return await message.reply_text(card("Force-Join Channels", [
+            f"ℹ️ <b>{channel}</b> age thekei list-e ache."]))
     channels.append(channel)
     save_channels(channels)
-    await message.reply_text(f"✅ <b>{channel}</b> force-join list-e add hoyeche.\nMot channel: <b>{len(channels)}</b>")
+    await message.reply_text(card("Force-Join Channels", [
+        f"✅ <b>{channel}</b> force-join list-e add hoyeche.",
+        f"📣 Mot channel: <b>{len(channels)}</b>ta"]))
 
 @app.on_message(filters.command("delchannel"))
 async def delchannel_cmd(client, message):
@@ -451,29 +471,36 @@ async def delchannel_cmd(client, message):
         return
     channel = normalize_channel(_command_arg(message))
     if not channel:
-        return await message.reply_text(
-            "📣 <b>Niyom:</b> <code>/delchannel @username</code> ba t.me link din.")
+        return await message.reply_text(card("Force-Join Channels", [
+            "📣 <b>Niyom:</b> <code>/delchannel @username</code> ba t.me link din."]))
     channels = load_channels()
     if channel not in channels:
-        return await message.reply_text(f"ℹ️ <b>{channel}</b> list-e nei.")
+        return await message.reply_text(card("Force-Join Channels", [
+            f"ℹ️ <b>{channel}</b> list-e nei."]))
     channels.remove(channel)
     save_channels(channels)
-    note = "\nForce-join ekhon <b>off</b> (list khali)." if not channels else ""
-    await message.reply_text(f"🗑️ <b>{channel}</b> list theke delete hoyeche.\nMot channel: <b>{len(channels)}</b>{note}")
+    lines = [f"🗑️ <b>{channel}</b> list theke delete hoyeche.",
+             f"📣 Mot channel: <b>{len(channels)}</b>ta"]
+    if not channels:
+        lines.append("Force-join ekhon <b>off</b> (list khali).")
+    await message.reply_text(card("Force-Join Channels", lines))
 
 def channels_list_text(channels):
     if not channels:
-        return "📣 <b>Force-join channel list khali.</b>\nForce-join ekhon <b>off</b> ache."
-    lines = "\n".join(f"{i}. {ch}" for i, ch in enumerate(channels, 1))
-    return f"📣 <b>Force-join channels ({len(channels)}):</b>\n\n{lines}\n\nDelete korte niche-r button chap din."
+        return card("Force-Join Channels", [
+            "📣 Channel list khali.",
+            "Force-join ekhon <b>off</b> ache.",
+            "Add korte: <code>/addchannel @username</code>",
+        ])
+    lines = [f"📣 <b>{ch}</b>" for ch in channels]
+    lines.append("Delete korte niche-r button chap din.")
+    return card(f"Force-Join Channels ({len(channels)})", lines)
 
 def channels_list_markup(channels):
-    if not channels:
-        return None
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton(f"🗑️ Delete {ch}", callback_data=f"delch_{ch}")]
-        for ch in channels
-    ])
+    rows = [[InlineKeyboardButton(f"🗑️ Delete {ch}", callback_data=f"delch_{ch}")]
+            for ch in channels]
+    rows.append([InlineKeyboardButton("⬅️ Back", callback_data="admin_panel")])
+    return InlineKeyboardMarkup(rows)
 
 @app.on_message(filters.command("channels"))
 async def channels_cmd(client, message):
@@ -500,13 +527,97 @@ async def delchannel_callback(client, callback: CallbackQuery):
     except Exception:
         pass
 
+def stats_text():
+    return card("Bot Stats", [
+        f"👥 Mot user: <b>{len(load_users())}</b>",
+        f"📣 Force-join channel: <b>{len(load_channels())}</b>ta",
+    ])
+
 @app.on_message(filters.command("stats"))
 async def stats_cmd(client, message):
     user_id = message.from_user.id if message.from_user else None
     if not is_admin(user_id):
-        return await message.reply_text("⛔ <b>Ei command sudhu admin-er jonno.</b>")
-    total = len(load_users())
-    await message.reply_text(f"📊 <b>Bot Stats</b>\n\n👥 Mot user: <b>{total}</b>")
+        return await message.reply_text(card("Admin Only", ["⛔ Ei command sudhu admin-er jonno."]))
+    await message.reply_text(stats_text())
+
+# --- ADMIN PANEL (button system) ---
+# /admin dile button panel, button chaple eki message edit hoye result.
+# Non-admin /admin dile kichu na. Ager command-gulo-o thakbe.
+
+def admin_panel_text():
+    return card("Admin Panel", [
+        "📊 <b>Stats</b> — mot user songkhya",
+        "📣 <b>Channels</b> — force-join channel list/delete",
+        "📢 <b>Broadcast</b> — sob user-ke message pathano",
+    ], footer="Button chaple eki message-e result asbe")
+
+def admin_panel_markup():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("📊 Stats", callback_data="admin_stats"),
+         InlineKeyboardButton("📣 Channels", callback_data="admin_channels")],
+        [InlineKeyboardButton("📢 Broadcast", callback_data="admin_broadcast")],
+        [InlineKeyboardButton("🏠 Home", callback_data="admin_home")],
+    ])
+
+def admin_back_markup():
+    return InlineKeyboardMarkup([[
+        InlineKeyboardButton("⬅️ Back", callback_data="admin_panel"),
+        InlineKeyboardButton("🏠 Home", callback_data="admin_home"),
+    ]])
+
+@app.on_message(filters.command("admin"))
+async def admin_cmd(client, message):
+    user_id = message.from_user.id if message.from_user else None
+    if not is_admin(user_id):
+        return
+    await message.reply_text(admin_panel_text(), reply_markup=admin_panel_markup())
+
+@app.on_callback_query(filters.regex("^admin_panel$"))
+async def admin_panel_callback(client, callback: CallbackQuery):
+    if not is_admin(callback.from_user.id):
+        return await callback.answer("Sudhu admin.", show_alert=True)
+    await callback.answer()
+    await callback.message.edit_text(admin_panel_text(),
+                                     reply_markup=admin_panel_markup())
+
+@app.on_callback_query(filters.regex("^admin_home$"))
+async def admin_home_callback(client, callback: CallbackQuery):
+    if not is_admin(callback.from_user.id):
+        return await callback.answer("Sudhu admin.", show_alert=True)
+    await callback.answer()
+    await callback.message.edit_text(
+        welcome_text(), reply_markup=welcome_markup(callback.from_user.id))
+
+@app.on_callback_query(filters.regex("^admin_stats$"))
+async def admin_stats_callback(client, callback: CallbackQuery):
+    if not is_admin(callback.from_user.id):
+        return await callback.answer("Sudhu admin.", show_alert=True)
+    await callback.answer()
+    await callback.message.edit_text(stats_text(),
+                                     reply_markup=admin_back_markup())
+
+@app.on_callback_query(filters.regex("^admin_channels$"))
+async def admin_channels_callback(client, callback: CallbackQuery):
+    if not is_admin(callback.from_user.id):
+        return await callback.answer("Sudhu admin.", show_alert=True)
+    await callback.answer()
+    channels = load_channels()
+    await callback.message.edit_text(channels_list_text(channels),
+                                     reply_markup=channels_list_markup(channels))
+
+@app.on_callback_query(filters.regex("^admin_broadcast$"))
+async def admin_broadcast_callback(client, callback: CallbackQuery):
+    if not is_admin(callback.from_user.id):
+        return await callback.answer("Sudhu admin.", show_alert=True)
+    await callback.answer()
+    await callback.message.edit_text(
+        card("Broadcast", [
+            "Je message-ta sob user-ke pathate chan, sei message-e reply diye <code>/broadcast</code> likhun.",
+            "Tarpor preview asbe.",
+            "<b>✅ Confirm</b> chaplei sob user-ke jabe.",
+            "<b>❌ Cancel</b> chaple batil hobe.",
+        ]),
+        reply_markup=admin_back_markup())
 
 # pending broadcast per admin: {admin_id: (chat_id, message_id)}
 pending_broadcast = {}
@@ -515,12 +626,13 @@ pending_broadcast = {}
 async def broadcast_cmd(client, message):
     user_id = message.from_user.id if message.from_user else None
     if not is_admin(user_id):
-        return await message.reply_text("⛔ <b>Ei command sudhu admin-er jonno.</b>")
+        return await message.reply_text(card("Admin Only", ["⛔ Ei command sudhu admin-er jonno."]))
     replied = message.reply_to_message
     if not replied:
-        return await message.reply_text(
-            "📣 <b>Broadcast niyom:</b> je message-ta sob user-ke pathate chan, "
-            "sei message-e reply diye <code>/broadcast</code> likhun.")
+        return await message.reply_text(card("Broadcast", [
+            "Je message-ta sob user-ke pathate chan, sei message-e reply diye <code>/broadcast</code> likhun.",
+            "Tarpor preview-te <b>✅ Confirm</b> chaplei sob user-ke jabe.",
+        ]))
     pending_broadcast[user_id] = (replied.chat.id, replied.id)
     markup = InlineKeyboardMarkup([[
         InlineKeyboardButton("✅ Confirm", callback_data="bc_confirm"),
@@ -529,8 +641,11 @@ async def broadcast_cmd(client, message):
     try:
         await replied.copy(message.chat.id, reply_markup=markup)
     except Exception:
-        await message.reply_text("📣 <b>Broadcast preview</b>\nUporer message-tai sob user-ke jabe. Confirm korben?",
-                                 reply_markup=markup)
+        await message.reply_text(card("Broadcast Preview", [
+            "Uporer message-tai sob user-ke jabe.",
+            "<b>✅ Confirm</b> chaple pathano shuru hobe.",
+            "<b>❌ Cancel</b> chaple batil hobe.",
+        ]), reply_markup=markup)
 
 @app.on_callback_query(filters.regex("^bc_cancel$"))
 async def broadcast_cancel(client, callback: CallbackQuery):
@@ -542,7 +657,7 @@ async def broadcast_cancel(client, callback: CallbackQuery):
     except Exception:
         pass
     await callback.answer("Broadcast batil kora hoyeche.")
-    await callback.message.reply_text("❌ <b>Broadcast batil.</b>")
+    await callback.message.reply_text(card("Broadcast", ["❌ Broadcast batil kora hoyeche."]))
 
 @app.on_callback_query(filters.regex("^bc_confirm$"))
 async def broadcast_confirm(client, callback: CallbackQuery):
@@ -574,8 +689,10 @@ async def broadcast_confirm(client, callback: CallbackQuery):
         except Exception:
             failed += 1
         await asyncio.sleep(0.05)
-    await callback.message.reply_text(
-        f"📣 <b>Broadcast shesh!</b>\n\n✅ Peyeche: <b>{sent}</b> jon\n❌ Fail: <b>{failed}</b> jon")
+    await callback.message.reply_text(card("Broadcast Shesh", [
+        f"✅ Peyeche: <b>{sent}</b> jon",
+        f"❌ Fail: <b>{failed}</b> jon",
+    ]))
 
 QUALITY_CONFIGS = {
     "low": {"crf": "30", "preset": "ultrafast", "b_v": "800k"},
@@ -668,12 +785,15 @@ def target_size_markup(message_id, resolution):
          InlineKeyboardButton("❌ Cancel", callback_data=f"cancel_task_{message_id}")],
     ])
 
+def file_card_text(file_name, file_size):
+    return card("File Received", [
+        f"🎬 <b>File:</b> <code>{html.escape(str(file_name or 'video.mp4'))}</code>",
+        f"📦 <b>Size:</b> {humanbytes(file_size)}",
+        "⚙️ Quality bachun, ba <b>Customize</b>-e resolution ar target size din.",
+    ], footer="Button chaple kaj shuru hobe")
+
 def file_received_text(file):
-    label_file = to_small_caps("File Received")
-    label_size = to_small_caps("Size")
-    return (f"<b>{label_file}:</b> <code>{html.escape(str(file.file_name or 'video.mp4'))}</code>\n"
-            f"<b>{label_size}:</b> {humanbytes(file.file_size)}\n\n"
-            "Choose an action below:")
+    return file_card_text(file.file_name, file.file_size)
 
 @app.on_message(filters.video | filters.document)
 async def handle_video(client, message: Message):
@@ -687,7 +807,7 @@ async def handle_video(client, message: Message):
     remember_user(user_id)
     missing = await missing_channels(client, user_id)
     if missing:
-        return await message.reply_text(JOIN_TEXT, reply_markup=join_markup(missing))
+        return await message.reply_text(join_text(missing), reply_markup=join_markup(missing))
 
     # Kajer hisab save, jate restart holeo kaj hariye na jay.
     prev = user_data.get(user_id, {})
@@ -734,7 +854,9 @@ async def handle_thumb(client, message: Message):
         if int(job["user_id"]) == int(user_id) and job.get("stage") in ("waiting_quality", "queued"):
             update_job(user_id, job["chat_id"], job["message_id"],
                        thumb_path=path, thumb_message_id=message.id)
-    await message.reply_text("✅ <b>Thumbnail saved!</b> It will be applied to your next compression.")
+    await message.reply_text(card("Thumbnail", [
+        "✅ <b>Thumbnail saved!</b>",
+        "🖼️ It will be applied to your next compression."]))
 
 
 # --- ORDHEK DOWNLOAD RESUME ---
@@ -841,7 +963,7 @@ async def run_compression(client, user_id, chat_id, video_msg, quality, status_m
     try:
         # 1. Download Video (ordhek thakle sekhan thekei continue)
         update_job(user_id, chat_id, message_id, quality=quality, stage="downloading")
-        await status_msg.edit_text("📥 <b>Downloading video...</b>")
+        await status_msg.edit_text(card("Downloading", ["📥 Video download hocche..."]))
         await download_with_resume(client, user_id, chat_id, video_msg,
                                    file_path, status_msg)
 
@@ -863,7 +985,7 @@ async def run_compression(client, user_id, chat_id, video_msg, quality, status_m
 
         # 3. Upload Video
         update_job(user_id, chat_id, message_id, stage="uploading")
-        await status_msg.edit_text("📤 <b>Uploading...</b>")
+        await status_msg.edit_text(card("Uploading", ["📤 Compressed video upload hocche..."]))
         start_time = time.time()
         orig_size = os.path.getsize(file_path)
         new_size = os.path.getsize(output_path)
@@ -874,20 +996,15 @@ async def run_compression(client, user_id, chat_id, video_msg, quality, status_m
         if thumb and not os.path.exists(thumb):
             thumb = None
 
-        header_complete = to_small_caps("Compression Complete")
-        label_orig = to_small_caps("Original")
-        label_comp = to_small_caps("Compressed")
-        label_saved = to_small_caps("Saved")
-
         await client.send_video(
             chat_id=chat_id,
             video=output_path,
-            caption=(
-                f"✅ <b>{header_complete}!</b>\n\n"
-                f"📁 <b>{label_orig}:</b> {humanbytes(orig_size)}\n"
-                f"📉 <b>{label_comp}:</b> {humanbytes(new_size)}\n"
-                f"✨ <b>{label_saved}:</b> {saving:.1f}%"
-            ),
+            caption=card("Compression Complete", [
+                f"📁 <b>Original:</b> {humanbytes(orig_size)}",
+                f"📉 <b>Compressed:</b> {humanbytes(new_size)}",
+                f"✨ <b>Saved:</b> {saving:.1f}%",
+                f"⚙️ <b>Quality:</b> {quality_label(quality, job)}",
+            ]),
             thumb=thumb,
             progress=progress_bar,
             progress_args=("📤 <b>Uploading:</b>", status_msg, start_time)
@@ -911,7 +1028,10 @@ async def run_compression(client, user_id, chat_id, video_msg, quality, status_m
         except Exception:
             pass
         try:
-            await client.send_message(chat_id, f"❌ <b>Error:</b> <code>{html.escape(str(e))}</code>")
+            await client.send_message(chat_id, card("Error", [
+                "❌ Kaj-ta shesh kora jayni.",
+                f"<code>{html.escape(str(e))}</code>",
+                "Video-ta abar pathiye try korun."]))
         except Exception:
             pass
         return False
@@ -939,7 +1059,7 @@ async def process_queued_jobs(client, user_id):
         if video_msg is None:
             continue  # fetch_job_message job muche user-ke janiye diyeche
         status_msg = await client.send_message(
-            job["chat_id"], "⏳ <b>Queue-r kaj shuru hoyeche...</b>")
+            job["chat_id"], card("Queue", ["⏳ Queue-r kaj shuru hoyeche..."]))
         await run_compression(client, user_id, job["chat_id"], video_msg,
                               job["quality"], status_msg)
 
@@ -959,10 +1079,9 @@ async def fetch_job_message(client, job):
     if not file:
         remove_job(user_id, chat_id, message_id)
         try:
-            await client.send_message(
-                chat_id,
-                "⚠️ <b>Ager video-ta ar paoa jacche na.</b>\n"
-                "Dayakore video-ta abar pathan, ami compress kore dibo.")
+            await client.send_message(chat_id, card("Video Paoya Jayni", [
+                "⚠️ Ager video-ta ar paoa jacche na.",
+                "Dayakore video-ta abar pathan, ami compress kore dibo."]))
         except Exception:
             pass
         return None
@@ -1012,8 +1131,12 @@ async def resume_jobs(client):
             try:
                 await client.send_message(
                     chat_id,
-                    "♻️ <b>Bot restart hoyeche, apnar ager video-ta ache.</b>\n\n"
-                    + file_received_text(file),
+                    card("Bot Restart", [
+                        "♻️ Bot restart hoyeche, apnar ager video-ta ache.",
+                        f"🎬 <b>File:</b> <code>{html.escape(str(file.file_name or 'video.mp4'))}</code>",
+                        f"📦 <b>Size:</b> {humanbytes(file.file_size)}",
+                        "⚙️ Quality bachun, ba <b>Customize</b>-e resolution ar target size din.",
+                    ], footer="Button chaple kaj shuru hobe"),
                     reply_markup=quality_markup(video_msg.id),
                     reply_to_message_id=video_msg.id)
             except Exception as e:
@@ -1022,11 +1145,13 @@ async def resume_jobs(client):
         try:
             status_msg = await client.send_message(
                 chat_id,
-                "♻️ <b>Bot restart hoyeche, apnar ager kaj abar shuru hoyeche...</b>",
+                card("Bot Restart", [
+                    "♻️ Bot restart hoyeche, apnar ager kaj abar shuru hoyeche..."]),
                 reply_to_message_id=video_msg.id)
         except Exception:
             status_msg = await client.send_message(
-                chat_id, "♻️ <b>Bot restart hoyeche, apnar ager kaj abar shuru hoyeche...</b>")
+                chat_id, card("Bot Restart", [
+                    "♻️ Bot restart hoyeche, apnar ager kaj abar shuru hoyeche..."]))
         await run_compression(client, user_id, chat_id, video_msg, quality, status_msg)
         await process_queued_jobs(client, user_id)
 
@@ -1061,13 +1186,15 @@ async def start_job(client, callback, quality, message_id, extra_fields=None):
         update_job(user_id, chat_id, message_id, quality=quality,
                    stage="queued", **extra_fields)
         await callback.answer("Queue-te rakha hoyeche.")
-        return await callback.message.edit_text(
-            "⏳ <b>Queue-te ache.</b> Ager kaj shesh holei eta shuru hobe.")
+        return await callback.message.edit_text(card("Queue", [
+            "⏳ <b>Queue-te ache.</b>",
+            "Ager kaj shesh holei eta nije shuru hobe."]))
 
     update_job(user_id, chat_id, message_id, quality=quality,
                stage="downloading", **extra_fields)
     user_data.setdefault(user_id, {})["video_msg"] = video_msg
-    status_msg = await callback.message.edit_text("⏳ <b>Initializing...</b>")
+    status_msg = await callback.message.edit_text(
+        card("Please Wait", ["⏳ Kaj shuru hocche..."]))
     await run_compression(client, user_id, chat_id, video_msg, quality, status_msg)
     await process_queued_jobs(client, user_id)
 
@@ -1086,11 +1213,17 @@ async def customize_callback(client, callback: CallbackQuery):
     user_id = callback.from_user.id
     chat_id = callback.message.chat.id
     message_id = int(callback.data.split("_")[1])
-    if find_job(user_id, chat_id, message_id) is None:
+    job = find_job(user_id, chat_id, message_id)
+    if job is None:
         return await callback.answer("No active file found. Send the video again.", show_alert=True)
     await callback.answer()
     await callback.message.edit_text(
-        "⚙️ <b>Customize</b>\n\nProthome resolution bachun:",
+        card("Customize", [
+            f"🎬 <b>File:</b> <code>{html.escape(str(job.get('file_name') or 'video.mp4'))}</code>",
+            f"📦 <b>Size:</b> {humanbytes(job.get('file_size'))}",
+            "📺 Prothome <b>resolution</b> bachun:",
+            "Chhoto video boro resolution bachle upscale-o hobe.",
+        ], footer="⬅️ Back chaple quality screen-e ferot"),
         reply_markup=resolution_markup(message_id))
 
 @app.on_callback_query(filters.regex(r"^custback_\d+$"))
@@ -1102,12 +1235,8 @@ async def customize_back_callback(client, callback: CallbackQuery):
     if job is None:
         return await callback.answer("No active file found. Send the video again.", show_alert=True)
     await callback.answer()
-    label_file = to_small_caps("File Received")
-    label_size = to_small_caps("Size")
     await callback.message.edit_text(
-        f"<b>{label_file}:</b> <code>{html.escape(str(job.get('file_name') or 'video.mp4'))}</code>\n"
-        f"<b>{label_size}:</b> {humanbytes(job.get('file_size'))}\n\n"
-        "Choose an action below:",
+        file_card_text(job.get("file_name"), job.get("file_size")),
         reply_markup=quality_markup(message_id))
 
 @app.on_callback_query(filters.regex(r"^custres_\d+_\d+$"))
@@ -1123,9 +1252,14 @@ async def customize_resolution_callback(client, callback: CallbackQuery):
     update_job(user_id, chat_id, message_id, custom_resolution=resolution)
     await callback.answer()
     res_text = f"{resolution}p" if resolution else "Original"
+    job = find_job(user_id, chat_id, message_id) or {}
     await callback.message.edit_text(
-        f"⚙️ <b>Customize</b>\n\nResolution: <b>{res_text}</b>\n"
-        "Ebar target file size bachun:",
+        card("Customize", [
+            f"🎬 <b>File:</b> <code>{html.escape(str(job.get('file_name') or 'video.mp4'))}</code>",
+            f"📺 <b>Resolution:</b> {res_text}",
+            "📦 Ebar <b>target file size</b> bachun:",
+            "Original-er cheye boro size dile file boro-o hobe.",
+        ], footer="⬅️ Back chaple resolution abar bacha jabe"),
         reply_markup=target_size_markup(message_id, resolution))
 
 @app.on_callback_query(filters.regex(r"^custsize_\d+_\d+_\d+$"))
@@ -1160,7 +1294,9 @@ async def cancel_callback(client, callback: CallbackQuery):
                     pass
     if not any(int(j["user_id"]) == int(user_id) for j in load_jobs()):
         user_data.pop(user_id, None)
-    await callback.message.edit_text("❌ <b>Task cancelled and temporary data cleared.</b>")
+    await callback.message.edit_text(card("Cancelled", [
+        "❌ Task cancelled.",
+        "🧹 Temporary data cleared."]))
 
 @app.on_callback_query(filters.regex("set_thumb"))
 async def set_thumb_btn(client, callback: CallbackQuery):
