@@ -29,7 +29,7 @@ const tc = require('../lib/telegramControl');
     assert.strictEqual(hookCalled, true, 'in-process restart hook used');
     assert.strictEqual(exitCalled, false, 'process.exit must NOT be used for restart');
     const texts = tgSent.map(x => String(x.body.text || x.body.rich_message?.html || ''));
-    assert.ok(texts.some(t => t.includes('⏳ Restart হচ্ছে')), 'stage 1 pending message');
+    assert.ok(texts.some(t => t.includes('Restart') && /\[[■□]{10}\]/.test(t)), 'stage 1 central loading message: ' + texts.join(' | '));
     assert.ok(texts.some(t => t.includes('✅ Restart সম্পন্ন, Bot Connected') && t.includes('3.2s')), 'stage 2 connected with seconds');
 
     // Not-yet-open case reports pending, never fake success.

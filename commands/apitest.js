@@ -20,10 +20,18 @@ async function apitestCommand(sock, chatId, message, isOwnerOrSudo) {
     return;
   }
   const loading = await startLoading(sock, chatId, {
-    kind: 'API Test', icon: '🧪', info: '🧪 *সব API test হচ্ছে...*', quoted: message
+    kind: 'API Test', icon: '🧪', info: '🧪 *সব API test হচ্ছে...*', quoted: message,
+    manual: true,
   }).catch(() => null);
+  const t0 = Date.now();
   try {
-    const results = await runApiTests();
+    const results = await runApiTests({ onProgress: (done, total) => {
+      const elapsed = (Date.now() - t0) / 1000;
+      loading?.set(Math.min(97, Math.max(1, done / total * 100)), {
+        done, total,
+        etaSec: done > 0 && done < total ? elapsed / done * (total - done) : undefined,
+      }).catch(() => {});
+    } });
     const card = formatApiTestCard(results, dhakaDateText());
     await sock.sendMessage(chatId, { text: card }, { quoted: message });
     if (loading) { await loading.complete().catch(() => {}); await loading.remove().catch(() => {}); }

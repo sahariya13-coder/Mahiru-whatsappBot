@@ -12,6 +12,7 @@
  * (image/video/document/audio/sticker) sob group-e jabe, sathe
  * chaile notun caption/text-o deoa jabe: .broadcast <caption>
  */
+const { startLoading } = require('../lib/loadingCard');
 const isOwnerOrSudo = (() => {
     try { return require('../lib/isOwner'); } catch { return async () => false; }
 })();
@@ -144,6 +145,13 @@ async function handleBroadcastCommand(sock, chatId, message, rawArgs = '', deps 
     }
 
     const delayMs = Number.isFinite(deps.delayMs) ? Math.max(0, deps.delayMs) : DEFAULT_DELAY_MS;
+    // Slow kaj (proti group-e delay): central loading, asol count
+    // hisabe pct + Done/ETA, main/sub ek-i code (Msk 2026-12-23).
+    const loading = await startLoading(sock, chatId, {
+        kind: 'Broadcast', icon: '📢', label: 'সব গ্রুপে পাঠানো হচ্ছে...',
+        quoted: message, manual: true,
+    }).catch(() => null);
+    const bcT0 = Date.now();
     let sent = 0;
     const failedNames = [];
     for (let i = 0; i < groupJids.length; i++) {
@@ -154,10 +162,21 @@ async function handleBroadcastCommand(sock, chatId, message, rawArgs = '', deps 
         } catch {
             failedNames.push(String(participating[jid]?.subject || 'একটি গ্রুপ').slice(0, 60));
         }
+        if (loading) {
+            const done = i + 1;
+            const elapsed = (Date.now() - bcT0) / 1000;
+            await loading.set(Math.min(97, Math.max(1, done / groupJids.length * 100)), {
+                done, total: groupJids.length,
+                etaSec: done < groupJids.length
+                    ? Math.max(delayMs / 1000, elapsed / done) * (groupJids.length - done)
+                    : undefined,
+            }).catch(() => {});
+        }
         if (delayMs && i < groupJids.length - 1) {
             await new Promise(r => setTimeout(r, delayMs));
         }
     }
+    if (loading) { await loading.complete().catch(() => {}); await loading.remove().catch(() => {}); }
 
     const failNote = failedNames.length
         ? `\n⚠️ যায় নাই (${failedNames.length}টা): ${failedNames.slice(0, 10).join(', ')}`

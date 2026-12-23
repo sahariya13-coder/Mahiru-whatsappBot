@@ -6,6 +6,7 @@ const { downloadMediaMessage } = require('@whiskeysockets/baileys');
 const webp = require('node-webpmux');
 const sharp = require('sharp');
 const settings = require('../settings');
+const { startLoading } = require('../lib/loadingCard');
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
 
@@ -276,6 +277,14 @@ async function stickercropCommand(sock, chatId, message) {
     }
 
     const { type, media } = mediaInfo;
+    // Download + ffmpeg/sharp process slow: central loading
+    // (main/sub ek-i code, Msk 2026-12-23).
+    const loading = await startLoading(sock, chatId, {
+      kind: 'Sticker Crop', icon: '✂️', label: 'স্টিকার কাটা হচ্ছে...',
+      quoted: messageToQuote,
+    }).catch(() => null);
+    try {
+    await loading?.set(20);
     const mediaBuffer = await downloadMediaMessage(
       targetMessage,
       'buffer',
@@ -284,6 +293,8 @@ async function stickercropCommand(sock, chatId, message) {
     );
 
     if (!mediaBuffer) {
+      if (loading && await loading.fail('মিডিয়া ডাউনলোড করা যায়নি। আবার চেষ্টা করুন।').catch(() => false)) return;
+      await loading?.remove().catch(() => {});
       return sock.sendMessage(
         chatId,
         { text: '❌ মিডিয়া ডাউনলোড করা যায়নি। আবার চেষ্টা করুন।' },
@@ -291,8 +302,15 @@ async function stickercropCommand(sock, chatId, message) {
       );
     }
 
+    await loading?.set(60, { bytes: mediaBuffer.length });
     const finalBuffer = await processCropBuffer(mediaBuffer, type, media);
+    await loading?.complete().catch(() => {});
     await sock.sendMessage(chatId, { sticker: finalBuffer }, { quoted: messageToQuote });
+    await loading?.remove().catch(() => {});
+    } catch (e) {
+      await loading?.remove().catch(() => {});
+      throw e;
+    }
   } catch (error) {
     console.error('[crop]', error?.message || error);
     await sock.sendMessage(

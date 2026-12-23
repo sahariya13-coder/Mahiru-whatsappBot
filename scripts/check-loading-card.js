@@ -1,11 +1,20 @@
 // Loading card (Msk 2026-12-17): thumbnail + caption edit-e
 // 1-100 loading, 100 hole media, tarpor thumbnail-soho delete.
 const assert = require('assert');
-const { startLoading, loadingBar } = require('../lib/loadingCard');
-// Screenshot hubohu: 40%-e 10ta bakshor 4ta bhora, 6ta faka
-assert.strictEqual(loadingBar(40), '▰▰▰▰▱▱▱▱▱▱', '40% baksho bar screenshot moto na');
-assert.strictEqual(loadingBar(0), '▱'.repeat(10), '0% faka baksho na');
-assert.strictEqual(loadingBar(100), '▰'.repeat(10), '100% bhora baksho na');
+const { startLoading, loadingBar, loadingText, loadingStatsLine } = require('../lib/loadingCard');
+// Central format (Msk 2026-12-23): [■■■■■■■□□□] 10 box + %,
+// kajer naam age, hisab thakle Size/Speed/ETA.
+assert.strictEqual(loadingBar(70), '[■■■■■■■□□□]', '70% box bar owner format moto na');
+assert.strictEqual(loadingBar(40), '[■■■■□□□□□□]', '40% box bar na');
+assert.strictEqual(loadingBar(0), '[' + '□'.repeat(10) + ']', '0% faka box na');
+assert.strictEqual(loadingBar(100), '[' + '■'.repeat(10) + ']', '100% bhora box na');
+const lt = loadingText('Video', 70, '🎬', 'download হচ্ছে...',
+    { bytes: 7 * 1048576, totalBytes: 10 * 1048576, speedBps: 1048576, etaSec: 3 });
+assert.ok(lt.includes('*Video* download হচ্ছে...'), 'kajer naam nai: ' + lt);
+assert.ok(lt.includes('[■■■■■■■□□□] *70%*'), 'bar+% nai: ' + lt);
+assert.ok(lt.includes('Size: 7 MB / 10 MB • Speed: 1 MB/s • ETA: 3s'), 'Size/Speed/ETA nai: ' + lt);
+assert.strictEqual(loadingStatsLine({ done: 3, total: 10, etaSec: 14 }), 'Done: 3/10 • ETA: 14s');
+assert.strictEqual(loadingStatsLine(null), '', 'hisab na thakle banano line');
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
@@ -29,13 +38,13 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     });
     assert.ok(sent[0].image, 'thumbnail image jayni');
     assert.ok(!sent[0].caption.includes('অপেক্ষা করুন'), 'info caption-e double lekha roye geche');
-    assert.ok(/[▰▱]{10} \*1%\*/.test(sent[0].caption), 'daag daag segmented bar 1% nai');
+    assert.ok(/\[■?□{9,10}\] \*1%\*/.test(sent[0].caption), 'box bar 1% nai: ' + sent[0].caption);
     assert.ok((sent[0].caption.match(/Mahiru Shiina/g) || []).length <= 1, 'Mahiru Shiina double lekha');
     await sleep(60);
     await loading.setBytes(5 * 1048576, 10 * 1048576, 10, 90);
     await loading.set(80);
     const pcts = edits.map(e =>
-        Number(e.protocolMessage.editedMessage.imageMessage.caption.match(/[▰▱]{10} \*(\d+)%\*/)[1]));
+        Number(e.protocolMessage.editedMessage.imageMessage.caption.match(/\[[■□]{10}\] \*(\d+)%\*/)[1]));
     assert.ok(pcts.length >= 2, 'caption edit kom: ' + pcts.length);
     assert.ok(pcts[0] >= 49 && pcts[0] <= 51, 'byte shotangsho bhul: ' + pcts);
     assert.ok(pcts.every((p, i) => i === 0 || p > pcts[i - 1]), 'shothangsho bare ni: ' + pcts);
@@ -46,7 +55,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const last = edits[edits.length - 1]
         .protocolMessage.editedMessage.imageMessage.caption;
     assert.ok(last.includes('*100%*'), '100% edit hoyni');
-    assert.ok(last.includes('▰'.repeat(10)), 'daag daag bar purno na');
+    assert.ok(last.includes('[' + '■'.repeat(10) + ']'), 'box bar purno na');
     await loading.remove();
     assert.strictEqual(deletes.length, 1, 'thumbnail delete hoyni');
     assert.strictEqual(deletes[0].id, 'LOAD1', 'bhul message delete');
@@ -86,7 +95,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     await sleep(50);
     await l3.complete();
     await l3.remove();
-    assert.ok(sent3.some(c => c.edit && /[▰▱]{10}/.test(c.text)),
+    assert.ok(sent3.some(c => c.edit && /\[[■□]{10}\]/.test(c.text)),
         'text loading edit hoyni');
     assert.strictEqual(deletes3.length, 1, 'text loading delete hoyni');
 
@@ -98,7 +107,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
         relayMessage: async () => {} };
     const l4 = await startLoading(sock4, '123@g.us', { kind: 'AI Image', intervalMs: 10 });
     assert.ok(sent4[0].image && Buffer.isBuffer(sent4[0].image), 'default logo thumbnail jayni');
-    assert.ok(sent4[0].caption.includes('▱'), 'box bar nai');
+    assert.ok(sent4[0].caption.includes('□'), 'box bar nai');
     await l4.remove();
 
     // Error edit na hole loading delete hobe, roye jabe na
@@ -121,6 +130,29 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     assert.strictEqual(deletes5.length, 1, 'error-e loading delete hoyni, roye geche');
     assert.strictEqual(deletes5[0].id, 'LOAD5', 'bhul loading delete');
 
+    // setBytes theke Size/Speed/ETA (central hisab line)
+    const edits6 = [];
+    const sock6 = {
+        sendMessage: async (chatId, content) => ({
+            key: { remoteJid: chatId, id: 'LOAD6', fromMe: true },
+            message: { imageMessage: { caption: content.caption } },
+        }),
+        relayMessage: async (chatId, msg) => { edits6.push(msg); },
+    };
+    const l6 = await startLoading(sock6, '123@g.us', {
+        imageUrl: 'https://i.ytimg.com/vi/q/hqdefault.jpg',
+        info: '🎬 *Stats*', kind: 'Video', intervalMs: 10, manual: true,
+    });
+    await l6.setBytes(1 * 1048576, 10 * 1048576, 10, 90);
+    await sleep(420);
+    await l6.setBytes(3 * 1048576, 10 * 1048576, 10, 90);
+    const cap6 = edits6[edits6.length - 1]
+        .protocolMessage.editedMessage.imageMessage.caption;
+    assert.ok(/Size: 3 MB \/ 10 MB/.test(cap6), 'Size nai: ' + cap6);
+    assert.ok(/Speed: [\d.]+ MB\/s/.test(cap6), 'Speed nai: ' + cap6);
+    assert.ok(/ETA: \d+s/.test(cap6), 'ETA nai: ' + cap6);
+    await l6.remove();
+
     // .play provider URL 403 hoile porer provider try (source check)
     const songSrc = require('fs').readFileSync(
         require('path').join(__dirname, '..', 'commands', 'song.js'), 'utf8');
@@ -129,20 +161,21 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     console.log('check-loading-card OK');
 })().catch(e => { console.error(e); process.exit(1); });
 
-// Audit (Msk 2026-12-17): repo-r prottek command file hisabe —
-// loading bosano 42ta (update+pair shoho, Msk 2026-12-17 22:57), baki 76ta tatkonik reply/admin/group/game/
-// setting/auto-moderation/background bole loading na. Notun command
-// ele ei hisab milte hobe, ektao bad jabe na.
+// Audit (Msk 2026-12-23): repo-r prottek command file hisabe —
+// loading bosano slow command file, baki tatkonik reply/admin/
+// group/game/setting/auto-moderation/background bole loading na
+// (fast-e loading bosano hobe na). Notun command ele ei hisab
+// milte hobe, ektao bad jabe na.
 {
     const fs = require('fs');
     const path = require('path');
     const all = fs.readdirSync(path.join(__dirname, '..', 'commands'))
         .filter(f => f.endsWith('.js')).sort();
-    const LOADING = ['ai.js','anime.js','apk.js','attp.js','backup.js','emojimix.js','facebook.js','gif.js','github.js','igs.js','imagine.js','img-blur.js','instagram.js','lyrics.js','meme.js','news.js','misc.js','pair.js','pies.js','remini.js','removebg.js','roseday.js','savestatus.js','setpp.js','simage.js','simp.js','song.js','sora.js','spotify.js','ss.js','sticker-alt.js','sticker.js','stickertelegram.js','stupid.js','take.js','textmaker.js','tiktok.js','transfer.js','translate.js','tts.js','twitter.js','update.js','url.js','video.js','viewonce.js','vv2.js','wasted.js','weather.js'];
+    const LOADING = ['ai.js','anime.js','apitest.js','apk.js','attp.js','backup.js','broadcast.js','clearsession.js','emojimix.js','facebook.js','gif.js','github.js','igs.js','imagine.js','img-blur.js','instagram.js','lyrics.js','meme.js','misc.js','news.js','ocr.js','pair.js','pies.js','remini.js','removebg.js','roseday.js','savestatus.js','setpp.js','simage.js','simp.js','song.js','sora.js','spotify.js','ss.js','sticker-alt.js','sticker.js','stickercrop.js','stickertelegram.js','stupid.js','take.js','textmaker.js','tiktok.js','transfer.js','translate.js','tts.js','twitter.js','update.js','url.js','video.js','viewonce.js','vv2.js','wasted.js','weather.js'];
     for (const f of LOADING) {
         const src = fs.readFileSync(path.join(__dirname, '..', 'commands', f), 'utf8');
         assert.ok(src.includes("require('../lib/loadingCard')"), f + ' loadingCard nai');
-        if (f === 'update.js' || f === 'pair.js') {
+        if (f === 'update.js' || f === 'pair.js' || f === 'clearsession.js') {
             // Update/pair: nijer edit message-ei stage loading frame
             assert.ok(src.includes('loadingText('), f + ' stage loading nai');
             continue;
@@ -180,10 +213,29 @@ const { loadingCaption } = require('../lib/loadingCard');
 const cap = loadingCaption('🎵 Downloading: *Saiyaara*\n👀 Views: 803.9M\n✨ *Mahiru Shiina*', 'Audio', 1);
 assert.strictEqual((cap.match(/Mahiru Shiina/g) || []).length, 1, 'loading caption-e double Mahiru Shiina');
 assert.ok(!cap.includes('অপেক্ষা করুন'), 'loading caption-e double opekha lekha');
-assert.ok(cap.includes('▱'.repeat(10) + ' *1%*'), 'loading bar nai');
+assert.ok(cap.includes('[' + '□'.repeat(10) + '] *1%*'), 'loading bar nai: ' + cap);
 const { errorCaption } = require('../lib/loadingCard');
 const ec = errorCaption('', 'Meme', 'test error');
 assert.ok(typeof ec === 'string' && ec.includes('❌ *Meme*') && ec.includes('test error'),
     'info chara errorCaption undefined/faka (ASI bug)');
 assert.strictEqual(formatViews(100000), '100K', 'views 100.0K roye geche');
+// Ek-i renderer: WhatsApp main/sub + Telegram control-e purano
+// bar ba alada renderer thakbe na (compressor bot alada, bad).
+{
+    const fs2 = require('fs'); const path2 = require('path');
+    const scan = [];
+    const walk = (d) => { for (const e of fs2.readdirSync(d, { withFileTypes: true })) {
+        if (e.isDirectory()) { if (!['node_modules','video-compressor','data','session'].includes(e.name)) walk(path2.join(d, e.name)); }
+        else if (e.name.endsWith('.js')) scan.push(path2.join(d, e.name)); } };
+    walk(path2.join(__dirname, '..', 'commands'));
+    walk(path2.join(__dirname, '..', 'lib'));
+    scan.push(path2.join(__dirname, '..', 'main.js'), path2.join(__dirname, '..', 'index.js'));
+    for (const f of scan) {
+        const src = fs2.readFileSync(f, 'utf8');
+        assert.ok(!src.includes('▰') && !src.includes('▱'), f + ' purano bar roye geche');
+    }
+    const tc = fs2.readFileSync(path2.join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
+    assert.ok(tc.includes("require('./loadingCard')"), 'telegram central loadingCard use kore na');
+    assert.ok((tc.match(/centralLoadingText\(/g) || []).length >= 15, 'telegram loading cover kom');
+}
 console.log('check-loading-card PASS');

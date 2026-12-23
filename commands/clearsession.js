@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const isOwnerOrSudo = require('../lib/isOwner');
+const { loadingText } = require('../lib/loadingCard');
 
 async function clearSessionCommand(sock, chatId, msg) {
     try {
@@ -31,7 +32,7 @@ async function clearSessionCommand(sock, chatId, msg) {
 
         // Send initial status
         await sock.sendMessage(chatId, {
-            text: '🔍 পারফরম্যান্স বাড়াতে সেশন ফাইলগুলো গুছিয়ে নেওয়া হচ্ছে...'
+            text: loadingText('Session Clean', 50, '🔍', 'পারফরম্যান্স বাড়াতে সেশন ফাইলগুলো গুছিয়ে নেওয়া হচ্ছে...')
         });
 
         const files = fs.readdirSync(sessionDir);

@@ -40,7 +40,7 @@ const firstDone = (async () => {
         const sent = [];
         await animu.animeCommand(mockSock(sent), '120363@g.us', msg(), [type]);
         // Loading card (Msk 2026-12-17) alada send/edit/delete — content ekta-i
-        const content = sent.filter(s => !/Loading|অপেক্ষা করুন/.test(String(s.payload.text || s.payload.caption || '')) && !s.payload.edit && !s.payload.delete);
+        const content = sent.filter(s => !/Loading|অপেক্ষা করুন|\[[■□]{10}\]/.test(String(s.payload.text || s.payload.caption || '')) && !s.payload.edit && !s.payload.delete);
         assert.strictEqual(content.length, 1, `${type}: exactly one content send`);
         const p = content[0].payload;
         if (type === 'quote') {

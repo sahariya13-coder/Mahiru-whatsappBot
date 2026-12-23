@@ -371,10 +371,24 @@ async function updateViaZip(sock, chatId, message, zipOverride, onStage = null) 
     // Download byte asol shotangsho 20-60% (total na janle byte
     // barar sathe egobe, 60 par hobe na)
     let lastDlPct = 0;
+    let dlSample = null;
     const dlProgress = (got, total) => {
         const pct = total > 0 ? 20 + 40 * Math.min(1, got / total)
             : Math.min(55, 20 + Math.log10(1 + got / 1048576) * 15);
-        if (pct - lastDlPct >= 5) { lastDlPct = pct; onStage?.(pct, 'নতুন code download হচ্ছে...'); }
+        if (pct - lastDlPct >= 5) {
+            lastDlPct = pct;
+            // Size/Speed/ETA asol download byte theke (central format)
+            const now = Date.now();
+            if (!dlSample || got < dlSample.got) dlSample = { at: now, got };
+            const elapsed = (now - dlSample.at) / 1000;
+            const speedBps = elapsed >= 0.3 && got > dlSample.got
+                ? (got - dlSample.got) / elapsed : 0;
+            onStage?.(pct, 'নতুন code download হচ্ছে...', {
+                bytes: got, totalBytes: total > 0 ? total : undefined,
+                speedBps: speedBps || undefined,
+                etaSec: speedBps > 0 && total > got ? (total - got) / speedBps : undefined,
+            });
+        }
     };
     onStage?.(20, 'নতুন code download হচ্ছে...');
     await downloadFile(isPrivate ? zipUrl : bustUrl, zipPath, new Set(), authHeaders, dlProgress)
@@ -519,9 +533,9 @@ async function updateCommand(sock, chatId, message, zipOverride) {
     // Stage edit serial: progress callback await na holeo purano
     // shotangsho notun stage-er upor bosbe na.
     let stageChain = Promise.resolve();
-    const stage = (text, pct = null, label = null) => {
+    const stage = (text, pct = null, label = null, stats = null) => {
         const runStage = async () => {
-            if (pct != null) text = text + '\n\n' + loadingText('Update', pct, '🔄', label || 'হচ্ছে...');
+            if (pct != null) text = text + '\n\n' + loadingText('Update', pct, '🔄', label || 'হচ্ছে...', stats);
             if (statusStarted && statusKey?.id) {
                 try {
                     const edited = await sock.sendMessage(chatId,
@@ -551,7 +565,7 @@ async function updateCommand(sock, chatId, message, zipOverride) {
             ? '✅ আজকের automatic backup file আগেই পাঠানো হইছে — আবার পাঠানো হলো না। 🔄 বট আপডেট হচ্ছে…'
             : `✅ Pre-update backup Telegram-এ পাঠানো হইছে (${preBackup.fileName})। 🔄 বট আপডেট হচ্ছে…`, 15, 'update শুরু হচ্ছে...');
         if (zipOverride === 'public' && await hasGitRepo()) {
-            const { oldRev, newRev, alreadyUpToDate, commits, files, localBackup } = await updateViaGit((pct, label) => stage('🔄 বট আপডেট হচ্ছে…', pct, label).catch(() => {}));
+            const { oldRev, newRev, alreadyUpToDate, commits, files, localBackup } = await updateViaGit((pct, label, stats) => stage('🔄 বট আপডেট হচ্ছে…', pct, label, stats).catch(() => {}));
             if (localBackup) {
                 await stage(
                     '🛡️ Local পরিবর্তিত file auto-backup করা হয়েছে, তারপর update চলছে।\n' +
@@ -564,7 +578,7 @@ async function updateCommand(sock, chatId, message, zipOverride) {
             await stage(summary + '\n📦 নতুন package install হচ্ছে…', 90, 'package install হচ্ছে...');
             await run('npm install --legacy-peer-deps --no-audit --no-fund');
         } else {
-            const { copiedFiles } = await updateViaZip(sock, chatId, message, zipOverride, (pct, label) => stage('🔄 বট আপডেট হচ্ছে…', pct, label).catch(() => {}));
+            const { copiedFiles } = await updateViaZip(sock, chatId, message, zipOverride, (pct, label, stats) => stage('🔄 বট আপডেট হচ্ছে…', pct, label, stats).catch(() => {}));
             // ZIP update-eo npm install lagbe: package bodlaile
             // install na hoile restart-e require fail koira crash.
             await stage('📦 নতুন package install হচ্ছে…', 90, 'package install হচ্ছে...');
