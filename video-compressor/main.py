@@ -213,6 +213,12 @@ def humanbytes(size):
         if size < 1024.0: return f"{size:.2f} {unit}"
         size /= 1024.0
 
+def render_bar(percentage):
+    """Owner-er loading design: 10 box, bhora sada, baki faka."""
+    percentage = max(0.0, min(100.0, percentage))
+    filled = math.floor(percentage / 10)
+    return "[{0}{1}]".format("■" * filled, "□" * (10 - filled))
+
 async def progress_bar(current, total, text, message, start_time, base=0):
     now = time.time()
     diff = now - start_time
@@ -222,10 +228,7 @@ async def progress_bar(current, total, text, message, start_time, base=0):
         time_to_completion = round((total - current) / speed) if speed > 0 else 0
         estimated_total_time = round(diff + time_to_completion)
 
-        progress = "[{0}{1}]".format(
-            ''.join(["■" for i in range(math.floor(percentage / 10))]),
-            ''.join(["□" for i in range(10 - math.floor(percentage / 10))])
-        )
+        progress = render_bar(percentage)
 
         # Using HTML tags here
         tmp = f"{text}\n<code>{progress}</code> <b>{round(percentage, 2)}%</b>\n" \
@@ -246,6 +249,101 @@ async def run_ffmpeg(command):
     )
     stdout, stderr = await process.communicate()
     return process.returncode, stdout, stderr
+
+
+async def get_duration(file_path):
+    """Video duration second-e. ffprobe, na hole ffmpeg stderr theke."""
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "ffprobe", "-v", "error", "-show_entries", "format=duration",
+            "-of", "csv=p=0", file_path,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        out, _ = await proc.communicate()
+        dur = float(out.decode().strip())
+        if dur > 0:
+            return dur
+    except Exception as e:
+        print(f"[COMPRESS] ffprobe duration payni: {e}")
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "ffmpeg", "-i", file_path,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        _, err = await proc.communicate()
+        m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", err.decode(errors="ignore"))
+        if m:
+            return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+    except Exception as e:
+        print(f"[COMPRESS] ffmpeg duration payni: {e}")
+    return 0
+
+def parse_progress_time(line):
+    """ffmpeg -progress line theke second ber koro, na hole None."""
+    line = line.strip()
+    if line.startswith("out_time_us=") or line.startswith("out_time_ms="):
+        try:
+            return int(line.split("=", 1)[1]) / 1000000.0
+        except ValueError:
+            return None
+    if line.startswith("out_time="):
+        m = re.match(r"out_time=(\d+):(\d+):(\d+(?:\.\d+)?)", line)
+        if m:
+            return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+    return None
+
+async def run_ffmpeg_progress(args, duration, quality, status_msg,
+                              user_id, chat_id, message_id):
+    """ffmpeg chalao, asol ogrogoti onujayi 10-box bar edit koro.
+    Double lekha noy: ek line heading, ek line bar + %. 100 hole ferot."""
+    process = await asyncio.create_subprocess_exec(
+        *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    err_task = asyncio.create_task(process.stderr.read())
+    last_edit = 0.0
+    last_pct = -1.0
+
+    async def show(pct):
+        nonlocal last_edit, last_pct
+        pct = max(0.0, min(100.0, pct))
+        now = time.time()
+        if pct < 100 and now - last_edit < 5 and int(pct) == int(last_pct):
+            return
+        last_edit, last_pct = now, pct
+        try:
+            await status_msg.edit_text(
+                f"⚙️ <b>Compressing ({quality}):</b>\n"
+                f"<code>{render_bar(pct)}</code> <b>{round(pct, 2)}%</b>")
+        except Exception:
+            pass
+
+    await show(0)
+    try:
+        while True:
+            raw = await process.stdout.readline()
+            if not raw:
+                break
+            if find_job(user_id, chat_id, message_id) is None:
+                process.kill()
+                await process.wait()
+                err_task.cancel()
+                raise JobCancelled()
+            secs = parse_progress_time(raw.decode(errors="ignore"))
+            if secs is not None and duration:
+                await show(secs * 100.0 / duration)
+        await process.wait()
+    except JobCancelled:
+        raise
+    except Exception:
+        if process.returncode is None:
+            process.kill()
+            await process.wait()
+        raise
+    err = b""
+    try:
+        err = await err_task
+    except Exception:
+        pass
+    if process.returncode == 0:
+        await show(100)
+    return process.returncode, err
 
 async def clean_old_files():
     """Background task to delete files older than 30 minutes."""
@@ -659,17 +757,21 @@ async def run_compression(client, user_id, chat_id, video_msg, quality, status_m
         await download_with_resume(client, user_id, chat_id, video_msg,
                                    file_path, status_msg)
 
-        # 2. Compress Video
+        # 2. Compress Video (asol ogrogoti-r 10-box loading bar)
         update_job(user_id, chat_id, message_id, stage="compressing")
-        await status_msg.edit_text(f"⚙️ <b>Compressing ({quality})... Please wait.</b>")
-        ffmpeg_cmd = (
-            f'ffmpeg -i "{file_path}" -c:v libx264 -crf {cfg["crf"]} -preset {cfg["preset"]} '
-            f'-b:v {cfg["b_v"]} -maxrate {cfg["b_v"]} -bufsize 2M -c:a aac -b:a 128k '
-            f'-pix_fmt yuv420p -y "{output_path}"'
-        )
-        rc, _, err = await run_ffmpeg(ffmpeg_cmd)
+        duration = await get_duration(file_path)
+        ffmpeg_args = [
+            "ffmpeg", "-i", file_path, "-c:v", "libx264",
+            "-crf", str(cfg["crf"]), "-preset", cfg["preset"],
+            "-b:v", cfg["b_v"], "-maxrate", cfg["b_v"], "-bufsize", "2M",
+            "-c:a", "aac", "-b:a", "128k", "-pix_fmt", "yuv420p",
+            "-progress", "pipe:1", "-nostats", "-y", output_path,
+        ]
+        rc, err = await run_ffmpeg_progress(
+            ffmpeg_args, duration, quality, status_msg,
+            user_id, chat_id, message_id)
         if rc != 0:
-            raise Exception(f"FFmpeg error: {err.decode()[-200:]}")
+            raise Exception(f"FFmpeg error: {err.decode(errors='ignore')[-200:]}")
 
         # 3. Upload Video
         update_job(user_id, chat_id, message_id, stage="uploading")
