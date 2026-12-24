@@ -126,6 +126,24 @@ check("boro target-e file sotti boro (5MB-er kachakachi)",
 check("chhoto target-e file kome (1MB-er kachakachi)",
       small < big and small < 1.3 * 1024 * 1024)
 
+# --- rich card: button card-er bhitore (tg-button), Bangla lekha ---
+vc.BOT_USERNAME = "MSKVideoCompressorBot"
+vc.ADMIN_IDS = [7]
+welcome = vc.welcome_screen(7)
+whtml = vc.rich_html(welcome)
+check("welcome-e tg-button in-card", '<tg-button type="callback_data"' in whtml and 'data="admin_panel"' in whtml)
+check("welcome Bangla, Banglish nai", "স্বাগতম" in whtml and "mot user" not in whtml and "chaple" not in whtml)
+check("welcome-e version tag", vc.BOT_VERSION in whtml)
+panel = vc.admin_panel_screen()
+phtml = vc.rich_html(panel)
+check("admin panel button in-card", all(f'data="{d}"' in phtml for d in
+      ("admin_stats", "admin_channels", "admin_broadcast", "admin_home")))
+check("admin panel Bangla", "পরিসংখ্যান" in phtml and "songkhya" not in phtml)
+check("admin force-join exempt", vc.is_admin(7))
+qhtml = vc.rich_html(vc.file_card_screen("v.mp4", 12345, 42))
+check("quality/customize button in-card", 'data="cust_42"' in qhtml and 'data="comp_high_42"' in qhtml)
+check("plain fallback card ache", "পেয়েছি" in vc.plain_card(vc.file_card_screen("v.mp4", 1, 42)))
+
 if failures:
     print("FAIL:", ", ".join(failures))
     sys.exit(1)
