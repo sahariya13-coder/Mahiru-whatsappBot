@@ -224,9 +224,11 @@ const msg = (participant, extraKey = {}, message = { conversation: 'hi' }) => ({
             ['lib/features2815.js', 'ownerExempt'],
         ];
         for (const [f, needle] of wiring) assert(src(f).includes(needle), f + ' owner-exempt wiring nai');
-        // Sub anticall duita handler-ei
-        assert.strictEqual((src('lib/subBots.js').match(/ownerExempt/g) || []).length, 2,
-            'sub anticall duita handler-e owner bad na');
+        // Sub anticall ektai call handler (2026-12-24 duplicate sorano)
+        assert.strictEqual((src('lib/subBots.js').match(/sock\.ev\.on\('call'/g) || []).length, 1,
+            'sub-e duplicate call handler roye geche');
+        assert((src('lib/subBots.js').match(/ownerExempt/g) || []).length >= 1,
+            'sub anticall handler-e owner bad na');
         // Antidelete + antiedit duita jaygay
         assert.strictEqual((src('commands/antidelete.js').match(/ownerExempt/g) || []).length, 2,
             'antidelete/antiedit duitay owner bad na');

@@ -214,7 +214,10 @@ async function settingsCommand(sock, chatId, message) {
         const autoread = readJsonCached('autoread.json', { enabled: false });
         const autotyping = readJsonCached('autotyping.json', { enabled: false });
         const pmblocker = readJsonCached('pmblocker.json', { enabled: false });
-        const anticall = readJsonCached('anticall.json', { enabled: false });
+        // ANTI CALL row-e asol obostha (Msk 2026-12-24): ei bot-er
+        // Anticall ba Call Blocker jekono ekta on thaklei ON; sub-e
+        // main-er file na, nijer toggle/file.
+        const anticall = { enabled: (() => { try { return require('./anticall').effectiveEnabled(sock); } catch { return false; } })() };
         const antidelete = readJsonCached('antidelete.json', { enabled: false });
         const antibot = readJsonCached('antibot.json', {});
 

@@ -41,5 +41,5 @@ for (const [file, scope] of [['index.js', "'main'"], ['lib/subBots.js', "'sub:' 
     assert(!src.includes('antiCallNotified'), file + ' purano 60s set roye geche');
 }
 const sub = fs.readFileSync(path.join(root, 'lib', 'subBots.js'), 'utf8');
-assert.strictEqual((sub.match(/claimAnticallNotice\('sub:' \+ slot/g) || []).length, 2, 'sub duita handler-ei cooldown na');
+assert.strictEqual((sub.match(/claimAnticallNotice\('sub:' \+ slot/g) || []).length, 1, 'sub ektai call handler-e cooldown na'); // 2026-12-24 duplicate handler sorano
 console.log('check-anticall-cooldown OK');
