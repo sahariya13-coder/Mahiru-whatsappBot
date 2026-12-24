@@ -117,7 +117,12 @@ assert(!pair.isSubPairCommand('.pairmode'));
     }
     assert.ok(subSrc.includes('notifyError'), 'error routing parity');
     const cwSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'channelToWhatsApp.js'), 'utf8');
-    assert.ok(cwSrc.includes('getSocks'), 'channel post sub fallback');
+    // Channel post/edit/delete shudhu nijer bot diye (Msk
+    // 2026-12-24): main mapping sub diye na, sub mapping main diye na.
+    assert.ok(cwSrc.includes('ownSocks'), 'channel post nijer bot-i shudhu');
+    const tgSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
+    assert.ok(!tgSrc.includes('getSocks'), 'telegram control-e channel sub fallback list nai');
+    assert.ok(tgSrc.includes('getSockForFile'), 'delete check scope-er nijer socket');
     const so = require('../lib/silentOwner');
     assert.ok(so.looksLikeCommand({ message: { conversation: '.ping' } }));
     assert.ok(!so.looksLikeCommand({ message: { conversation: 'hello' } }));

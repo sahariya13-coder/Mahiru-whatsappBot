@@ -927,5 +927,106 @@ const cw = require('../lib/channelToWhatsApp');
             'sub edit-e main data file-e hat porbe na');
     }
 
+    // 7) Sub fallback bondho (Msk 2026-12-24): main mapping-er
+    //    post/edit/delete shudhu main bot diye, sub mapping-er
+    //    shudhu oi sub diye. Main disconnected/fail hole post atke
+    //    notice, sub diye jabe na; ultotao na. Purano record-e
+    //    sender sub thakleo main mapping-er edit/delete sub diye na.
+    {
+        const base5 = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-nofb-'));
+        const mainF5 = path.join(base5, 'data', 'channelToWhatsApp.json');
+        const subF5 = path.join(base5, 'data', 'sub-9', 'channelToWhatsApp.json');
+        const mMain5 = cw.addMapping({ channelUsername: 'msknet0', groupJid: '111@g.us', groupName: 'Main G' }, mainF5).mapping;
+        cw.addMapping({ channelUsername: 'msknet0', groupJid: '444@g.us', groupName: 'Sub G' }, subF5);
+        const now5 = Math.floor(Date.now() / 1000);
+        const mkSock5 = (num, lid, sentArr, opts = {}) => ({
+            user: { id: num + '@s.whatsapp.net', lid: lid + '@lid' },
+            groupMetadata: async () => ({ addressingMode: 'pn', participants: [
+                { id: '8801@s.whatsapp.net', lid: '777@lid' },
+                { id: '8802@s.whatsapp.net', lid: '778@lid' }] }),
+            sendMessage: async (jid, payload) => {
+                if (opts.fail) throw new Error('send fail');
+                sentArr.push([jid, payload]);
+                return { key: { id: 'WA5' + sentArr.length + num, remoteJid: jid, fromMe: true },
+                    message: { conversation: payload.text || '' } };
+            },
+            relayMessage: async (jid, msg) => { sentArr.push([jid, { relay: msg }]); } });
+        const sentMain5 = [], sentSub5 = [], notices5 = [];
+        const mainSock5 = mkSock5('8801', '777', sentMain5);
+        const subSock5 = mkSock5('8802', '778', sentSub5);
+        const deps5 = (file, getSock, getSocks) => ({ file, getSock, getSocks,
+            token: 'T', noAlbumCollect: true,
+            notify: async (t) => { notices5.push(t); },
+            generateReply: async (o) => ({ ok: true, text: o.userText.replace('<<<POST>>>\n', '').replace('\n<<<END>>>', '') }),
+            tgApi: async () => ({ file_path: 'docs/a.dark' }),
+            fetchImpl: async () => ({ ok: true, arrayBuffer: async () => new Uint8Array([1]).buffer }) });
+        const textPost5 = (id, text) => ({ channel_post: { message_id: id, date: now5,
+            chat: { id: -1001, username: 'msknet0' }, text } });
+        // A) Main disconnected, sub connected: post sub diye jabe na,
+        //    notice asbe; claim release, main ele ek-i post jabe.
+        let r5 = await cw.processChannelPost(textPost5(1001, 'Main post ekhane sobai dekho please'),
+            deps5(mainF5, () => null, () => [subSock5]));
+        assert.strictEqual(r5.reason, 'bot-silent', JSON.stringify(r5));
+        assert.strictEqual(sentSub5.length, 0, 'main disconnected hole sub diye post na');
+        assert(notices5.length >= 1, 'post atke notice asbe');
+        r5 = await cw.processChannelPost(textPost5(1001, 'Main post ekhane sobai dekho please'),
+            deps5(mainF5, () => mainSock5, () => [mainSock5, subSock5]));
+        assert(r5.results[0].sent, JSON.stringify(r5));
+        assert.deepStrictEqual(sentMain5.map(x => x[0]), ['111@g.us'], 'main connected hole main diyei');
+        assert.strictEqual(sentSub5.length, 0);
+        // B) Main send fail: sub try hobe na, error notice asbe.
+        const failSock5 = mkSock5('8801', '777', [], { fail: true });
+        r5 = await cw.processChannelPost(textPost5(1002, 'Arekta main post sobai dekho please'),
+            deps5(mainF5, () => failSock5, () => [failSock5, subSock5]));
+        assert(r5.results[0].error, JSON.stringify(r5));
+        assert.strictEqual(sentSub5.length, 0, 'main fail holeo sub diye post na');
+        // C) Sub mapping: shudhu oi sub diye, main diye na.
+        const mainBefore5 = sentMain5.length;
+        r5 = await cw.processChannelPost(textPost5(1003, 'Sub post ekhane sobai dekho please'),
+            deps5(subF5, () => subSock5, () => [subSock5, mainSock5]));
+        assert(r5.results[0].sent, JSON.stringify(r5));
+        assert.deepStrictEqual(sentSub5.map(x => x[0]), ['444@g.us'], 'sub mapping shudhu sub diye');
+        assert.strictEqual(sentMain5.length, mainBefore5, 'sub mapping main diye na');
+        // D) Purano main record-e sender sub: edit sub diyeo na,
+        //    main diyeo na (sender mile na), notice asbe.
+        const d5 = cw.load(mainF5);
+        const k5 = cw.postKeyOf(-1001, 1001, mMain5.id);
+        d5.posts[k5].sender = '8802@s.whatsapp.net';
+        cw.save(d5, mainF5);
+        const subBefore5 = sentSub5.length, mainBeforeEd5 = sentMain5.length;
+        const noticesBefore5 = notices5.length;
+        const ed5 = await cw.processEditedChannelPost({ edited_channel_post: {
+            message_id: 1001, date: now5, edit_date: now5 + 120,
+            chat: { id: -1001, username: 'msknet0' },
+            text: 'Main post bodle gelo sobai dekho please' } },
+            deps5(mainF5, () => mainSock5, () => [mainSock5, subSock5]));
+        assert(ed5.results[0].error, JSON.stringify(ed5));
+        assert.strictEqual(sentSub5.length, subBefore5, 'purano sub sender holeo edit sub diye na');
+        assert.strictEqual(sentMain5.length, mainBeforeEd5, 'sender na mille main diyeo edit na');
+        assert(notices5.length > noticesBefore5, 'edit atke notice asbe');
+        // E) Delete: main record sender sub hole sub diye delete na,
+        //    record thakbe, notice ekbar-i.
+        const delDeps5 = { ...deps5(mainF5, () => mainSock5, () => [mainSock5, subSock5]),
+            probe: async () => 'missing-definitive', probeDelayMs: 0 };
+        let dr5 = await cw.checkChannelPostDeletes(delDeps5);
+        assert.strictEqual(dr5.deleted, 0, JSON.stringify(dr5));
+        assert.strictEqual(sentSub5.length, subBefore5, 'delete sub diye na');
+        assert(cw.load(mainF5).posts[k5], 'delete na hole record thakbe');
+        const delNotices5 = notices5.filter(t => t.includes('delete')).length;
+        assert(delNotices5 >= 1, 'delete atke notice asbe');
+        dr5 = await cw.checkChannelPostDeletes(delDeps5);
+        assert.strictEqual(notices5.filter(t => t.includes('delete')).length, delNotices5,
+            'delete notice bar bar na, ekbar-i');
+        // F) Sub scope delete: nijer sub diyei hobe.
+        const subKey5 = Object.keys(cw.load(subF5).posts)[0];
+        dr5 = await cw.checkChannelPostDeletes({
+            ...deps5(subF5, () => subSock5, () => [subSock5, mainSock5]),
+            probe: async () => 'missing-definitive', probeDelayMs: 0 });
+        assert.strictEqual(dr5.deleted, 1, JSON.stringify(dr5));
+        assert(sentSub5.some(([jid, pl]) => jid === '444@g.us' && pl.delete),
+            'sub delete nijer sub diyei');
+        assert(!cw.load(subF5).posts[subKey5], 'delete hole sub record sorbe');
+    }
+
     console.log('check-channel-whatsapp PASS');
 })().catch(e => { console.error(e); process.exit(1); });
