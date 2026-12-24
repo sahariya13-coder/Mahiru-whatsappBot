@@ -76,7 +76,7 @@ const { withoutLinkPreview } = require('../lib/noLinkPreview');
     assert.ok(!('linkPreview' in sent[2]));
     // Edit proto: anchor strip, matchedText/title/card nai
     let relayed = null;
-    const editSock = { relayMessage: async (jid, msg) => { relayed = msg; } };
+    const editSock = { user: { id: '111@s.whatsapp.net' }, groupMetadata: async () => ({ addressingMode: 'pn', participants: [{ id: '111@s.whatsapp.net' }] }), relayMessage: async (jid, msg) => { relayed = msg; } };
     await chan.editWhatsAppPost(editSock,
         { waKey: { id: 'k1', remoteJid: 'g@g.us' }, groupJid: 'g@g.us', kind: 'text' },
         'Setup __CW_TEXTLINK_0__ notun', {}, { textLinks: prot.links });
@@ -89,7 +89,7 @@ const { withoutLinkPreview } = require('../lib/noLinkPreview');
     assert.ok(!em.extendedTextMessage?.jpegThumbnail, 'thumbnail nai');
     // Media caption edit: caption-e anchor strip, card na
     let relayed2 = null;
-    const editSock2 = { relayMessage: async (jid, msg) => { relayed2 = msg; } };
+    const editSock2 = { user: { id: '111@s.whatsapp.net' }, groupMetadata: async () => ({ addressingMode: 'pn', participants: [{ id: '111@s.whatsapp.net' }] }), relayMessage: async (jid, msg) => { relayed2 = msg; } };
     const mediaEntry = { waKey: { id: 'k2', remoteJid: 'g@g.us' }, groupJid: 'g@g.us',
         kind: 'image', mediaType: 'image', proto: { imageMessage: { caption: 'old',
             contextInfo: { externalAdReply: { sourceUrl: 'https://t.me/example' } } } } };

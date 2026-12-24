@@ -476,7 +476,9 @@ const cw = require('../lib/channelToWhatsApp');
     assert.strictEqual(inter.contextInfo.stanzaId, 'WA1', JSON.stringify(inter.contextInfo));
     // Reply post edit holeo quote thakbe
     const editRelay = [];
-    await cw.editWhatsAppPost({ relayMessage: async (jid, msg) => { editRelay.push(msg); } },
+    await cw.editWhatsAppPost({ user: { id: '8801@s.whatsapp.net', lid: '777@lid' },
+        groupMetadata: async () => ({ addressingMode: 'pn', participants: [{ id: '8801@s.whatsapp.net', lid: '777@lid' }] }),
+        relayMessage: async (jid, msg) => { editRelay.push(msg); } },
         { ...qRec, proto: { conversation: 'Reply post eta' } }, 'Reply post bodleche', { file: qFile });
     assert.strictEqual(editRelay[0].protocolMessage.editedMessage.extendedTextMessage.contextInfo.stanzaId, 'WA1');
 
@@ -485,6 +487,7 @@ const cw = require('../lib/channelToWhatsApp');
     cw.addMapping({ channelUsername: 'msknet0', groupJid: '111@g.us', groupName: 'Bot test' }, dFile);
     const dSent = [], dDeleted = [], dNotes = [];
     const dSock = { user: { id: '8801:5@s.whatsapp.net', lid: '777:5@lid' },
+        groupMetadata: async () => ({ addressingMode: 'pn', participants: [{ id: '8801@s.whatsapp.net', lid: '777@lid' }] }),
         sendMessage: async (jid, payload) => {
             if (payload.delete) { dDeleted.push([jid, payload.delete]); return {}; }
             dSent.push([jid, payload]);
@@ -544,6 +547,7 @@ const cw = require('../lib/channelToWhatsApp');
     cw.addMapping({ channelUsername: 'msknet0', groupJid: '111@g.us', groupName: 'Bot test' }, rpFile);
     const rpSent = [], rpRelay = [];
     const rpSock = { user: { id: '8801:5@s.whatsapp.net', lid: '777:5@lid' },
+        groupMetadata: async () => ({ addressingMode: 'pn', participants: [{ id: '8801@s.whatsapp.net', lid: '777@lid' }] }),
         sendMessage: async (jid, payload) => { rpSent.push([jid, payload]);
             return { key: { id: 'WAR' + rpSent.length, remoteJid: jid, fromMe: true },
                 message: { conversation: payload.text || payload.caption || '' } }; },
@@ -605,7 +609,7 @@ const cw = require('../lib/channelToWhatsApp');
 
     // Send fail hole claim release: ek-i post abar asle jabe
     let failOnce = true;
-    const failSock = { user: rpSock.user,
+    const failSock = { user: rpSock.user, groupMetadata: rpSock.groupMetadata,
         sendMessage: async (jid, payload) => { if (failOnce) { failOnce = false; throw new Error('send fail test'); }
             return rpSock.sendMessage(jid, payload); },
         relayMessage: rpSock.relayMessage };
@@ -713,6 +717,7 @@ const cw = require('../lib/channelToWhatsApp');
             'ek-i group-e duplicate mapping ekta-i cholbe');
         const sent3 = [], relay3 = [];
         const sock3 = { user: { id: '8801:5@s.whatsapp.net', lid: '777:5@lid' },
+            groupMetadata: async () => ({ addressingMode: 'pn', participants: [{ id: '8801@s.whatsapp.net', lid: '777@lid' }] }),
             sendMessage: async (jid, payload) => { sent3.push([jid, payload.fileName]);
                 return { key: { id: 'WA3' + sent3.length, remoteJid: jid, fromMe: true },
                     message: { documentMessage: { caption: payload.caption || '' } } }; },
@@ -780,6 +785,146 @@ const cw = require('../lib/channelToWhatsApp');
         // Admin tag caption-e thakbe
         const rec3 = Object.values(cw.load(f3).posts).find(e => e.messageId === 701);
         assert(rec3 && rec3.rawText.includes('@MSKBro0'), 'Admin tag thakbe');
+    }
+
+
+    // Duplicate abar bondho (Msk 2026-12-24): participant form
+    // metadata diye verify, probe unchanged normalize, claim
+    // relay-r agei save. Main/sub alada file-ei.
+    {
+        // 1) Ager key-te LID participant thakleo PN group-e PN-i jabe;
+        //    LID group-e ulto-ta.
+        const mkEntry = (part) => ({ groupJid: '333@g.us',
+            waKey: { id: 'WAX', remoteJid: '333@g.us', participant: part },
+            sender: '8801@s.whatsapp.net', senderLid: '777@lid',
+            mediaType: 'document',
+            proto: { documentMessage: { caption: 'purano', fileName: 'x.dark' } } });
+        const relaysX = [];
+        const sockPN = { user: { id: '8801@s.whatsapp.net', lid: '777@lid' },
+            groupMetadata: async () => ({ addressingMode: 'pn', participants: [
+                { id: '8801@s.whatsapp.net', lid: '777@lid' }] }),
+            relayMessage: async (jid, msg) => { relaysX.push(msg); } };
+        await cw.editWhatsAppPost(sockPN, mkEntry('777@lid'), 'notun', { file: file2 });
+        assert.strictEqual(relaysX[0].protocolMessage.key.participant,
+            '8801@s.whatsapp.net', 'PN group-e key-r LID biswas na, PN jabe');
+        const sockLID = { ...sockPN,
+            groupMetadata: async () => ({ addressingMode: 'lid', participants: [
+                { id: '777@lid', phoneNumber: '8801@s.whatsapp.net' }] }) };
+        await cw.editWhatsAppPost(sockLID, mkEntry('8801@s.whatsapp.net'), 'notun', { file: file2 });
+        assert.strictEqual(relaysX[1].protocolMessage.key.participant,
+            '777@lid', 'LID group-e key-r PN biswas na, LID jabe');
+        // 2) Metadata na pele relay-i hobe na (duplicate risk na)
+        let relayNoMeta = 0;
+        await assert.rejects(cw.editWhatsAppPost(
+            { user: sockPN.user, relayMessage: async () => { relayNoMeta++; } },
+            { ...mkEntry('777@lid'), groupJid: '334@g.us',
+              waKey: { id: 'WAY', remoteJid: '334@g.us', participant: '777@lid' } },
+            'notun', { file: file2 }), /participant form/);
+        assert.strictEqual(relayNoMeta, 0, 'form nischit na hole relay na');
+
+        // 3) Probe unchanged: album rawText jora deya, edited caption
+        //    ek ongsho + whitespace/CRLF alada holeo relay na.
+        const base4 = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-probe-'));
+        const f4 = path.join(base4, 'channelToWhatsApp.json');
+        const m4 = cw.addMapping({ channelUsername: 'msknet0', groupJid: '111@g.us', groupName: 'LM' }, f4).mapping;
+        const sent4 = [], relay4 = [];
+        let claimDuringRelay = null;
+        const sock4 = { user: { id: '8801:5@s.whatsapp.net', lid: '777:5@lid' },
+            groupMetadata: async () => ({ addressingMode: 'pn', participants: [
+                { id: '8801@s.whatsapp.net', lid: '777@lid' }] }),
+            sendMessage: async (jid, payload) => { sent4.push(payload.fileName);
+                return { key: { id: 'WA4' + sent4.length, remoteJid: jid, fromMe: true },
+                    message: { documentMessage: { caption: payload.caption || '' } } }; },
+            relayMessage: async (jid, msg) => { relay4.push(msg);
+                const rec = cw.load(f4).posts[cw.postKeyOf(-1001, 801, m4.id)];
+                claimDuringRelay = rec && rec.lastEditDate; } };
+        const deps4 = { file: f4, getSock: () => sock4, token: 'T', albumDelayMs: 30,
+            generateReply: async (o) => ({ ok: true, text: o.userText.replace('<<<POST>>>\n', '').replace('\n<<<END>>>', '') }),
+            tgApi: async () => ({ file_path: 'docs/a.dark' }),
+            fetchImpl: async () => ({ ok: true, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer }) };
+        const now4 = Math.floor(Date.now() / 1000);
+        const capA = 'File by MSK Config : 1040 Admin @MSKBro0';
+        const capB = 'Second file note ekhane ache sobai';
+        const mk4 = (id, name, caption) => ({ channel_post: { message_id: id, media_group_id: 'gprobe',
+            date: now4, chat: { id: -1001, username: 'msknet0' },
+            document: { file_id: 'fd' + id, file_unique_id: 'ud' + id, file_name: name,
+                mime_type: 'application/octet-stream', file_size: 10 },
+            ...(caption ? { caption } : {}) } });
+        await cw.processChannelPost(mk4(801, 'a.dark', capA), deps4);
+        await cw.processChannelPost(mk4(802, 'b.dark', capB), deps4);
+        await new Promise(r => setTimeout(r, 250));
+        assert.strictEqual(sent4.length, 2);
+        const probeEd = await cw.processEditedChannelPost({ edited_channel_post: {
+            message_id: 801, media_group_id: 'gprobe', date: now4, edit_date: now4 + 5400,
+            chat: { id: -1001, username: 'msknet0' },
+            caption: '  File by MSK\r\nConfig : 1040   Admin @MSKBro0 ',
+            document: { file_id: 'fd801x', file_unique_id: 'ud801', file_name: 'a.dark',
+                mime_type: 'application/octet-stream', file_size: 10 } } }, deps4);
+        assert.strictEqual(probeEd.results[0].skipped, 'unchanged-edit',
+            'probe unchanged normalize-e skip: ' + JSON.stringify(probeEd));
+        assert.strictEqual(relay4.length, 0, 'probe edit-e relay na');
+        assert.strictEqual(sent4.length, 2, 'probe edit-e duplicate file na');
+        // 4) Asol caption bodol: claim relay-r agei save (relay cholar
+        //    somoy record-e lastEditDate thakbe), replay skip.
+        const realEd = { edited_channel_post: {
+            message_id: 801, media_group_id: 'gprobe', date: now4, edit_date: now4 + 5460,
+            chat: { id: -1001, username: 'msknet0' },
+            caption: capA.replace('1040', '1041'),
+            document: { file_id: 'fd801y', file_unique_id: 'ud801', file_name: 'a.dark',
+                mime_type: 'application/octet-stream', file_size: 10 } } };
+        const ed4 = await cw.processEditedChannelPost(realEd, deps4);
+        assert(ed4.results[0].edited >= 1, JSON.stringify(ed4));
+        assert.strictEqual(claimDuringRelay, now4 + 5460,
+            'lastEditDate relay-r agei claim save hobe');
+        const relay4Before = relay4.length;
+        const ed4dup = await cw.processEditedChannelPost(realEd, deps4);
+        assert.strictEqual(ed4dup.results[0].skipped, 'duplicate-edit');
+        assert.strictEqual(relay4.length, relay4Before, 'restart/replay-te ek-i edit abar na');
+        // 5) Sob target fail (metadata nai) hole claim chere deya:
+        //    porer bar thik sock-e ek-i edit jabe, duplicate na.
+        const failEd = { edited_channel_post: {
+            message_id: 801, media_group_id: 'gprobe', date: now4, edit_date: now4 + 5520,
+            chat: { id: -1001, username: 'msknet0' },
+            caption: capA.replace('1040', '1042'),
+            document: { file_id: 'fd801z', file_unique_id: 'ud801', file_name: 'a.dark',
+                mime_type: 'application/octet-stream', file_size: 10 } } };
+        const noMetaSock = { user: { id: '8801@s.whatsapp.net', lid: '778@lid' }, sendMessage: sock4.sendMessage,
+            relayMessage: sock4.relayMessage };
+        const edFail = await cw.processEditedChannelPost(failEd,
+            { ...deps4, getSock: () => noMetaSock });
+        assert(edFail.results[0].error, JSON.stringify(edFail));
+        assert.strictEqual(relay4.length, relay4Before, 'fail edit-e relay na');
+        const edRetry = await cw.processEditedChannelPost(failEd, deps4);
+        assert(edRetry.results[0].edited >= 1,
+            'claim release-er por retry jabe: ' + JSON.stringify(edRetry));
+        // 6) Sub scope: alada file-e mapping/post/edit, main file-e hat na
+        const subF4 = path.join(base4, 'sub-9', 'channelToWhatsApp.json');
+        cw.addMapping({ channelUsername: 'msknet0', groupJid: '444@g.us', groupName: 'Sub G' }, subF4);
+        const mainBefore4 = fs.readFileSync(f4, 'utf8');
+        const sentSub = [], relaySub = [];
+        const sockSub4 = { ...sock4,
+            sendMessage: async (jid, payload) => { sentSub.push([jid, payload.fileName]);
+                return { key: { id: 'WAS' + sentSub.length, remoteJid: jid, fromMe: true },
+                    message: { documentMessage: { caption: payload.caption || '' } } }; },
+            relayMessage: async (jid, msg) => { relaySub.push([jid, msg]); } };
+        const depsSub4 = { ...deps4, file: subF4, getSock: () => sockSub4 };
+        await cw.processChannelPost({ channel_post: { message_id: 901, date: now4,
+            chat: { id: -1001, username: 'msknet0' },
+            document: { file_id: 'fd901', file_unique_id: 'ud901', file_name: 's.dark',
+                mime_type: 'application/octet-stream', file_size: 10 },
+            caption: 'Sub file Config : 2000 Admin @MSKBro0' } },
+            { ...depsSub4, noAlbumCollect: true });
+        assert.deepStrictEqual(sentSub.map(x => x[0]), ['444@g.us']);
+        const edSub = await cw.processEditedChannelPost({ edited_channel_post: {
+            message_id: 901, date: now4, edit_date: now4 + 60,
+            chat: { id: -1001, username: 'msknet0' },
+            caption: 'Sub file Config : 2001 Admin @MSKBro0',
+            document: { file_id: 'fd901x', file_unique_id: 'ud901', file_name: 's.dark',
+                mime_type: 'application/octet-stream', file_size: 10 } } }, depsSub4);
+        assert.strictEqual(edSub.results[0].edited, 1, JSON.stringify(edSub));
+        assert.strictEqual(relaySub[0][0], '444@g.us');
+        assert.strictEqual(fs.readFileSync(f4, 'utf8'), mainBefore4,
+            'sub edit-e main data file-e hat porbe na');
     }
 
     console.log('check-channel-whatsapp PASS');

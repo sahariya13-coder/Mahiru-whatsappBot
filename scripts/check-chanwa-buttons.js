@@ -48,6 +48,7 @@ const cw = require('../lib/channelToWhatsApp');
     // Text post send: interactive cta_url row, body-te text nai, card na
     const relays = [], sent = [];
     const sock = { user: { id: '111@s.whatsapp.net' },
+        groupMetadata: async () => ({ addressingMode: 'pn', participants: [{ id: '111@s.whatsapp.net' }] }),
         sendMessage: async (jid, payload) => { sent.push([jid, payload]); return { key: { id: 'S' + sent.length, remoteJid: jid }, message: { conversation: payload.text || '' } }; },
         relayMessage: async (jid, message, opts) => { relays.push([jid, message, opts]); } };
     const deps = { file, buttonEntries: entries };
