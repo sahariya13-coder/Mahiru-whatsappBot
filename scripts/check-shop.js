@@ -135,6 +135,52 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     assert(shop.findPendingOrderByBuyer('111@s.whatsapp.net')?.id === order.id, 'pending order buyer diye nai');
     const proof = shop.attachProof(order.id, { kind: 'photo', caption: 'payment done' });
     assert(proof.proofAt && proof.status === 'pending', 'proof pending na');
+    // Ek order-e proof ekbar-i (Msk 2026-12-24: ek-i Pending
+    // card 4 bar geche) — porer photo/replay-te Pending na.
+    assert.strictEqual(shop.attachProof(order.id, { kind: 'photo', caption: 'abar' }), null, 'dwitiyo proof attach hoise');
+    const oDup = shop.createOrder({ item: shop.listItems()[0], buyerJid: '222@s.whatsapp.net', buyerLabel: '@dup', chatId: '222@s.whatsapp.net', slot: 97 });
+    const dupSent = [];
+    const dupSock = { user: { id: '999@s.whatsapp.net' }, __mahiruBotKind: 'sub', __mahiruSlot: 97,
+      sendMessage: async (jid, c) => { dupSent.push(c); return { key: { id: 'DUP' + dupSent.length, remoteJid: jid } }; } };
+    const photoMsg = id => ({ key: { fromMe: false, id, remoteJid: '222@s.whatsapp.net' },
+      message: { imageMessage: { mimetype: 'image/jpeg', caption: '' } } });
+    for (const id of ['P1', 'P2', 'P3', 'P1']) {
+      assert.strictEqual(await shopCmd.shopProofHandle(dupSock, '222@s.whatsapp.net', photoMsg(id), '222@s.whatsapp.net', ''), true, 'proof handle hoilo na ' + id);
+    }
+    const pendings = dupSent.filter(c => String(c.text || '').includes('Pending — ' + oDup.id));
+    assert.strictEqual(pendings.length, 1, 'Pending card ekbar na, ' + pendings.length + ' bar geche');
+    // Proof-er meyad 24 ghonta (Msk 2026-12-24): bhitore chole,
+    // pore expired card ekbar, proof attach hoy na.
+    const oExp = shop.createOrder({ item: shop.listItems()[0], buyerJid: '444@s.whatsapp.net', buyerLabel: '@exp', chatId: '444@s.whatsapp.net', slot: 97 });
+    const expData = shop.load(); expData.orders.find(o => o.id === oExp.id).at = Date.now() - 25 * 3600e3; shop.save(expData);
+    assert(!shop.findPendingOrderByBuyer('444@s.whatsapp.net', null, '444@s.whatsapp.net'), 'expired order pending-e ache');
+    assert.strictEqual(shop.findExpiredOrderByBuyer('444@s.whatsapp.net', null, '444@s.whatsapp.net')?.id, oExp.id, 'expired order paowa jay na');
+    assert.strictEqual(shop.attachProof(oExp.id, { kind: 'photo', caption: '' }), null, 'expired proof attach hoise');
+    const expSent = [];
+    const expSock = { user: { id: '999@s.whatsapp.net' }, __mahiruBotKind: 'sub', __mahiruSlot: 97,
+      sendMessage: async (jid, c) => { expSent.push(c); return { key: { id: 'EXP' + expSent.length, remoteJid: jid } }; } };
+    const expPhoto = id => ({ key: { fromMe: false, id, remoteJid: '444@s.whatsapp.net' },
+      message: { imageMessage: { mimetype: 'image/jpeg', caption: '' } } });
+    assert.strictEqual(await shopCmd.shopProofHandle(expSock, '444@s.whatsapp.net', expPhoto('E1'), '444@s.whatsapp.net', ''), true, 'expired proof handle hoilo na');
+    assert.strictEqual(await shopCmd.shopProofHandle(expSock, '444@s.whatsapp.net', expPhoto('E2'), '444@s.whatsapp.net', ''), true, 'expired dwitiyo photo handle hoilo na');
+    assert.strictEqual(expSent.filter(c => String(c.text || '').includes('মেয়াদ শেষ')).length, 1, 'expired card ekbar na');
+    assert(!shop.getOrder(oExp.id).proofAt, 'expired order-e proofAt bosche');
+    // Main scope-eo ek-i guard, data alada file-e.
+    await botScope.runWithScope('main', async () => {
+      try { fs.rmSync(path.join(root, 'data', 'shop.json'), { force: true }); } catch {}
+      shop.addItem('Main Item | 70');
+      const oMain = shop.createOrder({ item: shop.listItems()[0], buyerJid: '333@s.whatsapp.net', buyerLabel: '@main', chatId: '333@s.whatsapp.net', slot: null });
+      const mainSent = [];
+      const mainSock = { user: { id: '999@s.whatsapp.net' },
+        sendMessage: async (jid, c) => { mainSent.push(c); return { key: { id: 'MAIN' + mainSent.length, remoteJid: jid } }; } };
+      const mainPhoto = id => ({ key: { fromMe: false, id, remoteJid: '333@s.whatsapp.net' },
+        message: { imageMessage: { mimetype: 'image/jpeg', caption: '' } } });
+      for (const id of ['M1', 'M2', 'M3', 'M1']) {
+        assert.strictEqual(await shopCmd.shopProofHandle(mainSock, '333@s.whatsapp.net', mainPhoto(id), '333@s.whatsapp.net', ''), true, 'main proof handle hoilo na ' + id);
+      }
+      assert.strictEqual(mainSent.filter(c => String(c.text || '').includes('Pending — ' + oMain.id)).length, 1, 'main-e Pending ekbar na');
+      try { fs.rmSync(path.join(root, 'data', 'shop.json'), { force: true }); } catch {}
+    });
     assert(shop.orderCardText(proof).includes('proof পাইছি, check হইতাছে'), 'buyer pending card nai');
     assert(shop.orderCardText(proof).includes('Order — ' + proof.id) && shop.orderCardText(proof).includes('.order ' + proof.id), 'proof-er pore card-e ID nai');
     assert(shop.invoiceText(proof).includes(proof.id), 'proof-er pore invoice-e ID nai');

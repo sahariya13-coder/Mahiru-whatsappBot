@@ -158,8 +158,23 @@ async function shopProofHandle(sock, chatId, message, senderId, text, senderCand
   const mine = shop.findPendingOrderByBuyer(senderId, senderCands, chatId);
   if (order && mine?.id !== order.id) order = null;
   if (!order) order = mine;
-  if (!order || order.status !== 'pending') return false;
+  if (!order || order.status !== 'pending') {
+    // Meyad sesh (Msk 2026-12-24): 24 ghonta par hole proof
+    // nibe na, buyer-ke ekbar sohoj card-e janabe.
+    const expired = shop.findExpiredOrderByBuyer(senderId, senderCands, chatId);
+    if (expired && (media || isTextProof(t, expired.id))) {
+      if (shop.markExpiredNotice(expired.id)) {
+        await sock.sendMessage(chatId, { text: '⏰ *মেয়াদ শেষ*\n\nএই order-এর payment proof দেওয়ার ২৪ ঘণ্টা শেষ হয়ে গেছে, তাই proof নেওয়া যাচ্ছে না।\nআবার order করতে trigger word লিখে নতুন করে order করো।' }, { quoted: message });
+      }
+      return true;
+    }
+    return false;
+  }
   if (!media && !isTextProof(t, order.id)) return false;
+  // Proof agei paowa (Msk 2026-12-24): porer photo/replay-te
+  // notun Pending card ba report na, chupchap kheye nao — naile
+  // ek-i Pending message bar bar jay.
+  if (order.proofAt) return true;
   const updated = shop.attachProof(order.id, { kind: media ? media.kind : 'text', caption: t });
   if (!updated) return false;
   // Order ID ekhanei prothom buyer-ke (Msk 2026-12-16: proof-er
