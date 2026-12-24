@@ -416,6 +416,18 @@ def welcome_markup(user_id):
         InlineKeyboardButton("Join Channel", url=f"https://t.me/{channels[0].lstrip('@')}")
     ]])
 
+def home_markup(user_id):
+    rows = [[InlineKeyboardButton("🏠 Home", callback_data="home")]]
+    if is_admin(user_id):
+        rows.append([InlineKeyboardButton("🛠️ Admin Panel", callback_data="admin_panel")])
+    return InlineKeyboardMarkup(rows)
+
+@app.on_callback_query(filters.regex("^home$"))
+async def home_callback(client, callback: CallbackQuery):
+    await callback.answer()
+    await callback.message.edit_text(welcome_text(),
+                                     reply_markup=welcome_markup(callback.from_user.id))
+
 @app.on_message(filters.command("start"))
 async def start_cmd(client, message):
     user_id = message.from_user.id if message.from_user else None
@@ -657,7 +669,14 @@ async def broadcast_cancel(client, callback: CallbackQuery):
     except Exception:
         pass
     await callback.answer("Broadcast batil kora hoyeche.")
-    await callback.message.reply_text(card("Broadcast", ["❌ Broadcast batil kora hoyeche."]))
+    try:
+        await callback.message.edit_text(
+            card("Broadcast", ["❌ Broadcast batil kora hoyeche."]),
+            reply_markup=home_markup(callback.from_user.id))
+    except Exception:
+        await callback.message.reply_text(
+            card("Broadcast", ["❌ Broadcast batil kora hoyeche."]),
+            reply_markup=home_markup(callback.from_user.id))
 
 @app.on_callback_query(filters.regex("^bc_confirm$"))
 async def broadcast_confirm(client, callback: CallbackQuery):
@@ -689,10 +708,16 @@ async def broadcast_confirm(client, callback: CallbackQuery):
         except Exception:
             failed += 1
         await asyncio.sleep(0.05)
-    await callback.message.reply_text(card("Broadcast Shesh", [
-        f"✅ Peyeche: <b>{sent}</b> jon",
-        f"❌ Fail: <b>{failed}</b> jon",
-    ]))
+    try:
+        await callback.message.edit_text(card("Broadcast Shesh", [
+            f"✅ Peyeche: <b>{sent}</b> jon",
+            f"❌ Fail: <b>{failed}</b> jon",
+        ]), reply_markup=home_markup(admin_id))
+    except Exception:
+        await callback.message.reply_text(card("Broadcast Shesh", [
+            f"✅ Peyeche: <b>{sent}</b> jon",
+            f"❌ Fail: <b>{failed}</b> jon",
+        ]), reply_markup=home_markup(admin_id))
 
 QUALITY_CONFIGS = {
     "low": {"crf": "30", "preset": "ultrafast", "b_v": "800k"},
@@ -702,8 +727,54 @@ QUALITY_CONFIGS = {
 
 # Customize: resolution (0 = Original) ar target size MB (0 = No limit)
 CUSTOM_RESOLUTIONS = [360, 480, 720, 1080, 0]
-CUSTOM_TARGET_MB = [10, 25, 50, 100, 0]
+CUSTOM_TARGET_MB = [10, 25, 50, 100, 200, 500, 1000, 2000, 0]
 CUSTOM_AUDIO_KBPS = 128
+# Pyrogram (MTProto) bot account diye sorbochcho 2 GB pathano jay,
+# tai target size-er sima 2000 MB. Er beshi chaile card-e janano hobe.
+MAX_TARGET_MB = 2048
+MIN_TARGET_MB = 1
+
+BANGLA_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
+
+def parse_custom_size(text):
+    """User-er lekha size poro: '5', '5 MB', '5MB', '5 mb', Bangla
+    songkhya '৫ MB', '1.5 GB', '1.5GB', '500 KB'.
+    Ferot (value, unit) — unit 'mb'/'gb'/'kb', shudhu songkhya hole
+    unit None (MB na GB card-e button diye jiggesh korte hobe).
+    Bujhte na parle None."""
+    if text is None:
+        return None
+    t = str(text).strip().lower().translate(BANGLA_DIGITS)
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(kb|mb|gb)?", t)
+    if not m:
+        return None
+    value = float(m.group(1))
+    if value <= 0:
+        return None
+    return value, m.group(2)
+
+def size_to_mb(value, unit):
+    if unit == "gb":
+        return value * 1024
+    if unit == "kb":
+        return value / 1024
+    return value
+
+def parse_custom_size_mb(text):
+    """Unit shoho lekha hole MB-te nao, na hole None."""
+    parsed = parse_custom_size(text)
+    if not parsed or not parsed[1]:
+        return None
+    return size_to_mb(parsed[0], parsed[1])
+
+def format_size_mb(mb):
+    if not mb:
+        return "No limit"
+    mb = float(mb)
+    if mb >= 1024:
+        gb = mb / 1024
+        return f"{gb:g} GB"
+    return f"{mb:g} MB"
 
 def scale_filter(resolution):
     """Height thik resolution-e nao, aspect thik rekhe. Customize pothe
@@ -729,8 +800,13 @@ def build_ffmpeg_args(file_path, output_path, quality, duration,
         args += ["-c:v", "libx264", "-preset", "veryfast"]
         kbps = calc_target_video_kbps(custom_target_mb, duration)
         if kbps:
-            args += ["-b:v", f"{kbps}k", "-maxrate", f"{kbps}k",
-                     "-bufsize", f"{kbps * 2}k"]
+            # CBR + filler: na hole sohoj video-te encoder target bitrate
+            # use-i kore na, file target-er cheye onek chhoto theke jay
+            # (boro size chaileo bare na). minrate=maxrate ar nal-hrd=cbr
+            # dile file sotti target size-er kachakachi hoy.
+            args += ["-b:v", f"{kbps}k", "-minrate", f"{kbps}k",
+                     "-maxrate", f"{kbps}k", "-bufsize", f"{kbps}k",
+                     "-x264-params", "nal-hrd=cbr"]
         else:
             # Size bola nei ba duration jana nei: CRF poddhati
             args += ["-crf", "23"]
@@ -750,40 +826,57 @@ def quality_label(quality, job=None):
     res = job.get("custom_resolution") or 0
     target = job.get("custom_target_mb") or 0
     res_text = f"{res}p" if res else "Original"
-    size_text = f"{target} MB" if target else "No limit"
+    size_text = format_size_mb(target)
     return f"custom {res_text} · {size_text}"
 
 def quality_markup(message_id):
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("Low Compression", callback_data=f"comp_low_{message_id}"),
-         InlineKeyboardButton("Medium", callback_data=f"comp_med_{message_id}")],
-        [InlineKeyboardButton("High Compression", callback_data=f"comp_high_{message_id}"),
-         InlineKeyboardButton("⚙️ Customize", callback_data=f"cust_{message_id}")],
+        [InlineKeyboardButton("Low Compression", callback_data=f"comp_low_{message_id}")],
+        [InlineKeyboardButton("Medium", callback_data=f"comp_med_{message_id}")],
+        [InlineKeyboardButton("High Compression", callback_data=f"comp_high_{message_id}")],
+        [InlineKeyboardButton("⚙️ Customize", callback_data=f"cust_{message_id}")],
         [InlineKeyboardButton("Set Thumbnail (Send Image)", callback_data="set_thumb")],
         [InlineKeyboardButton("❌ Cancel", callback_data=f"cancel_task_{message_id}")],
     ])
 
 def resolution_markup(message_id):
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("360p", callback_data=f"custres_360_{message_id}"),
-         InlineKeyboardButton("480p", callback_data=f"custres_480_{message_id}"),
-         InlineKeyboardButton("720p", callback_data=f"custres_720_{message_id}")],
-        [InlineKeyboardButton("1080p", callback_data=f"custres_1080_{message_id}"),
-         InlineKeyboardButton("Original", callback_data=f"custres_0_{message_id}")],
+        [InlineKeyboardButton("360p", callback_data=f"custres_360_{message_id}")],
+        [InlineKeyboardButton("480p", callback_data=f"custres_480_{message_id}")],
+        [InlineKeyboardButton("720p", callback_data=f"custres_720_{message_id}")],
+        [InlineKeyboardButton("1080p", callback_data=f"custres_1080_{message_id}")],
+        [InlineKeyboardButton("Original", callback_data=f"custres_0_{message_id}")],
         [InlineKeyboardButton("⬅️ Back", callback_data=f"custback_{message_id}"),
          InlineKeyboardButton("❌ Cancel", callback_data=f"cancel_task_{message_id}")],
     ])
 
 def target_size_markup(message_id, resolution):
+    rows = [[InlineKeyboardButton(label, callback_data=f"custsize_{resolution}_{mb}_{message_id}")]
+            for label, mb in [("10 MB", 10), ("25 MB", 25), ("50 MB", 50),
+                              ("100 MB", 100), ("200 MB", 200), ("500 MB", 500),
+                              ("1 GB", 1000), ("2 GB", 2000), ("No limit", 0)]]
+    rows.append([InlineKeyboardButton("✏️ Nijer size likhun",
+                                      callback_data=f"custtext_{resolution}_{message_id}")])
+    rows.append([InlineKeyboardButton("⬅️ Back", callback_data=f"cust_{message_id}"),
+                 InlineKeyboardButton("❌ Cancel", callback_data=f"cancel_task_{message_id}")])
+    return InlineKeyboardMarkup(rows)
+
+def custom_size_prompt_markup(message_id, resolution):
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("10 MB", callback_data=f"custsize_{resolution}_10_{message_id}"),
-         InlineKeyboardButton("25 MB", callback_data=f"custsize_{resolution}_25_{message_id}"),
-         InlineKeyboardButton("50 MB", callback_data=f"custsize_{resolution}_50_{message_id}")],
-        [InlineKeyboardButton("100 MB", callback_data=f"custsize_{resolution}_100_{message_id}"),
-         InlineKeyboardButton("No limit", callback_data=f"custsize_{resolution}_0_{message_id}")],
-        [InlineKeyboardButton("⬅️ Back", callback_data=f"cust_{message_id}"),
+        [InlineKeyboardButton("⬅️ Back", callback_data=f"custsizeback_{resolution}_{message_id}"),
          InlineKeyboardButton("❌ Cancel", callback_data=f"cancel_task_{message_id}")],
     ])
+
+def custom_size_prompt_text(job, resolution):
+    res_text = f"{resolution}p" if resolution else "Original"
+    return card("Customize", [
+        f"🎬 <b>File:</b> <code>{html.escape(str(job.get('file_name') or 'video.mp4'))}</code>",
+        f"📺 <b>Resolution:</b> {res_text}",
+        "✏️ <b>Target size likhe pathan</b> — jemon <code>200 MB</code>, <code>5 MB</code> ba <code>1.5 GB</code>.",
+        "Shudhu songkhya likhle MB na GB, button diye jiggesh korbo.",
+        f"📦 Sima: {MIN_TARGET_MB} MB theke {format_size_mb(MAX_TARGET_MB)} porjonto (Telegram bot-er upload sima).",
+        "ℹ️ Boro size dile file boro hobe, kintu asol quality/detail barbe na.",
+    ], footer="Size likhe message pathan, ba Back chapen")
 
 def file_card_text(file_name, file_size):
     return card("File Received", [
@@ -856,7 +949,8 @@ async def handle_thumb(client, message: Message):
                        thumb_path=path, thumb_message_id=message.id)
     await message.reply_text(card("Thumbnail", [
         "✅ <b>Thumbnail saved!</b>",
-        "🖼️ It will be applied to your next compression."]))
+        "🖼️ It will be applied to your next compression."]),
+        reply_markup=home_markup(user_id))
 
 
 # --- ORDHEK DOWNLOAD RESUME ---
@@ -1126,6 +1220,8 @@ async def resume_jobs(client):
         user_data.setdefault(user_id, {})["video_msg"] = video_msg
         quality = job.get("quality")
         if not quality or (quality not in QUALITY_CONFIGS and quality != "custom"):
+            update_job(user_id, chat_id, job["message_id"],
+                       awaiting_custom_size=False)
             # Quality bacha hoyni, button abar pathao
             file = video_msg.video or video_msg.document
             try:
@@ -1160,14 +1256,25 @@ async def start_job(client, callback, quality, message_id, extra_fields=None):
     Bachai jobs.json-e save thake, resume-eo eki thakbe."""
     user_id = callback.from_user.id
     chat_id = callback.message.chat.id
-    extra_fields = extra_fields or {}
 
+    async def edit_status(text):
+        return await callback.message.edit_text(text)
+
+    async def answer(text, alert=False):
+        return await callback.answer(text, show_alert=alert)
+
+    await start_job_common(client, user_id, chat_id, quality, message_id,
+                           extra_fields, edit_status, answer)
+
+async def start_job_common(client, user_id, chat_id, quality, message_id,
+                           extra_fields, edit_status, answer):
+    extra_fields = extra_fields or {}
     job = find_job(user_id, chat_id, message_id) if message_id else None
     if job is None:
         # Purono button (message_id chara) hole memory-r video diye job banao
         video_msg = user_data.get(user_id, {}).get("video_msg")
         if not video_msg:
-            return await callback.answer("No active file found. Send the video again.", show_alert=True)
+            return await answer("No active file found. Send the video again.", True)
         message_id = video_msg.id
         job = upsert_job({
             "user_id": user_id, "chat_id": chat_id, "message_id": message_id,
@@ -1179,21 +1286,21 @@ async def start_job(client, callback, quality, message_id, extra_fields=None):
     else:
         video_msg = await fetch_job_message(client, job)
         if video_msg is None:
-            return await callback.answer("Video-ta ar paoa jacche na. Abar pathan.", show_alert=True)
+            return await answer("Video-ta ar paoa jacche na. Abar pathan.", True)
 
     # Onno kaj cholle queue-te rakho, shesh hole nijei shuru hobe
     if user_data.get(user_id, {}).get("task"):
         update_job(user_id, chat_id, message_id, quality=quality,
-                   stage="queued", **extra_fields)
-        await callback.answer("Queue-te rakha hoyeche.")
-        return await callback.message.edit_text(card("Queue", [
+                   stage="queued", awaiting_custom_size=False, **extra_fields)
+        await answer("Queue-te rakha hoyeche.")
+        return await edit_status(card("Queue", [
             "⏳ <b>Queue-te ache.</b>",
             "Ager kaj shesh holei eta nije shuru hobe."]))
 
     update_job(user_id, chat_id, message_id, quality=quality,
-               stage="downloading", **extra_fields)
+               stage="downloading", awaiting_custom_size=False, **extra_fields)
     user_data.setdefault(user_id, {})["video_msg"] = video_msg
-    status_msg = await callback.message.edit_text(
+    status_msg = await edit_status(
         card("Please Wait", ["⏳ Kaj shuru hocche..."]))
     await run_compression(client, user_id, chat_id, video_msg, quality, status_msg)
     await process_queued_jobs(client, user_id)
@@ -1258,7 +1365,8 @@ async def customize_resolution_callback(client, callback: CallbackQuery):
             f"🎬 <b>File:</b> <code>{html.escape(str(job.get('file_name') or 'video.mp4'))}</code>",
             f"📺 <b>Resolution:</b> {res_text}",
             "📦 Ebar <b>target file size</b> bachun:",
-            "Original-er cheye boro size dile file boro-o hobe.",
+            "Original-er cheye boro size dile file boro-o hobe, asol quality barbe na.",
+            f"📦 Sima {format_size_mb(MAX_TARGET_MB)} porjonto, ba nijer size likhun.",
         ], footer="⬅️ Back chaple resolution abar bacha jabe"),
         reply_markup=target_size_markup(message_id, resolution))
 
@@ -1271,6 +1379,132 @@ async def customize_size_callback(client, callback: CallbackQuery):
     await start_job(client, callback, "custom", message_id,
                     {"custom_resolution": resolution,
                      "custom_target_mb": target_mb})
+
+@app.on_callback_query(filters.regex(r"^custtext_\d+_\d+$"))
+async def customize_text_callback(client, callback: CallbackQuery):
+    user_id = callback.from_user.id
+    chat_id = callback.message.chat.id
+    _, resolution, message_id = callback.data.split("_")
+    resolution, message_id = int(resolution), int(message_id)
+    if resolution not in CUSTOM_RESOLUTIONS:
+        return await callback.answer("Bujhte parini. Video-ta abar pathan.", show_alert=True)
+    job = find_job(user_id, chat_id, message_id)
+    if job is None:
+        return await callback.answer("No active file found. Send the video again.", show_alert=True)
+    # Bachai jobs.json-e save: restart holeo size lekhar opekkha thakbe
+    update_job(user_id, chat_id, message_id, custom_resolution=resolution,
+               awaiting_custom_size=True)
+    await callback.answer()
+    await callback.message.edit_text(
+        custom_size_prompt_text(job, resolution),
+        reply_markup=custom_size_prompt_markup(message_id, resolution))
+
+@app.on_callback_query(filters.regex(r"^custsizeback_\d+_\d+$"))
+async def customize_size_back_callback(client, callback: CallbackQuery):
+    user_id = callback.from_user.id
+    chat_id = callback.message.chat.id
+    _, resolution, message_id = callback.data.split("_")
+    resolution, message_id = int(resolution), int(message_id)
+    job = find_job(user_id, chat_id, message_id)
+    if job is None:
+        return await callback.answer("No active file found. Send the video again.", show_alert=True)
+    update_job(user_id, chat_id, message_id, awaiting_custom_size=False)
+    await callback.answer()
+    res_text = f"{resolution}p" if resolution else "Original"
+    await callback.message.edit_text(
+        card("Customize", [
+            f"🎬 <b>File:</b> <code>{html.escape(str(job.get('file_name') or 'video.mp4'))}</code>",
+            f"📺 <b>Resolution:</b> {res_text}",
+            "📦 Ebar <b>target file size</b> bachun:",
+            "Original-er cheye boro size dile file boro-o hobe, asol quality barbe na.",
+            f"📦 Sima {format_size_mb(MAX_TARGET_MB)} porjonto, ba nijer size likhun.",
+        ], footer="⬅️ Back chaple resolution abar bacha jabe"),
+        reply_markup=target_size_markup(message_id, resolution))
+
+@app.on_callback_query(filters.regex(r"^custunit_(mb|gb)_[0-9p]+_\d+_\d+$"))
+async def customize_unit_callback(client, callback: CallbackQuery):
+    _, unit, value_code, resolution, message_id = callback.data.split("_")
+    resolution, message_id = int(resolution), int(message_id)
+    try:
+        value = float(value_code.replace("p", "."))
+    except ValueError:
+        return await callback.answer("Bujhte parini. Size-ta abar likhun.", show_alert=True)
+    target_mb = size_to_mb(value, unit)
+    if target_mb < MIN_TARGET_MB or target_mb > MAX_TARGET_MB:
+        return await callback.answer(
+            f"Size sima {MIN_TARGET_MB} MB theke {format_size_mb(MAX_TARGET_MB)}. Abar likhun.",
+            show_alert=True)
+    if float(target_mb).is_integer():
+        target_mb = int(target_mb)
+    await start_job(client, callback, "custom", message_id,
+                    {"custom_resolution": resolution,
+                     "custom_target_mb": target_mb})
+
+@app.on_message(filters.text & ~filters.command(
+    ["start", "addchannel", "delchannel", "channels", "stats",
+     "admin", "broadcast"]))
+async def handle_custom_size_text(client, message: Message):
+    """Customize-e nijer size lekhar opekkha thakle ei text-i size."""
+    if not message.from_user:
+        return
+    user_id = message.from_user.id
+    chat_id = message.chat.id
+    job = None
+    for item in load_jobs():
+        if (int(item["user_id"]) == int(user_id)
+                and int(item["chat_id"]) == int(chat_id)
+                and item.get("awaiting_custom_size")):
+            job = item
+            break
+    if job is None:
+        return
+    resolution = job.get("custom_resolution") or 0
+    message_id = job["message_id"]
+    parsed = parse_custom_size(message.text)
+    target_mb = None
+    if parsed and parsed[1]:
+        target_mb = size_to_mb(parsed[0], parsed[1])
+    if parsed and not parsed[1]:
+        # Shudhu songkhya: MB na GB bujha jay na, button diye jiggesh
+        value = parsed[0]
+        value_text = f"{value:g}"
+        value_code = value_text.replace(".", "p")
+        return await message.reply_text(card("Customize", [
+            f"🤔 <b>{value_text}</b> — MB na GB?",
+            "Button chepe bachun, tarpor kaj shuru hobe.",
+        ], footer="MB/GB likhe dile sorasori nebo"),
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton(f"{value_text} MB",
+                                      callback_data=f"custunit_mb_{value_code}_{resolution}_{message_id}"),
+                 InlineKeyboardButton(f"{value_text} GB",
+                                      callback_data=f"custunit_gb_{value_code}_{resolution}_{message_id}")],
+                [InlineKeyboardButton("⬅️ Back", callback_data=f"custsizeback_{resolution}_{message_id}"),
+                 InlineKeyboardButton("❌ Cancel", callback_data=f"cancel_task_{message_id}")],
+            ]))
+    if target_mb is None or target_mb < MIN_TARGET_MB or target_mb > MAX_TARGET_MB:
+        return await message.reply_text(card("Customize", [
+            "⚠️ Size-ta bujhte parini, ba simar baire.",
+            f"✏️ {MIN_TARGET_MB} MB theke {format_size_mb(MAX_TARGET_MB)}-er moddhe likhun — jemon <code>200 MB</code> ba <code>1.5 GB</code>.",
+        ], footer="Abar size likhun, ba Back chapen"),
+            reply_markup=custom_size_prompt_markup(message_id, resolution))
+    if float(target_mb).is_integer():
+        target_mb = int(target_mb)
+
+    status_holder = {}
+    async def edit_status(text):
+        if "msg" not in status_holder:
+            status_holder["msg"] = await message.reply_text(text)
+        else:
+            await status_holder["msg"].edit_text(text)
+        return status_holder["msg"]
+
+    async def answer(text, alert=False):
+        await message.reply_text(card("Customize", [f"⚠️ {html.escape(str(text))}"]))
+
+    await start_job_common(client, user_id, chat_id, "custom", message_id,
+                           {"custom_resolution": resolution,
+                            "custom_target_mb": target_mb},
+                           edit_status, answer)
 
 @app.on_callback_query(filters.regex("^cancel_task"))
 async def cancel_callback(client, callback: CallbackQuery):
@@ -1296,7 +1530,8 @@ async def cancel_callback(client, callback: CallbackQuery):
         user_data.pop(user_id, None)
     await callback.message.edit_text(card("Cancelled", [
         "❌ Task cancelled.",
-        "🧹 Temporary data cleared."]))
+        "🧹 Temporary data cleared."]),
+        reply_markup=home_markup(user_id))
 
 @app.on_callback_query(filters.regex("set_thumb"))
 async def set_thumb_btn(client, callback: CallbackQuery):
