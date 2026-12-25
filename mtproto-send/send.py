@@ -73,14 +73,14 @@ async def main():
         _state = {"last": 0.0, "pct": -1, "start": time.time()}
 
         async def progress(done, total):
-            # Loading message-e asol upload ogrogoti; 3s por por edit,
-            # edit fail hole upload thambe na.
+            # Loading message-e asol upload ogrogoti; proti 1s-e asol
+            # mapano Speed/ETA update, edit fail hole upload thambe na.
             loading_id = job.get("loading_message_id")
             if not loading_id or not total:
                 return
             now = time.time()
             pct = int(done * 100 / total)
-            if now - _state["last"] < 3 or pct == _state["pct"]:
+            if now - _state["last"] < 1 or pct == _state["pct"]:
                 return
             _state["last"] = now
             _state["pct"] = pct
