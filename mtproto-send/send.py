@@ -33,6 +33,11 @@ async def main():
         no_updates=True,
         parse_mode=enums.ParseMode.HTML,
     )
+    try:
+        import tgcrypto  # noqa: F401
+        print("tgcrypto: yes", file=sys.stderr)
+    except Exception:
+        print("tgcrypto: MISSING (upload slow hobe)", file=sys.stderr)
     await app.start()
     try:
         common = {
@@ -62,6 +67,13 @@ async def main():
                 thumb=thumb,
                 **common,
             )
+        # Loading message video/audio asar porei muchbe, age noy.
+        loading_id = job.get("loading_message_id")
+        if loading_id:
+            try:
+                await app.delete_messages(int(job["chat_id"]), int(loading_id))
+            except Exception:
+                pass
         print(json.dumps({"ok": True, "message_id": msg.id}))
     finally:
         await app.stop()
