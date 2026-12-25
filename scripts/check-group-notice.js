@@ -90,7 +90,7 @@ const noSleep = async () => {};
     assert.ok(priv.length >= 1, 'notice reached owner private chat');
     assert.strictEqual(priv[0].body.parse_mode, 'HTML', 'HTML fallback keeps clickable tag');
     assert.ok(priv[0].body.reply_markup?.inline_keyboard?.length, 'approval buttons present');
-    assert.ok(/Activate/.test(JSON.stringify(priv[0].body.reply_markup)), 'Activate button present');
+    assert.ok(/Active/.test(JSON.stringify(priv[0].body.reply_markup)) && /Deactive/.test(JSON.stringify(priv[0].body.reply_markup)), 'Active/Deactive button present');
 
     console.log('check-group-notice: OK');
 })().catch(e => { console.error(e); process.exit(1); });

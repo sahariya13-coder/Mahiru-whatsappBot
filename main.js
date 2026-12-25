@@ -1148,58 +1148,134 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
         }
 
 
-        // Owner can activate/deactivate a group directly, or by replying to its activation notice.
-        if (/^(active|activate|deactivate|inactive|অ্যাক্টিভ|ডিঅ্যাক্টিভ)$/i.test(rawText.trim())) {
-            const replyContext = unwrappedMessage?.extendedTextMessage?.contextInfo || {};
-            const quotedNoticeId = replyContext.stanzaId || '';
-            const action = /^(deactivate|inactive|ডিঅ্যাক্টিভ)$/i.test(rawText.trim()) ? 'deactivate' : 'activate';
-            const configuredOwner = message.key.fromMe ||
-                await isOwnerOrSudo.isBotOwner(senderId, sock, chatId, message);
-
-            if (isGroup && configuredOwner) {
-                groupAccess.setActive(chatId, action === 'activate');
-                await sock.sendMessage(chatId, {
-                    text: action === 'activate'
-                        ? '✅ *এই গ্রুপ Active করা হয়েছে!*\n\n🆔 Group ID: ' + chatId
-                        : '⏸️ *এই গ্রুপ Deactivate করা হয়েছে।*\n\n🆔 Group ID: ' + chatId
-                }, { quoted: message });
-                return;
-            }
-
-            if (!isGroup && configuredOwner && quotedNoticeId) {
-                const pendingGroupId = groupAccess.getPendingReply(quotedNoticeId);
-                if (pendingGroupId) {
-                    groupAccess.setActive(pendingGroupId, action === 'activate');
-                    groupAccess.clearPendingReply(quotedNoticeId);
-
-                    // Notify the target group after the owner changes its activation state from the inbox.
-                    try {
-                        let targetGroupName = '';
-                        try {
-                            const metadata = await sock.groupMetadata(pendingGroupId);
-                            targetGroupName = String(metadata?.subject || '').trim();
-                        } catch (metadataError) {
-                            console.error('[GROUP ACCESS] Could not read group name for activation notice:', metadataError?.message || metadataError);
+        // Group-add notice control (Msk 2026-12-25): card-er button
+        // (Active/Deactive/Delete) chaple-o, notice quote kore
+        // Active/Deactive/Delete likhleo eki kaj. Age word list-e
+        // "deactive"/"delete" chilo na bole owner-er lekha-te bot
+        // sara dito na. Shudhu owner/sudo parbe; owner-er nijer
+        // self chat-eo cholbe (fromMe).
+        {
+            const groupNotice = require('./lib/groupNotice');
+            const noticeBtn = groupNotice.parseButtonId(rawText.trim()) ||
+                groupNotice.parseButtonId(interactiveCommand);
+            const noticeWord = noticeBtn ? '' : groupNotice.parseActionWord(rawText);
+            if (noticeBtn || noticeWord) {
+                const replyContext = unwrappedMessage?.extendedTextMessage?.contextInfo ||
+                    unwrappedMessage?.interactiveResponseMessage?.contextInfo ||
+                    unwrappedMessage?.buttonsResponseMessage?.contextInfo ||
+                    unwrappedMessage?.templateButtonReplyMessage?.contextInfo || {};
+                const quotedNoticeId = replyContext.stanzaId || '';
+                const noticeMeta = quotedNoticeId ? groupAccess.getPendingNotice(quotedNoticeId) : null;
+                const targetGroupId = noticeBtn?.groupId || noticeMeta?.groupId || (isGroup ? chatId : '');
+                // Inbox-e quote chara shudhu "active" lekha sadharon
+                // kotha hote pare — notice quote na hole hat debe na.
+                const isNoticeControl = Boolean(noticeBtn || noticeMeta || isGroup);
+                if (isNoticeControl) {
+                    const privileged = Boolean(message.key.fromMe || senderIsOwnerOrSudo);
+                    if (!privileged) {
+                        if (noticeBtn || noticeMeta) {
+                            await sock.sendMessage(chatId, {
+                                text: '🔒 শুধু Bot Owner/Sudo এই button ব্যবহার করতে পারবে।'
+                            }, { quoted: message });
+                            return;
                         }
-
-                        const groupStatusText = action === 'activate'
-                            ? '✅ *MAHIRU BOT এই গ্রুপে Active করা হয়েছে!*\n\n🤖 এখন থেকে গ্রুপে Mahiru ব্যবহার করতে পারবেন।\n📛 Group: ' + (targetGroupName || 'নাম পাওয়া যায়নি') + '\n🆔 Group ID: ' + pendingGroupId
-                            : '⏸️ *MAHIRU BOT এই গ্রুপে Deactivate করা হয়েছে।*\n\n📛 Group: ' + (targetGroupName || 'নাম পাওয়া যায়নি') + '\n🆔 Group ID: ' + pendingGroupId;
-
-                        await sock.sendMessage(pendingGroupId, { text: groupStatusText });
-                        console.log('[GROUP ACCESS] Activation status notice sent to group:', pendingGroupId, action);
-                    } catch (groupNoticeError) {
-                        console.error('[GROUP ACCESS] Could not send activation status notice to group:', pendingGroupId, groupNoticeError?.message || groupNoticeError);
+                        // Group-e sadharon member "active" likhle
+                        // ager motoi sadharon poth-e jabe.
+                    } else if (!targetGroupId || !targetGroupId.endsWith('@g.us')) {
+                        await sock.sendMessage(chatId, {
+                            text: '⚠️ কোন group সেটা এই notice থেকে চিনতে পারলাম না। নতুন notice-এর button ব্যবহার করুন।'
+                        }, { quoted: message });
+                        return;
+                    } else {
+                        const action = noticeBtn?.action || noticeWord;
+                        let targetGroupName = groupNotice.cleanGroupName(noticeMeta?.groupName, '');
+                        if (!targetGroupName) {
+                            const resolved = await groupNotice.resolveGroupName(sock, targetGroupId, '', { attempts: 3 });
+                            targetGroupName = resolved.name;
+                        }
+                        let resultLine = '';
+                        let leaveAfter = false;
+                        if (action === 'delete') {
+                            groupAccess.setActive(targetGroupId, false);
+                            resultLine = '🗑️ *Group Delete করা হয়েছে* — Mahiru এই group থেকে leave করছে।';
+                            leaveAfter = true;
+                        } else {
+                            const wantActive = action === 'active';
+                            groupAccess.setActive(targetGroupId, wantActive);
+                            const nowActive = groupAccess.isActive(targetGroupId);
+                            resultLine = nowActive === wantActive
+                                ? (wantActive ? '✅ *Group Active করা হয়েছে!*' : '⏸️ *Group Deactive করা হয়েছে।*')
+                                : '❌ Group-এর অবস্থা বদলানো যায়নি, আবার try করুন।';
+                            // Inbox theke bodlale group-eo janiye dao.
+                            if (chatId !== targetGroupId && nowActive === wantActive) {
+                                try {
+                                    await sock.sendMessage(targetGroupId, {
+                                        text: wantActive
+                                            ? '✅ *MAHIRU BOT এই গ্রুপে Active করা হয়েছে!*\n\n🤖 এখন থেকে গ্রুপে Mahiru ব্যবহার করতে পারবেন।\n📛 Group: ' + targetGroupName
+                                            : '⏸️ *MAHIRU BOT এই গ্রুপে Deactive করা হয়েছে।*\n\n📛 Group: ' + targetGroupName
+                                    });
+                                } catch (groupNoticeError) {
+                                    console.error('[GROUP ACCESS] Could not send activation status notice to group:', targetGroupId, groupNoticeError?.message || groupNoticeError);
+                                }
+                            }
+                        }
+                        const cardInfo = {
+                            groupId: targetGroupId,
+                            groupName: targetGroupName,
+                            adderTag: noticeMeta?.adderTag || '',
+                            ownerTag: noticeMeta?.ownerTag || OWNER_CONTACT_TAG,
+                            timeText: noticeMeta?.timeText || formatDhaka(),
+                            active: action === 'active',
+                            decided: true,
+                            selected: action,
+                            choiceTag: groupNotice.ACTIONS[action].tag,
+                            resultLine,
+                            mentions: noticeMeta?.mentions || [],
+                        };
+                        let edited = false;
+                        if (noticeBtn && quotedNoticeId) {
+                            try {
+                                await groupNotice.editGroupNoticeCard(sock, chatId,
+                                    { id: quotedNoticeId, participant: replyContext.participant }, cardInfo);
+                                edited = true;
+                            } catch (editError) {
+                                console.error('[GROUP ACCESS] Notice card edit failed:', editError?.message || editError);
+                            }
+                        }
+                        if (!edited) {
+                            await sock.sendMessage(chatId, {
+                                text: resultLine + '\n\n📛 Group: ' + targetGroupName,
+                                ...(cardInfo.mentions.length ? { mentions: cardInfo.mentions } : {}),
+                                linkPreview: null
+                            }, { quoted: message });
+                            // Quote path-eo asol card-ta ek-i obostha
+                            // dekhabe (meta-te card-er chat/key thakle).
+                            if (noticeMeta?.chatId && quotedNoticeId) {
+                                try {
+                                    await groupNotice.editGroupNoticeCard(sock, noticeMeta.chatId,
+                                        { id: quotedNoticeId }, cardInfo);
+                                } catch {}
+                            }
+                        }
+                        if (quotedNoticeId && action !== 'delete') {
+                            groupAccess.setPendingReply(quotedNoticeId, targetGroupId, {
+                                ...noticeMeta, chatId: noticeMeta?.chatId || chatId,
+                                groupName: targetGroupName, selected: action,
+                            });
+                        }
+                        if (leaveAfter) {
+                            try { await sock.groupLeave(targetGroupId); }
+                            catch (leaveError) {
+                                console.error('[GROUP ACCESS] Could not leave group:', targetGroupId, leaveError?.message || leaveError);
+                                await sock.sendMessage(chatId, {
+                                    text: '❌ Group থেকে Leave করা যায়নি। Bot-এর group connection পরীক্ষা করুন।'
+                                }, { quoted: message });
+                            }
+                            try { groupAccess.resetGroupNotices(targetGroupId); } catch {}
+                        }
+                        console.log('[GROUP ACCESS] Notice control:', targetGroupId, action, noticeBtn ? 'button' : 'quote');
+                        return;
                     }
-
-                    const ownerMention = await ownerMentionTag(sock, { chatId }).catch(() => ({ tag: OWNER_CONTACT_TAG, mentions: [] }));
-                    await sock.sendMessage(chatId, {
-                        text: action === 'activate'
-                            ? '✅ *Group Active করা হয়েছে!*\n\n🆔 Group ID: ' + pendingGroupId + (ownerMention.tag ? '\n👤 Bot Owner: ' + ownerMention.tag : '')
-                            : '⏸️ *Group Deactivate করা হয়েছে।*\n\n🆔 Group ID: ' + pendingGroupId + (ownerMention.tag ? '\n👤 Bot Owner: ' + ownerMention.tag : ''),
-                        ...(ownerMention.mentions?.length ? { mentions: ownerMention.mentions } : {})
-                    }, { quoted: message });
-                    return;
                 }
             }
         }
@@ -1373,29 +1449,24 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                         if (ownerJid) {
                             groupActivationTriggerNoticeInFlight.add(chatId);
                             try {
-                                let groupName = 'Unknown group';
-                                try {
-                                    const metadata = await sock.groupMetadata(chatId);
-                                    groupName = metadata?.subject || groupName;
-                                } catch {}
+                                const groupNoticeLib = require('./lib/groupNotice');
+                                const resolvedName = await groupNoticeLib.resolveGroupName(sock, chatId, '', { attempts: 3 });
+                                const groupName = resolvedName.name;
                                 const senderInfo = await formatUserLabel(sock, senderId, { chatId, message }).catch(() => null);
                                 const senderName = senderInfo ? senderInfo.tag : (message.pushName || 'Unknown');
                                 const triggerLabel = isBotMentioned ? 'Mahiru-কে Mention' : 'Command';
-                                const notice = await sock.sendMessage(ownerJid, {
-                                    text: [
-                                        '🔔 *Inactive Group Activation Reminder*',
-                                        '',
-                                        `📛 *Group Name:* ${groupName}`,
-                                        `👤 Triggered by: ${senderName}`,
-                                        `⚡ কারণ: ${triggerLabel}`,
-                                        '',
-                                        '↩️ এই নোটিশে Reply করে *Active* লিখলে গ্রুপ চালু হবে।',
-                                        '🛠️ বিকল্প: Telegram control bot থেকে Activate করো'
-                                    ].join('\n'),
-                                    ...(senderInfo ? { mentions: senderInfo.mentions } : {}),
-                                    linkPreview: null
+                                const notice = await groupNoticeLib.sendGroupNoticeCard(sock, ownerJid, {
+                                    groupId: chatId, groupName, adderTag: senderName,
+                                    ownerTag: OWNER_CONTACT_TAG, timeText: formatDhaka(),
+                                    active: false, decided: groupAccess.hasDecision(chatId),
+                                    mentions: senderInfo?.mentions || [],
+                                    resultLine: `⚡ কারণ: ${triggerLabel} — button চাপুন, বা এই নোটিশে Reply করে *Active* / *Deactive* / *Delete* লিখুন।`,
                                 });
-                                if (notice?.key?.id) groupAccess.setPendingReply(notice.key.id, chatId);
+                                if (notice?.key?.id) groupAccess.setPendingReply(notice.key.id, chatId, {
+                                    chatId: ownerJid, groupName, adderTag: senderName,
+                                    ownerTag: OWNER_CONTACT_TAG, timeText: formatDhaka(),
+                                    mentions: senderInfo?.mentions || [],
+                                });
                                 groupAccess.markTriggerNoticeSent(chatId);
                                 console.log('[GROUP ACCESS] Owner activation reminder sent:', chatId);
                             } catch (noticeError) {
@@ -3916,24 +3987,20 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
             });
 
             if (botWasAdded) {
-                let groupName = String(eventGroupName || '').trim();
-                let memberCount = source === 'groups.upsert' && Array.isArray(participants) ? participants.length : 0;
-                // groupMetadata can throw 'forbidden' right after joining
-                // (join propagation lag, Msk 2026-12-13 06:48). Retry with
-                // backoff, then fall back gracefully: the Telegram notice
-                // must still send. Warn only — no MAHIRU ERROR REPORT.
-                for (let attempt = 1; attempt <= 3; attempt++) {
-                    try {
-                        const metadata = await sock.groupMetadata(id);
-                        groupName = String(metadata?.subject || groupName || '').trim();
-                        if (Array.isArray(metadata?.participants)) memberCount = metadata.participants.length;
-                        break;
-                    } catch (metadataError) {
-                        console.warn('[GROUP ACCESS] Could not read new group metadata (attempt ' + attempt + '):', metadataError?.message || metadataError);
-                        if (attempt < 3) await waitForGroupUpdate(attempt * 1500);
-                    }
-                }
-                if (!groupName) groupName = 'নতুন Group';
+                // Asol group name: event/metadata subject ".." type
+                // placeholder hole setake name dhore theme jawa jabe
+                // na (Msk 2026-12-25 screenshot-e Group Name: "..").
+                // Metadata barbar fetch kore asol name boshe.
+                const groupNoticeLib = require('./lib/groupNotice');
+                const resolvedName = await groupNoticeLib.resolveGroupName(sock, id, eventGroupName, {
+                    wait: waitForGroupUpdate,
+                    onError: (metadataError, attempt) => console.warn(
+                        '[GROUP ACCESS] Could not read new group metadata (attempt ' + attempt + '):',
+                        metadataError?.message || metadataError),
+                });
+                const groupName = resolvedName.name;
+                let memberCount = resolvedName.memberCount ||
+                    (source === 'groups.upsert' && Array.isArray(participants) ? participants.length : 0);
 
                 // Adder label: WhatsApp notices tag them (@Name + mentions),
                 // Telegram shows name + wa.me link. Never raw LID/ID/number
@@ -3962,25 +4029,42 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
                 }
 
                 // The group notice and owner notice are independent: one failure must not block the other.
+                // Duto card-ei bhitore asol row button (Active/
+                // Deactive/Delete, Msk 2026-12-25); shudhu owner/sudo
+                // chapte parbe, chaple ek-i message edit hobe.
+                const noticeCardInfo = {
+                    groupId: id,
+                    groupName,
+                    adderTag,
+                    ownerTag: ownerMention.tag || '',
+                    timeText: formatDhaka(),
+                    active: groupAccess.isActive(id),
+                    decided: groupAccess.hasDecision(id),
+                    mentions: noticeMentions,
+                };
+                const noticeMeta = {
+                    chatId: '', groupName, adderTag,
+                    ownerTag: ownerMention.tag || '',
+                    timeText: noticeCardInfo.timeText,
+                    mentions: noticeMentions,
+                };
                 if (!groupAccess.hasGroupNoticeSent(id) && !groupPublicNoticeInFlight.has(id)) {
                     groupPublicNoticeInFlight.add(id);
                     try {
-                        const sent = await sendGroupNoticeWithRetry(sock, id, {
-                            text: [
-                                '⏸️ *MAHIRU BOT নতুন GROUP-এ ADD হয়েছে*',
-                                '',
-                                `📛 *Group Name:* ${groupName}`,
-                                `👤 *যিনি Add করেছেন:* ${adderTag}`,
-                                `📌 *Status:* ${groupAccess.isActive(id) ? 'আগে থেকেই Active' : 'Pending — এখনো Active নয়'}`,
-                                ownerMention.tag ? `👑 *Bot Owner:* ${ownerMention.tag}` : '',
-                                `⏰ *সময়:* ${formatDhaka()}`,
-                                '',
-                                '🔒 গ্রুপটি Active করতে হলে Bot Owner-এর সাথে যোগাযোগ করুন।'
-                            ].filter(Boolean).join('\n'),
-                            ...(noticeMentions.length ? { mentions: noticeMentions } : {}),
-                            linkPreview: null
-                        });
-                        if (sent) {
+                        let sent = null;
+                        for (let attempt = 1; attempt <= 3 && !sent?.key?.id; attempt++) {
+                            try {
+                                if (attempt === 1) await waitForGroupUpdate(900);
+                                sent = await groupNoticeLib.sendGroupNoticeCard(sock, id, noticeCardInfo);
+                            } catch (error) {
+                                console.error('[GROUP ACCESS] Group activation notice attempt failed:', {
+                                    groupId: id, attempt, error: error?.message || String(error)
+                                });
+                                if (attempt < 3) await waitForGroupUpdate(1200);
+                            }
+                        }
+                        if (sent?.key?.id) {
+                            groupAccess.setPendingReply(sent.key.id, id, { ...noticeMeta, chatId: id });
                             groupAccess.markGroupNoticeSent(id);
                             console.log('[GROUP ACCESS] Initial activation notice sent in group:', id);
                         }
@@ -4000,21 +4084,7 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
                             let lastError;
                             for (let attempt = 1; attempt <= 3; attempt++) {
                                 try {
-                                    notice = await sock.sendMessage(ownerJid, {
-                                        text: [
-                                            '🟢 *MAHIRU BOT নতুন GROUP-এ ADD হয়েছে*',
-                                            '',
-                                            `📛 *Group Name:* ${groupName}`,
-                                            `👤 *যিনি Add করেছেন:* ${adderTag}`,
-                                            `📌 *Status:* ${groupAccess.isActive(id) ? 'আগে থেকেই Active' : 'Pending — এখনো Active নয়'}`,
-                                            ownerMention.tag ? `👑 *Bot Owner:* ${ownerMention.tag}` : '',
-                                            `⏰ *সময়:* ${formatDhaka()}`,
-                                            '',
-                                            '🔒 গ্রুপটি Active করতে হলে Bot Owner-এর সাথে যোগাযোগ করুন।'
-                                        ].filter(Boolean).join('\n'),
-                                        ...(noticeMentions.length ? { mentions: noticeMentions } : {}),
-                                        linkPreview: null
-                                    });
+                                    notice = await groupNoticeLib.sendGroupNoticeCard(sock, ownerJid, noticeCardInfo);
                                     break;
                                 } catch (error) {
                                     lastError = error;
@@ -4029,9 +4099,10 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
                             }
 
                             if (notice?.key?.id) {
-                                // Keep the owner notice linked to this group so replying "Active"
-                                // or "Deactivate" in the owner's inbox updates the correct group.
-                                groupAccess.setPendingReply(notice.key.id, id);
+                                // Notice-er songe group porichoy save: button chaple ba
+                                // quote kore Active/Deactive/Delete likhle (self chat-eo,
+                                // restart-er poreo) thik group-ei kaj hobe.
+                                groupAccess.setPendingReply(notice.key.id, id, { ...noticeMeta, chatId: ownerJid });
                                 groupAccess.markNoticeSent(id);
                                 console.log('[GROUP ACCESS] Owner notified about bot being added:', id);
                             } else if (lastError) {
@@ -4078,7 +4149,7 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
                 } catch (metadataError) {
                     console.warn('[GROUP ACCESS] Could not read removed group name:', metadataError?.message || metadataError);
                 }
-                if (!groupName) groupName = 'নাম পাওয়া যায়নি';
+                groupName = require('./lib/groupNotice').cleanGroupName(groupName);
                 const remover = author ? await formatUserLabel(sock, author, { chatId: id }).catch(() => null) : null;
                 await notifyOwner(sock,
                     '🚪 *MAHIRU BOT GROUP থেকে REMOVE হয়েছে*\n\n' +
