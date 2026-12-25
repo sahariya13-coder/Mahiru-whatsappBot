@@ -40,8 +40,8 @@ def loading_text(title, done, total, speed):
     ]
     if speed > 0:
         lines.append("⚡ Speed: %s/s" % human(speed))
-        if total > done:
-            lines.append("⏳ ETA: %ds" % int((total - done) / speed + 0.999))
+        eta = int((total - done) / speed + 0.999) if total > done else 0
+        lines.append("⏳ ETA: %ds" % eta)
     lines.append("Mahiru Shiina")
     return "\n".join(lines)
 
@@ -84,13 +84,22 @@ async def main():
                 return
             _state["last"] = now
             _state["pct"] = pct
-            speed = done / max(1.0, now - _state["start"])
+            speed = done / max(0.2, now - _state["start"])
+            text = loading_text(job.get("title"), done, total, speed)
+            # Loading thumbnail chobi + caption; caption edit-i asol poth,
+            # text edit chobir message-e fail kore. Fail log-e thakbe.
             try:
-                await app.edit_message_text(
-                    int(job["chat_id"]), int(loading_id),
-                    loading_text(job.get("title"), done, total, speed))
-            except Exception:
-                pass
+                await app.edit_message_caption(
+                    int(job["chat_id"]), int(loading_id), caption=text)
+            except Exception as e1:
+                try:
+                    await app.edit_message_text(
+                        int(job["chat_id"]), int(loading_id), text)
+                except Exception:
+                    if not _state.get("logged"):
+                        _state["logged"] = True
+                        print("loading edit fail: %s" % str(e1)[:200],
+                              file=sys.stderr)
 
         common = {
             "chat_id": int(job["chat_id"]),

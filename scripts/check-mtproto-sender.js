@@ -46,4 +46,13 @@ assert.ok(lt.includes('⏳ ETA: 8s'), lt);
 assert.ok(py.includes('progress=progress'));
 assert.ok(py.includes('⚡ Speed:'));
 
+// loading thumbnail chobi + caption: caption edit asol poth, text edit
+// chobir message-e fail kore; fail log-e, thumbnail-soho fallback loading
+const js = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mtprotoSender.js'), 'utf8');
+assert.ok(js.includes("botApi('editMessageCaption'"), 'caption edit nai');
+assert.ok(js.includes("botApi('sendPhoto'"), 'thumbnail fallback nai');
+assert.ok(js.includes('loading edit fail'), 'edit fail log nai');
+assert.ok(py.includes('edit_message_caption'), 'py caption edit nai');
+assert.ok(!lt.includes('▬') && !lt.includes('--:--'), lt);
+
 console.log('check-mtproto-sender PASS');
