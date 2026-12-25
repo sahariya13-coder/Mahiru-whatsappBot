@@ -12,8 +12,38 @@ BOT_TOKEN = @Mahiru_shiina1Bot token) and are never printed.
 """
 import asyncio
 import json
+import time
 import os
 import sys
+
+
+
+def human(n):
+    n = float(n or 0)
+    if n >= 1073741824:
+        return "%.2f GB" % (n / 1073741824)
+    if n >= 1048576:
+        return "%.1f MB" % (n / 1048576)
+    if n >= 1024:
+        return "%.1f KB" % (n / 1024)
+    return "%d B" % n
+
+
+def loading_text(title, done, total, speed):
+    pct = min(100.0, done * 100.0 / total) if total else 0.0
+    filled = int(round(pct / 10))
+    bar = "■" * filled + "□" * (10 - filled)
+    lines = [
+        "📤 Uploading" + (": " + str(title)[:80] if title else ""),
+        "[%s] %.2f%%" % (bar, pct),
+        "📦 Size: %s / %s" % (human(done), human(total)),
+    ]
+    if speed > 0:
+        lines.append("⚡ Speed: %s/s" % human(speed))
+        if total > done:
+            lines.append("⏳ ETA: %ds" % int((total - done) / speed + 0.999))
+    lines.append("Mahiru Shiina")
+    return "\n".join(lines)
 
 
 async def main():
@@ -40,6 +70,28 @@ async def main():
         print("tgcrypto: MISSING (upload slow hobe)", file=sys.stderr)
     await app.start()
     try:
+        _state = {"last": 0.0, "pct": -1, "start": time.time()}
+
+        async def progress(done, total):
+            # Loading message-e asol upload ogrogoti; 3s por por edit,
+            # edit fail hole upload thambe na.
+            loading_id = job.get("loading_message_id")
+            if not loading_id or not total:
+                return
+            now = time.time()
+            pct = int(done * 100 / total)
+            if now - _state["last"] < 3 or pct == _state["pct"]:
+                return
+            _state["last"] = now
+            _state["pct"] = pct
+            speed = done / max(1.0, now - _state["start"])
+            try:
+                await app.edit_message_text(
+                    int(job["chat_id"]), int(loading_id),
+                    loading_text(job.get("title"), done, total, speed))
+            except Exception:
+                pass
+
         common = {
             "chat_id": int(job["chat_id"]),
             "caption": job.get("caption") or None,
@@ -56,6 +108,7 @@ async def main():
                 height=int(job.get("height") or 0) or None,
                 thumb=thumb,
                 supports_streaming=True,
+                progress=progress,
                 **common,
             )
         else:
@@ -65,6 +118,7 @@ async def main():
                 title=job.get("title") or None,
                 performer=job.get("performer") or None,
                 thumb=thumb,
+                progress=progress,
                 **common,
             )
         # Loading message video/audio asar porei muchbe, age noy.
