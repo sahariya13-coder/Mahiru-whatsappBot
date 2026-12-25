@@ -15,25 +15,6 @@ async function isOwnerMessage(senderId, message, sock, chatId) {
     } catch { return false; }
 }
 
-async function sendBundleToTelegram(bundle, header) {
-    const token = String(process.env.BACKUP_TG_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '').trim();
-    const chatId = require('../lib/mainTransfer').effectiveOwnerChatId(process.env.BACKUP_TG_CHAT_ID || process.env.TELEGRAM_CHAT_ID);
-    if (!token || !chatId) throw new Error('Telegram backup token/chat env set নাই');
-    const form = new FormData();
-    form.append('chat_id', chatId);
-    form.append('caption',
-        '🔐 Mahiru encrypted session transfer bundle\n' +
-        `Files: ${header.fileCount} | Size: ${(bundle.length / 1024 / 1024).toFixed(2)} MB\n` +
-        'Import শেষ হলে এই message auto-delete হবে. Key এখানে নাই.');
-    form.append('document', new Blob([bundle], { type: 'application/octet-stream' }),
-        `Mahiru-Transfer-${new Date().toISOString().slice(0, 10)}.bin`);
-    const res = await fetch(`https://api.telegram.org/bot${token}/sendDocument`, { method: 'POST', body: form });
-    const data = await res.json().catch(() => null);
-    const doc = data?.result?.document;
-    if (!res.ok || !doc?.file_id) throw new Error('Telegram-এ bundle পাঠানো fail: HTTP ' + res.status);
-    return { fileId: doc.file_id, messageId: data.result.message_id, chatId };
-}
-
 async function handleTransferMessage(sock, message, chatId, senderId, rawText) {
     if (sock?.__mahiruBotKind === 'sub') return false;
     const text = String(rawText || '').trim();
@@ -62,7 +43,7 @@ async function handleTransferMessage(sock, message, chatId, senderId, rawText) {
         loading = await startLoading(sock, chatId, { kind: 'Transfer Bundle', icon: '🔐', quoted: message });
         await loading.set(20);
         const { bundle, key, header } = transfer.createBundle();
-        const sent = await sendBundleToTelegram(bundle, header);
+        const sent = await transfer.uploadBundleToTelegram(bundle, header);
         // Only after the bundle is safely delivered do we stop this host.
         transfer.writeSourceStopMarker(header.bundleId);
         const envBlock =
@@ -71,7 +52,8 @@ async function handleTransferMessage(sock, message, chatId, senderId, rawText) {
                 `MAHIRU_TRANSFER_TG_MESSAGE_ID=${sent.messageId}`;
         await require('../lib/waPairSystem').sendButtons(sock, chatId,
             '✅ *Transfer bundle Telegram-এ পাঠানো হয়েছে*\n' +
-                `Files: ${header.fileCount} | Size: ${(bundle.length / 1024 / 1024).toFixed(2)} MB\n\n` +
+                `Files: ${header.fileCount} | Size: ${(bundle.length / 1024 / 1024).toFixed(2)} MB` +
+                (sent.partCount > 1 ? ` (${sent.partCount} part-এ গেছে)` : '') + '\n\n' +
                 'নিচের Copy Env button চেপে নতুন host (Altare)-এর env-এ বসাও।\n' +
                 'তারপর Altare app deploy/start করো। Import হলে Telegram bundle auto-delete হবে, ' +
                 'তারপর env থেকে এই ৩টা variable মুছে দিও।\n\n' +
