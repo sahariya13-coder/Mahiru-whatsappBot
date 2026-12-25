@@ -107,9 +107,14 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     assert(shop.orderCardText(order).includes('Pending') && shop.orderCardText(order).includes('⏰ Time: 1 মাস'), 'order time nai');
     // Order ID proof-er age buyer-ke na, proof-er pore (Msk 2026-12-16)
     assert(!shop.orderCardText(order).includes(order.id), 'proof-er age order card-e ID geche');
-    assert(shop.orderCardText(order).includes('proof দিলেই Order ID পাইবা'), 'proof-e ID line nai');
+    assert(shop.orderCardText(order).includes('proof দিলেই Order ID পাবে'), 'proof-e ID line nai');
     assert(!shop.invoiceText(order).includes(order.id), 'proof-er age invoice-e ID geche');
     assert(shop.orderCardText(order, { showId: true }).includes(order.id), 'owner view-e ID nai');
+    // Promito Bangla + Delivered/Invoice in-card button (Msk 2026-12-25)
+    const shopSrc = require('fs').readFileSync('commands/shop.js', 'utf8');
+    assert(shopSrc.includes('Proof পেয়েছি, check হচ্ছে'), 'pending promito lekha nai');
+    assert(shopSrc.includes("orderNoticeButtons(order, ['invoice', 'status'])"), 'delivered card-e invoice button nai');
+    assert(!/পাইছি|হইতাছে|কইরা|পাইবা/.test(shopSrc.replace(/\.test\(text\)/g, '')), 'order card-e ancholik lekha roye geche');
     const kbJson = JSON.stringify(shop.orderKeyboard(order));
     assert(kbJson.includes('shop:paid:' + order.id) && kbJson.includes('✅ Payment Approved') && kbJson.includes('🧾 Receipt') && kbJson.includes('📦 Delivery') && kbJson.includes('❌ Cancel Order'), 'owner notice button nai');
     // payment number + proof -> Pending check
@@ -181,12 +186,12 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
       assert.strictEqual(mainSent.filter(c => String(c.text || '').includes('Pending — ' + oMain.id)).length, 1, 'main-e Pending ekbar na');
       try { fs.rmSync(path.join(root, 'data', 'shop.json'), { force: true }); } catch {}
     });
-    assert(shop.orderCardText(proof).includes('proof পাইছি, check হইতাছে'), 'buyer pending card nai');
+    assert(shop.orderCardText(proof).includes('proof পেয়েছি, check হচ্ছে'), 'buyer pending card nai');
     assert(shop.orderCardText(proof).includes('Order — ' + proof.id) && shop.orderCardText(proof).includes('.order ' + proof.id), 'proof-er pore card-e ID nai');
     assert(shop.invoiceText(proof).includes(proof.id), 'proof-er pore invoice-e ID nai');
-    assert(shop.orderTelegramText(proof).includes('Proof: পাইছি'), 'telegram proof card nai');
+    assert(shop.orderTelegramText(proof).includes('Proof: পেয়েছি'), 'telegram proof card nai');
     // WhatsApp proof report + reply mapping (Msk 2026-12-16)
-    assert(shop.orderWhatsappReportText(proof).includes('Reply কইরা'), 'WA proof report reply line nai');
+    assert(shop.orderWhatsappReportText(proof).includes('Reply করে'), 'WA proof report reply line nai');
     shop.setReportReply('REPORTMSG1', proof);
     assert.strictEqual(shop.getReportReply('REPORTMSG1')?.orderId, proof.id, 'report reply mapping nai');
     assert(!shop.getReportReply('NOPE'), 'report reply false mapping');
@@ -321,7 +326,7 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
   assert(shopCmd.includes('buyerOrderIdVisible') && !shopCmd.includes("'💳 *Payment — ' + order.id"), 'Copy card-e proof-er age ID jaitache');
   assert(shopCmd.includes('Order ID ekhanei prothom buyer-ke'), 'proof-e prothom ID comment/path nai');
   assert(main.includes('shopReportReplyHandle'), 'main-e report reply hook nai');
-  assert(shopCmd.includes('Payment নিয়ম save হইছে ✅\\n\\n') && tg.includes('Payment নিয়ম save হয়েছে ✅\\n\\n'), 'payment save preview nai');
+  assert(shopCmd.includes('Payment নিয়ম save হয়েছে ✅\\n\\n') && tg.includes('Payment নিয়ম save হয়েছে ✅\\n\\n'), 'payment save preview nai');
   assert(tg.includes('shop:deliveryskip:') && tg.includes('shop-delivery') && tg.includes('shop:item:delivery:'), 'telegram delivery nai');
   assert(/catalog/.test(read('commands/help.js')) && /invoice/.test(read('commands/help.js')), 'WA Help nai');
   assert(/shop:/.test(read('lib/telegramHelp.js')) && /27\. 🛒/.test(read('lib/telegramHelp.js')), 'TG Help nai');

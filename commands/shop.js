@@ -16,6 +16,27 @@ async function notify(sock, text, kb) {
  * bKash/Nagad number protita alada line-e long press copy,
  * alada Copy card/button nai. Proof age Order ID nai,
  * inbox-only, group button unchanged. */
+// Order notice card-e in-card button (Msk 2026-12-25): Pending/
+// Delivered/Invoice card-e button thakbe, tap-e command cholbe.
+// Relay na thakle/fail hole plain card — khobor hariye na.
+async function sendOrderNoticeCard(sock, chatId, body, buttons, message) {
+  if (buttons?.length && sock?.relayMessage) {
+    try {
+      const cw = require('../lib/channelToWhatsApp');
+      const quotedContext = message?.key ? { stanzaId: message.key.id,
+        participant: message.key.participant || message.key.remoteJid,
+        quotedMessage: message.message } : {};
+      const interactive = cw.buildInteractiveMessage(body, buttons, [], null, { quotedContext });
+      const sent = await cw.sendInteractiveButtons(sock, chatId, interactive);
+      try { require('../lib/mahiruCore').trackBotMessage(sent); } catch {}
+      return sent;
+    } catch (e) { console.error('[SHOP] order notice button fail, plain:', e?.message || e); }
+  }
+  return sock.sendMessage(chatId, { text: body }, message ? { quoted: message } : {});
+}
+const orderNoticeButtons = (o, kinds) => kinds.map(k => k === 'invoice'
+  ? { type: 'reply', text: '🧾 Invoice', id: '.invoice ' + o.id }
+  : { type: 'reply', text: '📋 Order Status', id: '.order ' + o.id });
 async function sendOrderCard(sock, chatId, message, order) {
   const body = shop.orderCardText(order);
   // Order Buttons (Msk 2026-12-16 7:36 PM): Msk customize koira
@@ -140,7 +161,7 @@ async function shopProofHandle(sock, chatId, message, senderId, text, senderCand
       // Proof/receipt-er age admin notice na (Msk 2026-12-17).
       return true;
     }
-    await sock.sendMessage(chatId, { text: '❌ Cancel করার মতো pending order পাই নাই।' }, { quoted: message });
+    await sock.sendMessage(chatId, { text: '❌ Cancel করার মতো pending order পাওয়া যায়নি।' }, { quoted: message });
     return true;
   }
   // Payment Done button tap (Msk 2026-12-17 correction): payment-er
@@ -180,7 +201,7 @@ async function shopProofHandle(sock, chatId, message, senderId, text, senderCand
   // Order ID ekhanei prothom buyer-ke (Msk 2026-12-16: proof-er
   // pore ID, age na) — attachProof-er por proofAt set thakay
   // order card/Copy/invoice-eo ekhon ID dekhbe.
-  await sock.sendMessage(chatId, { text: `⏳ *Pending — ${updated.id}*\n\nProof পাইছি, check হইতাছে।\n• Item: ${updated.itemName}\n• দাম: ${updated.price} টাকা\nStatus: .order ${updated.id}` }, { quoted: message });
+  await sendOrderNoticeCard(sock, chatId, `⏳ *Pending — ${updated.id}*\n\nProof পেয়েছি, check হচ্ছে।\n• Item: ${updated.itemName}\n• দাম: ${updated.price} টাকা`, orderNoticeButtons(updated, ['status']), message);
   // Report shudhu proof-er porei (Msk 2026-12-16): order toirite
   // kono report na. Proof ashle Telegram card + WhatsApp report,
   // WhatsApp report-e reply dile answer buyer-er kache jabe.
@@ -231,7 +252,7 @@ async function shopProofHandle(sock, chatId, message, senderId, text, senderCand
           { type: 'reply', text: '❌ Cancel Order', id: '.order cancel ' + updated.id },
         ];
         const interactive = cw.buildInteractiveMessage(
-          '👑 *Owner Notice — ' + updated.id + '*\nButton tap korlei kaj hobe, shudhu tomar jonno।', btns, [], null, {});
+          '👑 *Owner Notice — ' + updated.id + '*\nButton-এ tap করলেই কাজ হবে, শুধু আপনার জন্য।', btns, [], null, {});
         await cw.sendInteractiveButtons(sock, ownerInbox, interactive);
         console.log('[SHOP] owner inbox button notice:', updated.id);
       }
@@ -279,7 +300,10 @@ async function deliverOrder(sock, order, delivery) {
     await sock.sendMessage(target, { text: `📦 *Delivery${idSuffix}*\n\n${d.text}` }); sentWhat = 'text';
   }
   const done = shop.setOrderStatus(order.id, 'delivered');
-  await sock.sendMessage(order.chatId, { text: `📦 *Order Delivered${idSuffix}*\n• Item: ${order.itemName}` + (shop.buyerOrderIdVisible(order) ? `\nInvoice: .invoice ${order.id}` : '') });
+  await sendOrderNoticeCard(sock, order.chatId,
+    `📦 *Order Delivered${idSuffix}*\n• Item: ${order.itemName}` +
+    (shop.buyerOrderIdVisible(order) ? '\nধন্যবাদ! Invoice দেখতে নিচের button-এ tap করুন।' : ''),
+    shop.buyerOrderIdVisible(order) ? orderNoticeButtons(order, ['invoice', 'status']) : [], null);
   return { order: done, sentWhat };
 }
 
@@ -314,11 +338,11 @@ async function syncBusinessCatalog(sock, indexOrAll, imageBuffer) {
   return results;
 }
 function bizResultsText(results) {
-  if (!results.length) return '🛍️ কোনো Catalog item নাই — আগে item add করো।';
+  if (!results.length) return '🛍️ কোনো Catalog item নেই — আগে item add করো।';
   const ok = results.filter(r => r.ok).length;
   return ['🛍️ *Business Catalog Sync*', '',
     ...results.map(r => r.ok
-      ? `${r.n + 1}. ✅ ${r.item.name} — official catalog-এ ${r.created ? 'add' : 'update'} হইছে${r.product?.reviewStatus?.whatsapp ? ' • Review: ' + r.product.reviewStatus.whatsapp : ''}`
+      ? `${r.n + 1}. ✅ ${r.item.name} — official catalog-এ ${r.created ? 'add' : 'update'} হয়েছে${r.product?.reviewStatus?.whatsapp ? ' • Review: ' + r.product.reviewStatus.whatsapp : ''}`
       : `${r.n + 1}. ❌ ${r.item.name} — ${r.error}`),
     '', `সফল: ${ok}/${results.length}টা`].join('\n');
 }
@@ -395,10 +419,10 @@ async function catalogCommand(sock, chatId, message, senderId, argText, isOwner)
   if (sub === 'trigger' || sub === 'triggers') {
     const [act, ...r2] = rest;
     if (!isOwner) return send('🛒 Trigger word শুধু Bot Owner/Sudo edit করতে পারবে — Telegram control-এও আছে।');
-    if (!act || act === 'list') return send('🔤 *Trigger Word* (এগুলা লিখলেই catalog আসবে)\n\n' + shop.listTriggers().map((w, i) => `${i + 1}. ${w}`).join('\n') + '\n\n.catalog trigger add <লেখা>\n.catalog trigger edit <নম্বর> <নতুন লেখা>\n.catalog trigger del <নম্বর>');
-    if (act === 'add') { const w = shop.addTrigger(r2.join(' ')); return send(w ? `🔤 Trigger add হইছে: *${w}*\nএখন কেউ এইটা লিখলেই catalog আসবে।` : '🔤 লেখাটা দাও — .catalog trigger add paid file'); }
-    if (act === 'edit') { const w = shop.editTrigger(Number(r2[0]) - 1, r2.slice(1).join(' ')); return send(w ? `🔤 Trigger বদলাইছে: *${w}*` : '🔤 হয় নাই — .catalog trigger list দিয়া নম্বর দেখো।'); }
-    if (act === 'del' || act === 'delete') return send(shop.deleteTrigger(Number(r2[0]) - 1) ? '🔤 Trigger delete হইছে।' : '🔤 ওই নম্বর নাই — .catalog trigger list দেখো।');
+    if (!act || act === 'list') return send('🔤 *Trigger Word* (এগুলো লিখলেই catalog আসবে)\n\n' + shop.listTriggers().map((w, i) => `${i + 1}. ${w}`).join('\n') + '\n\n.catalog trigger add <লেখা>\n.catalog trigger edit <নম্বর> <নতুন লেখা>\n.catalog trigger del <নম্বর>');
+    if (act === 'add') { const w = shop.addTrigger(r2.join(' ')); return send(w ? `🔤 Trigger add হয়েছে: *${w}*\nএখন কেউ এটি লিখলেই catalog আসবে।` : '🔤 লেখাটা দাও — .catalog trigger add paid file'); }
+    if (act === 'edit') { const w = shop.editTrigger(Number(r2[0]) - 1, r2.slice(1).join(' ')); return send(w ? `🔤 Trigger বদলেছে: *${w}*` : '🔤 হয়নি — .catalog trigger list দিয়ে নম্বর দেখো।'); }
+    if (act === 'del' || act === 'delete') return send(shop.deleteTrigger(Number(r2[0]) - 1) ? '🔤 Trigger delete হয়েছে।' : '🔤 ওই নম্বর নেই — .catalog trigger list দেখো।');
     return send('🔤 .catalog trigger list / add / edit / del');
   }
   if (sub === 'orderbtn' || sub === 'orderbutton' || sub === 'buttons') {
@@ -407,7 +431,7 @@ async function catalogCommand(sock, chatId, message, senderId, argText, isOwner)
     const listText = () => {
       const list = shop.listOrderButtons();
       const lines = ['🔘 *Order Button* (order card-এর ভিতরে)', '',
-        list.length ? 'ON button order card-এ যাবে:' : 'কোনো button নাই — order card plain যাবে।'];
+        list.length ? 'ON button order card-এ যাবে:' : 'কোনো button নেই — order card plain যাবে।'];
       list.forEach((b, n) => lines.push(`${n + 1}. ${b.on === false ? '🔴 OFF' : '🟢 ON'} ${b.type === 'link' ? '🔗' : '↩️'} ${b.text} → ${b.value}`));
       lines.push('', '.catalog orderbtn add link <button লেখা> | <link>',
         '.catalog orderbtn add reply <button লেখা> | <reply লেখা>',
@@ -419,11 +443,11 @@ async function catalogCommand(sock, chatId, message, senderId, argText, isOwner)
     if (act === 'add') { const ty = (r2[0] || '').toLowerCase();
       const [t, v] = r2.slice(1).join(' ').split('|').map(s => s?.trim());
       const b = shop.addOrderButton(ty, t, v);
-      return send(b ? `🔘 Order Button add হইছে ✅\n${b.type === 'link' ? '🔗' : '↩️'} ${b.text} → ${b.value}` : '🔘 এমনভাবে দাও:\n.catalog orderbtn add link 🌐 Website | https://example.com\n.catalog orderbtn add reply ✅ Payment Done | payment korechi'); }
+      return send(b ? `🔘 Order Button add হয়েছে ✅\n${b.type === 'link' ? '🔗' : '↩️'} ${b.text} → ${b.value}` : '🔘 এমনভাবে দাও:\n.catalog orderbtn add link 🌐 Website | https://example.com\n.catalog orderbtn add reply ✅ Payment Done | payment korechi'); }
     if (act === 'edit') { const [t, v] = r2.slice(1).join(' ').split('|').map(s => s?.trim());
       const b = shop.editOrderButton(Number(r2[0]) - 1, { text: t, value: v });
-      return send(b ? `🔘 Order Button বদলাইছে ✅\n${b.text} → ${b.value}` : '🔘 হয় নাই — .catalog orderbtn list দেখো।'); }
-    if (act === 'del' || act === 'delete') return send(shop.deleteOrderButton(Number(r2[0]) - 1) ? '🔘 Order Button delete হইছে।' : '🔘 ওই নম্বর নাই।');
+      return send(b ? `🔘 Order Button বদলেছে ✅\n${b.text} → ${b.value}` : '🔘 হয়নি — .catalog orderbtn list দেখো।'); }
+    if (act === 'del' || act === 'delete') return send(shop.deleteOrderButton(Number(r2[0]) - 1) ? '🔘 Order Button delete হয়েছে।' : '🔘 ওই নম্বর নেই।');
     if (act === 'on' || act === 'off') { const idx = Number(r2[0]) - 1;
       if (!shop.listOrderButtons()[idx]) return send('🔘 আগে add করো, তারপর ON/OFF।');
       if ((shop.listOrderButtons()[idx].on !== false) !== (act === 'on')) shop.toggleOrderButton(idx);
@@ -436,31 +460,31 @@ async function catalogCommand(sock, chatId, message, senderId, argText, isOwner)
     const listText = () => {
       const manual = shop.listCopyButtons();
       const lines = ['📋 *Catalog Copy Button*', '',
-        manual.length ? 'Manual button order card-এ যাবে:' : 'Manual নাই — Payment নিয়ম থাইকা auto button যাবে।'];
+        manual.length ? 'Manual button order card-এ যাবে:' : 'Manual নেই — Payment নিয়ম থেকে auto button যাবে।'];
       (manual.length ? manual : shop.orderCopyButtons().map(b => ({ text: b.text, copy: b.copyCode, on: true })))
         .forEach((b, n) => lines.push(`${n + 1}. ${b.on === false ? '🔴 OFF' : '🟢 ON'} ${b.text} → ${b.copy}`));
       lines.push('', '.catalog copybtn add <button লেখা> | <copy হবে যেটা>',
         '.catalog copybtn edit <নম্বর> <button লেখা> | <copy হবে যেটা>',
-        '.catalog copybtn on/off/del <নম্বর> • seed (auto থাইকা নাও) • reset (auto-তে ফিরো)',
+        '.catalog copybtn on/off/del <নম্বর> • seed (auto থেকে নাও) • reset (auto-তে ফিরো)',
         '.catalog copybtn diag <PN number> <LID> — eki Copy card PN+LID duijaygay test');
       return lines.join('\n');
     };
     if (!act || act === 'list') return send(listText());
     if (act === 'add') { const [t, c] = arg2.split('|').map(s => s?.trim());
-      const b = shop.addCopyButton(t, c); return send(b ? `📋 Copy Button add হইছে ✅\n${b.text} → ${b.copy}` : '📋 এমনভাবে দাও: .catalog copybtn add 📋 Copy bKash | 01XXXXXXXXX'); }
+      const b = shop.addCopyButton(t, c); return send(b ? `📋 Copy Button add হয়েছে ✅\n${b.text} → ${b.copy}` : '📋 এমনভাবে দাও: .catalog copybtn add 📋 Copy bKash | 01XXXXXXXXX'); }
     if (act === 'edit') { const [t, c] = r2.slice(1).join(' ').split('|').map(s => s?.trim());
       const b = shop.editCopyButton(Number(r2[0]) - 1, { text: t, copy: c });
-      return send(b ? `📋 Copy Button বদলাইছে ✅\n${b.text} → ${b.copy}` : '📋 হয় নাই — .catalog copybtn list দেখো।'); }
-    if (act === 'del' || act === 'delete') return send(shop.deleteCopyButton(Number(r2[0]) - 1) ? '📋 Copy Button delete হইছে।' : '📋 ওই নম্বর নাই।');
+      return send(b ? `📋 Copy Button বদলেছে ✅\n${b.text} → ${b.copy}` : '📋 হয়নি — .catalog copybtn list দেখো।'); }
+    if (act === 'del' || act === 'delete') return send(shop.deleteCopyButton(Number(r2[0]) - 1) ? '📋 Copy Button delete হয়েছে।' : '📋 ওই নম্বর নেই।');
     if (act === 'on' || act === 'off') { const idx = Number(r2[0]) - 1;
       if (!shop.listCopyButtons()[idx]) return send('📋 আগে seed/add করো, তারপর ON/OFF।');
       if ((shop.listCopyButtons()[idx].on !== false) !== (act === 'on')) shop.toggleCopyButton(idx);
       return send(listText()); }
     if (act === 'seed') { const s = shop.seedCopyButtonsFromPayInfo();
-      return send(s.length ? '📋 Auto button manual list-এ আসছে — এখন edit করতে পারবা।\n\n' + listText() : '📋 Payment নিয়মে number নাই, seed হয় নাই।'); }
+      return send(s.length ? '📋 Auto button manual list-এ এসেছে — এখন edit করতে পারবে।\n\n' + listText() : '📋 Payment নিয়মে number নেই, seed হয়নি।'); }
     if (act === 'diag') {
       const r = await require('../lib/waPairSystem').sendCopyDiagnostic(sock, r2[0], r2[1]);
-      return send('📋 *Copy Diagnostic pathano হইছে*\n' +
+      return send('📋 *Copy Diagnostic pathano হয়েছে*\n' +
         r.map(x => `• ${x.kind.toUpperCase()}: ${x.mode}${x.via ? ' (via ' + x.via + ')' : ''}`).join('\n') +
         '\nDuita chat-ei button dekhle tap koira dekho konta copy hoy। Log-e [COPYDIAG] ache।');
     }
@@ -475,12 +499,12 @@ async function catalogCommand(sock, chatId, message, senderId, argText, isOwner)
     const items = shop.listItems();
     const statusText = () => ['🛍️ *Official Business Catalog*', '',
       items.length ? items.map((i, n) => `${n + 1}. ${i.on === false ? '🔴 OFF' : '🟢 ON'} ${i.name} — ${i.price} টাকা\n   ${shop.bizLabel(i)}${i.bizImage ? ' • 🖼️ নিজের ছবি set' : ' • 🖼️ default ছবি'}`).join('\n')
-        : 'কোনো Mahiru Catalog item নাই।',
+        : 'কোনো Mahiru Catalog item নেই।',
       '', '.catalog biz sync — সব item official catalog-এ add/update',
       '.catalog biz sync <নম্বর> — একটা item (ছবিতে reply দিলে ওই ছবিই set+sync)',
-      '.catalog biz image <নম্বর> — ছবিতে reply দিয়া item-এর ছবি set+sync',
+      '.catalog biz image <নম্বর> — ছবিতে reply দিয়ে item-এর ছবি set+sync',
       '.catalog biz list — official catalog-এ এখন যা আছে',
-      '.catalog biz del <নম্বর> — official catalog থাইকা বাদ'].join('\n');
+      '.catalog biz del <নম্বর> — official catalog থেকে বাদ'].join('\n');
     if (!act || act === 'status') return send(statusText());
     if (act === 'list') {
       try {
@@ -488,12 +512,12 @@ async function catalogCommand(sock, chatId, message, senderId, argText, isOwner)
         return send(products.length
           ? '🛍️ *Official Business Catalog* (' + products.length + 'টা)\n\n' + products.map((x, n) => biz.officialLine(x, n)).join('\n')
           : '🛍️ Official catalog খালি — Business account না হইলে, বা কোনো product add না থাকলে এমন দেখায়।\n\n' + statusText());
-      } catch (e) { return send('🛍️ Official catalog আনা যায় নাই: ' + biz.friendlyError(e) + '\n\n' + statusText()); }
+      } catch (e) { return send('🛍️ Official catalog আনা যায়নি: ' + biz.friendlyError(e) + '\n\n' + statusText()); }
     }
     if (act === 'sync' || act === 'image') {
       const all = act === 'sync' && (!r2[0] || /^all$/i.test(r2[0]));
       const n = all ? 'all' : Number(r2[0]) - 1;
-      if (!all && !items[n]) return send('🛍️ এমনভাবে দাও:\n.catalog biz sync — সব item\n.catalog biz sync 1 — একটা item\nছবিতে reply দিয়া .catalog biz image 1 — ছবি set+sync');
+      if (!all && !items[n]) return send('🛍️ এমনভাবে দাও:\n.catalog biz sync — সব item\n.catalog biz sync 1 — একটা item\nছবিতে reply দিয়ে .catalog biz image 1 — ছবি set+sync');
       let img = null;
       const quoted = message.message?.extendedTextMessage?.contextInfo?.quotedMessage;
       const ownMedia = mediaOf(message);
@@ -506,44 +530,44 @@ async function catalogCommand(sock, chatId, message, senderId, argText, isOwner)
           img = buf;
         }
       }
-      if (act === 'image' && !img) return send('🖼️ ছবিতে reply দিয়া লিখো: .catalog biz image ' + (n + 1));
-      await send('🛍️ Business Catalog sync হইতাছে...');
+      if (act === 'image' && !img) return send('🖼️ ছবিতে reply দিয়ে লিখো: .catalog biz image ' + (n + 1));
+      await send('🛍️ Business Catalog sync হচ্ছে...');
       return send(bizResultsText(await syncBusinessCatalog(sock, n, img)));
     }
     if (act === 'del' || act === 'delete') {
       const n = Number(r2[0]) - 1; const item = items[n];
       if (!item) return send('🛍️ .catalog biz del <নম্বর>');
-      if (!item.biz?.productId) return send('🛍️ এই item official catalog-এ sync-ই হয় নাই।');
+      if (!item.biz?.productId) return send('🛍️ এই item official catalog-এ sync হয়নি।');
       try {
         await biz.deleteOfficial(sock, item.biz.productId);
         shop.setItemBizProduct(n, null);
-        return send('🛍️ Official catalog থাইকা বাদ হইছে ✅\n• ' + item.name + '\nMahiru Catalog item আগের মতোই আছে।');
-      } catch (e) { return send('🛍️ বাদ হয় নাই: ' + biz.friendlyError(e)); }
+        return send('🛍️ Official catalog থেকে বাদ হয়েছে ✅\n• ' + item.name + '\nMahiru Catalog item আগের মতোই আছে।');
+      } catch (e) { return send('🛍️ বাদ হয়নি: ' + biz.friendlyError(e)); }
     }
     return send(statusText());
   }
   if (sub === 'add' || sub === 'edit' || sub === 'del' || sub === 'delete' || sub === 'on' || sub === 'off' || sub === 'payinfo' || sub === 'delivery') {
     if (!isOwner) return send('🛒 Catalog item/dam শুধু Bot Owner/Sudo fix করতে পারবে — Telegram control-এও আছে।');
-    if (sub === 'add') { const it = shop.addItem(restText); return send(it ? `🛒 Item add হইছে\n• ${it.name} — ${it.price} টাকা${it.duration ? ' • ⏰ ' + it.duration : ''}` : '🛒 এমনভাবে দাও: .catalog add Paid File | 100 | 1 মাস | details'); }
-    if (sub === 'edit') { const [n, ...r2] = rest; const it = shop.editItem(Number(n) - 1, r2.join(' ')); return send(it ? `🛒 Item বদলাইছে\n• ${it.name} — ${it.price} টাকা${it.duration ? ' • ⏰ ' + it.duration : ''}` : '🛒 হয় নাই — .catalog দিয়া নম্বর দেখো।'); }
-    if (sub === 'del' || sub === 'delete') return send(shop.deleteItem(Number(rest[0]) - 1) ? '🛒 Item delete হইছে।' : '🛒 ওই নম্বর নাই।');
-    if (sub === 'payinfo') { const saved = shop.setPayInfo(restText); return send('💳 Payment নিয়ম save হইছে ✅\n\n' + saved + '\n\nOrder card-এ payment number 📋 Copy button সহ দেখবে।'); }
+    if (sub === 'add') { const it = shop.addItem(restText); return send(it ? `🛒 Item add হয়েছে\n• ${it.name} — ${it.price} টাকা${it.duration ? ' • ⏰ ' + it.duration : ''}` : '🛒 এমনভাবে দাও: .catalog add Paid File | 100 | 1 মাস | details'); }
+    if (sub === 'edit') { const [n, ...r2] = rest; const it = shop.editItem(Number(n) - 1, r2.join(' ')); return send(it ? `🛒 Item বদলেছে\n• ${it.name} — ${it.price} টাকা${it.duration ? ' • ⏰ ' + it.duration : ''}` : '🛒 হয়নি — .catalog দিয়ে নম্বর দেখো।'); }
+    if (sub === 'del' || sub === 'delete') return send(shop.deleteItem(Number(rest[0]) - 1) ? '🛒 Item delete হয়েছে।' : '🛒 ওই নম্বর নেই।');
+    if (sub === 'payinfo') { const saved = shop.setPayInfo(restText); return send('💳 Payment নিয়ম save হয়েছে ✅\n\n' + saved + '\n\nOrder card-এ payment number 📋 Copy button সহ দেখবে।'); }
     if (sub === 'delivery') {
       const n = Number(rest[0]) - 1; const item = shop.listItems()[n];
-      if (!item) return send('📦 .catalog delivery <item নম্বর> <text/link> — অথবা file-এ reply দিয়া .catalog delivery <নম্বর>');
+      if (!item) return send('📦 .catalog delivery <item নম্বর> <text/link> — অথবা file-এ reply দিয়ে .catalog delivery <নম্বর>');
       const quoted = message.message?.extendedTextMessage?.contextInfo?.quotedMessage;
       if (quoted) {
         const qm = { key: message.key, message: quoted };
         const media = mediaOf(qm);
         if (media) { const buf = await downloadWa(qm, sock).catch(() => null);
           if (buf?.length) { const d = shop.saveDeliveryFile(buf, media.fileName || item.name, media.mime);
-            shop.setItemDelivery(n, d); return send(`📦 Delivery file set হইছে — *${item.name}*\nPaid হইলেই auto buyer-এর কাছে যাবে।`); } }
+            shop.setItemDelivery(n, d); return send(`📦 Delivery file set হয়েছে — *${item.name}*\nPaid হলেই auto buyer-এর কাছে যাবে।`); } }
       }
       const txt = rest.slice(1).join(' ').trim();
-      if (/^(clear|del|delete|off)$/i.test(txt)) { shop.setItemDelivery(n, null); return send('📦 Delivery preset বাদ হইছে — Paid-এর পর নিজে দিতে পারবা, Skip-ও চলবে।'); }
-      if (!txt) return send('📦 .catalog delivery ' + (n + 1) + ' <text/link> — অথবা file-এ reply দিয়া এই command');
+      if (/^(clear|del|delete|off)$/i.test(txt)) { shop.setItemDelivery(n, null); return send('📦 Delivery preset বাদ হয়েছে — Paid-এর পর নিজে দিতে পারবে, Skip-ও চলবে।'); }
+      if (!txt) return send('📦 .catalog delivery ' + (n + 1) + ' <text/link> — অথবা file-এ reply দিয়ে এই command');
       shop.setItemDelivery(n, { kind: 'text', text: txt });
-      return send(`📦 Delivery set হইছে — *${item.name}*\nPaid হইলেই auto buyer-এর কাছে যাবে।`);
+      return send(`📦 Delivery set হয়েছে — *${item.name}*\nPaid হলেই auto buyer-এর কাছে যাবে।`);
     }
     shop.setAutoCatalog(sub === 'on');
     return send(`🛒 Auto Catalog: ${sub === 'on' ? 'ON ✅ (trigger লিখলেই catalog)' : 'OFF ❌'}`);
@@ -570,12 +594,12 @@ async function orderCommand(sock, chatId, message, senderId, argText, isOwner) {
   const [sub, ...rest] = arg.split(/\s+/);
   if (isOwner && (sub === 'list' || !arg)) {
     const list = shop.listOrders();
-    if (!list.length) return send('🛒 কোনো order নাই।');
+    if (!list.length) return send('🛒 কোনো order নেই।');
     return send('🛒 *Order Book*\n\n' + list.slice(0, 20).map(o => `• ${o.id} — ${o.itemName} (${o.price} টাকা) ${shop.statusLabel(o.status)} — ${o.buyerLabel}`).join('\n'));
   }
   if (isOwner && ['paid', 'delivered', 'cancel'].includes(sub)) {
     const o = shop.setOrderStatus(rest[0], sub === 'cancel' ? 'cancelled' : sub, rest.slice(1).join(' '));
-    if (!o) return send('🛒 ওই Order ID নাই — .order list দেখো।');
+    if (!o) return send('🛒 ওই Order ID নেই — .order list দেখো।');
     try { if (sub === 'cancel') await updateOrderCard(sock, o);
       else await sock.sendMessage(o.chatId, { text: sub === 'paid' ? shop.invoiceText(o) : shop.orderCardText(o) }); } catch {}
     if (sub === 'paid') {
@@ -584,14 +608,14 @@ async function orderCommand(sock, chatId, message, senderId, argText, isOwner) {
         return send(`🛒 ${o.id} Paid ✅ — Delivery auto গেছে, এখন ${shop.statusLabel(r.order.status)}।`); }
       return send(`🛒 ${o.id} Paid ✅ — invoice গেছে। Delivery দিতে Telegram card-এ 📦 Delivery, না দিলেও .order delivered ${o.id} চলবে।`);
     }
-    if (sub === 'delivered') return send(`🛒 ${o.id} এখন ${shop.statusLabel(o.status)} — buyer-কে জানানো হইছে।`);
-    return send(`🛒 ${o.id} এখন ${shop.statusLabel(o.status)} — buyer-কে জানানো হইছে।`);
+    if (sub === 'delivered') return send(`🛒 ${o.id} এখন ${shop.statusLabel(o.status)} — buyer-কে জানানো হয়েছে।`);
+    return send(`🛒 ${o.id} এখন ${shop.statusLabel(o.status)} — buyer-কে জানানো হয়েছে।`);
   }
   const o = shop.getOrder(arg);
   if (!o) return send('🧾 Order ID দাও — যেমন .order MSK-1024');
   if (!isOwner && shop.cleanJid(o.buyerJid) !== shop.cleanJid(senderId)) return send('🧾 এই order-টা তোমার না। নিজের Order ID দাও।');
   // Proof-er age buyer-ke ID confirm na (guess koirao na).
-  if (!isOwner && !shop.buyerOrderIdVisible(o)) return send('🧾 Payment কইরা screenshot (proof) পাঠাও — proof দিলেই Order ID পাইবা।');
+  if (!isOwner && !shop.buyerOrderIdVisible(o)) return send('🧾 Payment করে screenshot (proof) পাঠাও — proof দিলেই Order ID পাবে।');
   return send(shop.orderCardText(o, { showId: isOwner || undefined }));
 }
 async function invoiceCommand(sock, chatId, message, senderId, argText, isOwner) {
@@ -600,8 +624,11 @@ async function invoiceCommand(sock, chatId, message, senderId, argText, isOwner)
   const o = shop.getOrder(String(argText || '').trim());
   if (!o) return send('🧾 Invoice ID দাও — যেমন .invoice MSK-1024');
   if (!isOwner && shop.cleanJid(o.buyerJid) !== shop.cleanJid(senderId)) return send('🧾 এই invoice-টা তোমার না। নিজের Order ID দাও।');
-  if (!isOwner && !shop.buyerOrderIdVisible(o)) return send('🧾 Payment কইরা screenshot (proof) পাঠাও — proof দিলেই Order ID পাইবা।');
-  return send(shop.invoiceText(o, { showId: isOwner || undefined }));
+  if (!isOwner && !shop.buyerOrderIdVisible(o)) return send('🧾 Payment করে screenshot (proof) পাঠাও — proof দিলেই Order ID পাবে।');
+  const body = shop.invoiceText(o, { showId: isOwner || undefined });
+  if (shop.buyerOrderIdVisible(o) || isOwner)
+    return sendOrderNoticeCard(sock, chatId, body, orderNoticeButtons(o, ['status']), message);
+  return send(body);
 }
 /** WhatsApp proof report-e owner reply -> answer buyer-er kache. */
 async function shopReportReplyHandle(sock, chatId, message, text) {

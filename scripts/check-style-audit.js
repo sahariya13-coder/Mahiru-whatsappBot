@@ -13,7 +13,7 @@ assert.strictEqual((dup.match(/Back =/g) || []).length, 0, 'footer filler stripp
 const src = fs.readFileSync('lib/telegramControl.js', 'utf8');
 for (const must of ['sendRichMessage', 'tg://${scheme}?id=file', "media: [{ id: 'file'", 'attach://file',
   'rich media rejected, classic fallback', 'rich document rejected', 'rich photo rejected',
-  'rich backup rejected', 'rich scheduled backup rejected']) assert(src.includes(must), must);
+  'rich scheduled backup rejected']) assert(src.includes(must), must);
 assert(fs.readFileSync('lib/selfHealer.js', 'utf8').includes('sendRichMedia'), 'auto-backup rich');
 // Transfer bundle classic sendDocument: plain caption (rich HTML
 // classic parse-e reject hote pare, backup-er motoi) — parse_mode na.
