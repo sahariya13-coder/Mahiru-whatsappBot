@@ -55,4 +55,11 @@ assert.ok(js.includes('loading edit fail'), 'edit fail log nai');
 assert.ok(py.includes('edit_message_caption'), 'py caption edit nai');
 assert.ok(!lt.includes('▬') && !lt.includes('--:--'), lt);
 
+// sending status eshe off: owner cookies flag, 720p fallback, heartbeat,
+// fail-e nirob noy (notifyFailure) — 2026-12-26 owner live test
+assert.ok(js.includes('owner: body.owner === true'), 'owner cookies flag nai');
+assert.ok(js.includes('maxHeight: 720'), '720p fallback nai');
+assert.ok(js.includes('notifyFailure'), 'fail notify nai');
+assert.ok(js.includes('report.heartbeat'), 'heartbeat nai');
+
 console.log('check-mtproto-sender PASS');
