@@ -419,5 +419,63 @@ const bundle = (receivers) => ({
     assert.strictEqual(tries, 2, 'failed history retried once automatically');
     // Pending retry file-e thake, success-e muche jay (restart resume).
     assert.ok(!gh.readPending('main').some(e => e.receivers.includes(NEW2)), 'pending cleared after retry success');
+    // 15. Store khali, join stub-er key-i anchor (Msk 2026-12-26
+    //     Free Net & Bypass File: anchor id '' jeto, phone kichui
+    //     dito na). Main + sub alada anchor file/scope.
+    for (const [slot, G4] of [[undefined, '120363000000000081@g.us'], [7, '120363000000000082@g.us']]) {
+        gh._historySentAt.clear();
+        const sockAnchor = {
+            user: { id: BOT }, __mahiruSlot: slot, ev: new EventEmitter(),
+            groupMetadata: async () => ({ subject: 'Anchor Group', participants: [{ id: BOT }, { lid: NEW }] }),
+            fetchMessageHistory: async (count, key) => {
+                assert.strictEqual(key.id, 'STUB1', 'fetch anchor = join stub key, khali na');
+                setImmediate(() => sockAnchor.ev.emit('messaging-history.set', {
+                    syncType: 6,
+                    messages: [{ key: { remoteJid: G4, id: 'OLD1', participant: '8801000000002@s.whatsapp.net' },
+                        message: { conversation: 'ager message' },
+                        messageTimestamp: Math.floor(Date.now() / 1000) - 300 }],
+                }));
+                return 'req';
+            },
+            sendGroupHistory: async (jid, receivers, messages) => {
+                assert.strictEqual(messages.length, 1);
+                return bundle(receivers);
+            },
+        };
+        gh.recordAnchor({ key: { remoteJid: G4, id: 'STUB1' }, messageStubType: 31,
+            messageTimestamp: Math.floor(Date.now() / 1000) }, sockAnchor);
+        assert.strictEqual(await gh.sendHistoryToNewMembers(sockAnchor, G4, [{ lid: NEW }],
+            { sleep: noSleep, historyWaitMs: 2000, notifyImpl: async () => {} }), true,
+            'khali store-e anchor diye phone theke history elo (slot ' + slot + ')');
+    }
+    // Anchor scope alada: main-er anchor sub-e nai.
+    assert.strictEqual(gh.savedAnchor({ __mahiruSlot: 9 }, '120363000000000081@g.us'), null);
+
+    // 16. Duplicate notice na: join notice-e fol jabe, alada card na.
+    notices = [];
+    gh._noticeAt.clear(); gh._historySentAt.clear();
+    const G5 = '120363000000000083@g.us';
+    const sockDupNotice = {
+        user: { id: BOT },
+        groupMetadata: async () => ({ subject: 'Dup Group', participants: [{ id: BOT }, { lid: NEW }] }),
+        sendGroupHistory: async () => { throw new Error('must not send'); },
+    };
+    assert.strictEqual(await gh.sendHistoryToNewMembers(sockDupNotice, G5, [{ lid: NEW }],
+        { sleep: noSleep, suppressStandaloneNotice: true,
+          notifyImpl: async (t) => notices.push(t) }), false);
+    assert.strictEqual(notices.length, 0, 'join card-ei fol, alada fail card na');
+    assert.ok(gh.getLastHistoryResult(sockDupNotice, G5)?.reason.includes('share করার মতো'),
+        'join card-er jonno result mone ache');
+
+    // 17. Baileys shareable type: groupInvite/pollV5/event/album jabe,
+    //     liveLocation jabe na.
+    const types = gh.shareableMessages([
+        { key: { remoteJid: G, id: 'T1' }, message: { groupInviteMessage: {} }, messageTimestamp: Math.floor(Date.now()/1000) },
+        { key: { remoteJid: G, id: 'T2' }, message: { pollCreationMessageV5: {} }, messageTimestamp: Math.floor(Date.now()/1000) },
+        { key: { remoteJid: G, id: 'T3' }, message: { eventMessage: {} }, messageTimestamp: Math.floor(Date.now()/1000) },
+        { key: { remoteJid: G, id: 'T4' }, message: { albumMessage: {} }, messageTimestamp: Math.floor(Date.now()/1000) },
+        { key: { remoteJid: G, id: 'T5' }, message: { liveLocationMessage: {} }, messageTimestamp: Math.floor(Date.now()/1000) },
+    ]);
+    assert.deepStrictEqual(types.map(m => m.key.id), ['T1', 'T2', 'T3', 'T4']);
     console.log('check-group-history: OK');
 })().catch((e) => { console.error(e); process.exit(1); });

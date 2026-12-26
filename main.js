@@ -4192,10 +4192,22 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
             // History welcome-er pichone opekkha korbe na: welcome
             // metadata retry-te atke thakle history-o deri hoto.
             // Dutoi eksathe, ekta fail hole onnota cholbe.
+            // Join notice jabe kina agei thik: gele history-r fol
+            // oi ek card-ei, alada fail card duplicate na
+            // (Msk 2026-12-26 screenshot-e dutai eshechilo).
+            const joinNoticeExpected = (() => {
+                try {
+                    if (!require('./lib/telegramExtra').getJoinLeaveLog()) return false;
+                    const slot = sock?.__mahiruSlot;
+                    return require('./lib/botScope').runWithScope(slot ? 'sub:' + slot : 'main',
+                        () => !require('./lib/telegramExtra').isGroupNoticeMuted(id));
+                } catch { return false; }
+            })();
             await Promise.allSettled([
                 handleJoinEvent(sock, id, joinInfo.joiners)
                     .catch(e => console.error('[WELCOME] join handler failed:', e?.message || e)),
-                require('./lib/groupHistory').sendHistoryToNewMembers(sock, id, joinInfo.joiners)
+                require('./lib/groupHistory').sendHistoryToNewMembers(sock, id, joinInfo.joiners,
+                    { suppressStandaloneNotice: joinNoticeExpected })
                     .catch(e => console.error('[GROUP HISTORY] join send failed:', e?.message || e)),
             ]);
             // Join notice-er sathei history gelo kina (Msk 2026-12-17)
@@ -4205,9 +4217,10 @@ async function handleGroupParticipantUpdateScoped(sock, update) {
                     let gName = String(eventGroupName || '').trim();
                     if (!gName) { try { gName = (await sock.groupMetadata(id))?.subject || 'Group'; } catch { gName = 'Group'; } }
                     const hr = require('./lib/groupHistory').getLastHistoryResult(sock, id);
+                    const botLabel = sock?.__mahiruSlot ? 'Sub-Bot' : 'Main Bot';
                     const histLine = hr
-                        ? (hr.ok ? `📜 History: পাঠানো হয়েছে` : `📜 History: পাঠানো হয়নি — ${hr.reason}`)
-                        : '📜 History: জানা যায়নি';
+                        ? (hr.ok ? `📜 History (${botLabel}): পাঠানো হয়েছে` : `📜 History (${botLabel}): পাঠানো হয়নি — ${hr.reason}`)
+                        : `📜 History (${botLabel}): জানা যায়নি`;
                     require('./lib/telegramControl').notifyGroupActivity(
                         `➕ ${joinInfo.joiners.length}জন group-এ যোগ দিয়েছেন\n👥 ${gName}\n${histLine}\n⏰ ${formatDhaka()}`,
                         id, sock?.__mahiruSlot);

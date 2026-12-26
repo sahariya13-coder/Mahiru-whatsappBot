@@ -683,6 +683,9 @@ async function createXeonBotInc() {
             // Community/stub-only join: no participant event may
             // fire, welcome+History must still go (dedupe inside).
             for (const mek of chatUpdate.messages || []) {
+                // Join stub-er key history fetch-er anchor (store
+                // khali thakleo phone theke tana jabe).
+                try { require('./lib/groupHistory').recordAnchor(mek, XeonBotInc); } catch {}
                 const stubJoin = require('./lib/joinTracker').stubJoinUpdate(mek, { type: chatUpdate.type });
                 if (stubJoin && handleGroupParticipantUpdate) {
                     try { await handleGroupParticipantUpdate(XeonBotInc, stubJoin); } catch {}
