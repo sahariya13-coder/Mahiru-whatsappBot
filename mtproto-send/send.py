@@ -127,16 +127,25 @@ async def main():
         if thumb and not os.path.exists(thumb):
             thumb = None
         if job["kind"] == "video":
-            msg = await app.send_video(
-                video=job["file_path"],
-                duration=int(job.get("duration") or 0) or None,
-                width=int(job.get("width") or 0) or None,
-                height=int(job.get("height") or 0) or None,
-                thumb=thumb,
-                supports_streaming=True,
-                progress=progress,
-                **common,
-            )
+            try:
+                msg = await app.send_video(
+                    video=job["file_path"],
+                    duration=int(job.get("duration") or 0) or None,
+                    width=int(job.get("width") or 0) or None,
+                    height=int(job.get("height") or 0) or None,
+                    thumb=thumb,
+                    supports_streaming=True,
+                    progress=progress,
+                    **common,
+                )
+            except Exception as e:
+                # Invalid media-te Pyrogram to_bytes fail (2026-12-26
+                # live): document hisebe pathiye dao, video harabe na.
+                print("send_video fail, document fallback: %s" % str(e)[:200],
+                      file=sys.stderr)
+                msg = await app.send_document(
+                    document=job["file_path"], thumb=thumb,
+                    progress=progress, **common)
         else:
             msg = await app.send_audio(
                 audio=job["file_path"],
