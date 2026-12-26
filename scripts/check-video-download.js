@@ -8,7 +8,7 @@ assert(src.includes('tokenOk'), 'token check ache');
 assert(!/VIDEO_STICKER_TOKEN\s*=\s*['"][^'"]+['"]/.test(src), 'secret code-e nei');
 assert(src.includes('MAX_BYTES'), 'size cap ache');
 assert(src.includes('[VIDEO-DOWNLOAD]'), 'fail hoile console log ache');
-assert(src.includes('detail.slice(0, 500)'), 'response-e error detail ache');
+assert(!src.includes('detail.slice(0, 500)'), 'response-e raw error detail nei, shudhu log-e');
 assert(src.includes('--js-runtimes'), 'node JS runtime deoa ache');
 assert(src.includes('yt-dlp[default]'), 'pip fallback-e yt-dlp default extra');
 assert(src.includes('installWheel'), 'pip chara PyPI wheel poth ache');
@@ -166,3 +166,8 @@ assert(src.includes('attemptQueue.splice(ai + 1, 0, mkAttempt(baseClient, ck'), 
 assert(src.includes('cookies=owner-cookie-only'), 'innertube ANDROID_VR cookie-only pass ache');
 assert(src.includes('apiError='), 'innertube api error log ache, status unknown-er karon dekhabe');
 console.log('check-video-download android-vr-owner PASS');
+
+const mt = fs.readFileSync('lib/mtprotoSender.js', 'utf8');
+assert(!mt.includes("lines.push('কারণ: '"), 'fail card-e raw karon nei, owner card-eo noy');
+assert(mt.includes('fail detail (log only)'), 'fail detail shudhu log-e');
+console.log('check-video-download fail-card-simple PASS');
