@@ -48,7 +48,8 @@ function mockTelegram(store) {
     try {
         fs.mkdirSync(path.join(src, 'session'), { recursive: true });
         fs.mkdirSync(path.join(src, 'data', 'sub-1'), { recursive: true });
-        fs.writeFileSync(path.join(src, 'session', 'creds.json'), JSON.stringify({ registered: true }));
+        fs.writeFileSync(path.join(src, 'session', 'creds.json'), JSON.stringify({ registered: true, me: { id: 'fake' } }));
+        fs.writeFileSync(path.join(src, 'session', 'pre-key-1.json'), '{}');
         // Incompressible boro data -> bundle 18MB-er beshi hobei.
         fs.writeFileSync(path.join(src, 'data', 'sub-1', 'big.json'),
             JSON.stringify({ blob: crypto.randomBytes(20 * 1024 * 1024).toString('base64') }));
@@ -101,7 +102,8 @@ function mockTelegram(store) {
         const smallSrc = fs.mkdtempSync(path.join(os.tmpdir(), 'mahiru-transfer-small-'));
         try {
             fs.mkdirSync(path.join(smallSrc, 'session'), { recursive: true });
-            fs.writeFileSync(path.join(smallSrc, 'session', 'creds.json'), JSON.stringify({ registered: true }));
+            fs.writeFileSync(path.join(smallSrc, 'session', 'creds.json'), JSON.stringify({ registered: true, me: { id: 'fake' } }));
+            fs.writeFileSync(path.join(smallSrc, 'session', 'pre-key-1.json'), '{}');
             const small = transfer.createBundle({ root: smallSrc });
             const sStore = new Map();
             const sSent = await transfer.uploadBundleToTelegram(small.bundle, small.header, env, mockTelegram(sStore));

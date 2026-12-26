@@ -6,8 +6,8 @@ const mk = (num, over = {}) => ({ user: { id: num + ':3@s.whatsapp.net' },
   authState: { creds: { registered: true, me: { id: num + ':3@s.whatsapp.net' } } },
   ws: { readyState: 1 }, __mahiruConnectionState: 'open', ...over });
 // connected main/sub each show own number, labeled
-assert.strictEqual(botNumberLine('Main Bot', mk('8801700000001')), '📱 Main Bot: Connected ✅ — +8801700000001');
-assert.strictEqual(botNumberLine('Sub-Bot 1', mk('8801800000002')), '📱 Sub-Bot 1: Connected ✅ — +8801800000002');
+assert.strictEqual(botNumberLine('Main Bot', mk('8801700000001')), '📱 Main Bot: Connected ✅ — •••01');
+assert.strictEqual(botNumberLine('Sub-Bot 1', mk('8801800000002')), '📱 Sub-Bot 1: Connected ✅ — •••02');
 // disconnected / stale / unregistered / LID: no number
 assert.strictEqual(connectedBotNumber(mk('8801700000001', { ws: { readyState: 3 } })), null);
 assert.strictEqual(connectedBotNumber({ user: { id: '8801700000001@s.whatsapp.net' }, authState: { creds: { registered: false, me: { id: '8801700000001@s.whatsapp.net' } } }, ws: { readyState: 1 } }), null);
@@ -25,9 +25,9 @@ assert.ok(tc.includes("botLineForViewer('Main Bot', sock)"), 'pair/status main l
 const tcx = require('../lib/telegramControl');
 const fakeSub = { slot: 1, connected: true, connectedNumber: '8801700000001', status: 'connected' };
 assert.ok(!/\d{10,}/.test(tcx.subBotNumberLine(fakeSub, false)), 'normal sub line no number');
-assert.ok(tcx.subBotNumberLine(fakeSub, true).includes('+8801700000001'), 'owner sub line number');
+assert.ok(tcx.subBotNumberLine(fakeSub, true).includes('•••01') && !tcx.subBotNumberLine(fakeSub, true).includes('8801700000001'), 'owner sub line masked only');
 assert.ok(!/\d{10,}/.test(tcx.botLineForViewer('Main Bot', mk('8801700000001'), false)), 'admin main line no number');
-assert.ok(tcx.botLineForViewer('Main Bot', mk('8801700000001'), true).includes('+8801700000001'), 'owner main line number');
+assert.ok(tcx.botLineForViewer('Main Bot', mk('8801700000001'), true).includes('•••01'), 'owner main line masked only');
 const subStatus = tcx.buildSubStatusText(fakeSub, '@MSKBro0', false);
 assert.ok(!/\+?\d{10,}/.test(subStatus.replace(/Sub-Bot 1/g, '')), 'sub status default no number');
 assert.ok(!/\d{10,}|wa\.me\/\d/.test(tcx.stripBotNumber('📱 Main Bot Number: +8801700000001\n👤 <a href="https://wa.me/8801700000001">@x</a>')), 'notice strip number');
@@ -40,4 +40,13 @@ const idx = fs.readFileSync('index.js', 'utf8');
 assert.ok(idx.includes("type: 'open', number: require('./lib/waAuth').connectedBotNumber"), 'index passes authenticated number');
 const sb = fs.readFileSync('lib/subBots.js', 'utf8');
 assert.ok(sb.includes('connectedNumber:'), 'sub list connectedNumber');
+// Masked everywhere (2026-12-26): status owner view, pairing, login card,
+// log/error sanitize, strip for non-owner — full number never renders.
+assert.ok(!/\d{7,}/.test(tcx.pairingNumberLine('8801700000001')), 'pairing line masked');
+assert.ok(tcx.pairingNumberLine('8801700000001').includes('•••01'), 'pairing last2');
+assert.ok(!tcx.stripBotNumber('📱 Main Bot: Connected ✅ — •••01').includes('•••01'), 'strip masked line');
+const card = require('../lib/ownerNotify').connectionCardText({ connectionLabel: 'CONNECTED', loginNumber: '8801700000001' });
+assert.ok(card.includes('•••01') && !card.includes('8801700000001'), 'login card masked');
+assert.ok(!tc.includes('allowBotNumber ?'), 'notice sanitize bypass gone');
+assert.ok(tc.includes("wa\\.me\\/(\\d{7,})"), 'log wa.me mask');
 console.log('check-bot-number OK');

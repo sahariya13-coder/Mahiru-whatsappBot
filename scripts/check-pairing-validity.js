@@ -9,7 +9,7 @@ assert.strictEqual(guard.planStartupSocket('empty',{}).archive,false);
 assert.strictEqual(guard.planStartupSocket('registered',{}).action,'connect');
 assert.strictEqual(guard.planStartupSocket('empty',{pairingAuthorized:true}).action,'connect');
 const tg=require('../lib/telegramControl');
-assert.ok(tg.pairingNumberLine('8801700000000').includes('+8801700000000'));
+assert.ok(tg.pairingNumberLine('8801700000000').includes('•••00') && !tg.pairingNumberLine('8801700000000').includes('8801700000000'));
 assert.strictEqual(tg.pairingCodeText('ABCD-EFGH'),'<code>ABCDEFGH</code>');
 assert.ok(/restriction/.test(tg.pairingFailureText(new Error('bad-request 403'),'8801700000000')));
 assert.ok(/expire/.test(tg.pairingFailureText(new Error('timeout'),'8801700000000')));

@@ -20,7 +20,7 @@ const { handleSubPairCommand, isSubPairCommand } = require('../lib/subPairComman
   };
   const run = (rawText, o = {}) => handleSubPairCommand({ sock, chatId: 'x@s.whatsapp.net', message: {}, rawText, isGroup: false, isOwner: true, subBots, ...o });
   await run('.subbot add 01000000002');
-  assert.ok(sent.some(t => t.includes('ABCD1234') && t.includes('+8801000000002')), 'code + number');
+  assert.ok(sent.some(t => t.includes('ABCD1234') && t.includes('•••02') && !t.includes('8801000000002')), 'code + number');
   // Copy Code button: mock-e relay nai -> fallback-e code alada
   // message-e (exact code), card-e Copy Code hint thake
   assert.ok(sent.includes('ABCD1234'), 'copy fallback alada code message');
@@ -30,7 +30,7 @@ const { handleSubPairCommand, isSubPairCommand } = require('../lib/subPairComman
   assert.ok(sent.some(t => t.includes('WXYZ9876') && t.includes('📋 Copy Code')),
     'resend latest pending + copy card');
   await run('.subbot list');
-  assert.ok(sent.at(-1).includes('+8801000000001') && sent.at(-1).includes('Connected'), 'list connected number');
+  assert.ok(sent.at(-1).includes('•••01') && !sent.at(-1).includes('8801000000001') && sent.at(-1).includes('Connected'), 'list connected number');
   await run('.subbot cancel');
   assert.ok(calls.some(c => c[0] === 'cancel' && Number(c[1]) === 2));
   await run('.subbot off 1'); await run('.subbot on 1'); await run('.subbot delete 1');

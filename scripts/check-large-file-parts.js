@@ -33,7 +33,8 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mahiru-parts-'));
 try {
     fs.mkdirSync(path.join(root, 'session-sub1'), { recursive: true });
     fs.mkdirSync(path.join(root, 'data', 'sub-1'), { recursive: true });
-    fs.writeFileSync(path.join(root, 'session-sub1', 'creds.json'), JSON.stringify({ registered: true }));
+    fs.writeFileSync(path.join(root, 'session-sub1', 'creds.json'), JSON.stringify({ registered: true, me: { id: 'fake' } }));
+    fs.writeFileSync(path.join(root, 'session-sub1', 'pre-key-1.json'), '{}');
     fs.writeFileSync(path.join(root, 'data', 'sub-1', 'big.json'),
         JSON.stringify({ blob: crypto.randomBytes(24 * 1024 * 1024).toString('base64') }));
     const ub = require('../lib/userBotBackup');

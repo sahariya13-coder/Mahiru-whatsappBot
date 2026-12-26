@@ -49,6 +49,7 @@ assert.ok(!tgSrc.includes('আমার Bot Restore (pair ছাড়াই)'),
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mahiru-guest-restore-'));
 const write = (rel, data) => { const f = path.join(root, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, data); };
 write('session-sub2/creds.json', JSON.stringify({ registered: true, me: { id: '222@s.whatsapp.net' } }));
+write('session-sub2/pre-key-1.json', '{}');
 write('session-sub2/key.json', 'my-secret');
 write('data/subbots.json', JSON.stringify({ 2: { number: '222', name: 'Mine' } }));
 const ub = require('../lib/userBotBackup');

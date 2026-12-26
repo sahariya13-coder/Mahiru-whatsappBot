@@ -13,8 +13,10 @@ const write = (rel, data) => {
     fs.writeFileSync(f, data);
 };
 write('session-sub1/creds.json', JSON.stringify({ registered: true, me: { id: '111@s.whatsapp.net' } }));
+write('session-sub1/pre-key-1.json', '{}');
 write('session-sub1/key.json', 'slot1-secret');
 write('session-sub2/creds.json', JSON.stringify({ registered: true, me: { id: '222@s.whatsapp.net' } }));
+write('session-sub2/pre-key-1.json', '{}');
 write('data/subbots.json', JSON.stringify({ 1: { number: '111', name: 'Mine' }, 2: { number: '222', name: 'Other' } }));
 write('data/pairing-mode.json', JSON.stringify({ mode: 'web', subModes: { 1: 'android', 2: 'web' } }));
 write('.env', 'SHOULD_NOT_TRAVEL=1');

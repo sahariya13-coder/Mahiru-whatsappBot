@@ -67,6 +67,7 @@ const zipBuf = makeZip({ 'Mahiru-Backup-x.json.gz': gzBuf });
 const zipDirect = makeZip({
     'data/subbots.json': Buffer.from(JSON.stringify({ 1: { number: '111', name: 'Mine' } })),
     'session-sub1/creds.json': Buffer.from(JSON.stringify({ registered: true, me: { id: '111@s.whatsapp.net' } })),
+    'session-sub1/pre-key-1.json': Buffer.from('{}'),
     '.env': Buffer.from('SECRET=1'),
 });
 
@@ -85,6 +86,7 @@ assert.ok(bf.isRestoreFileName('backup.zip'));
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mahiru-restore-fmt-'));
 fs.mkdirSync(path.join(root, 'session-sub1'), { recursive: true });
 fs.writeFileSync(path.join(root, 'session-sub1/creds.json'), JSON.stringify({ registered: true, me: { id: '111@s.whatsapp.net' } }));
+fs.writeFileSync(path.join(root, 'session-sub1/pre-key-1.json'), '{}');
 fs.mkdirSync(path.join(root, 'data'), { recursive: true });
 fs.writeFileSync(path.join(root, 'data/subbots.json'), JSON.stringify({ 1: { number: '111', name: 'Mine' }, 2: { number: '222', name: 'Other' } }));
 const enc = ub.createUserBotBackup({ root, slot: 1, ownerTgId: '1001', includeSession: true });

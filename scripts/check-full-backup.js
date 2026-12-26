@@ -138,6 +138,7 @@ function fakeHost() {
         fs.mkdirSync(path.join(uroot, 'session-sub1'), { recursive: true });
         fs.writeFileSync(path.join(uroot, 'session-sub1', 'creds.json'),
             JSON.stringify({ registered: true, me: { id: 'fake' } }));
+        fs.writeFileSync(path.join(uroot, 'session-sub1', 'pre-key-1.json'), '{}');
         const madeUb = ub.createUserBotBackup({ root: uroot, slot: 1, ownerTgId: '111', includeSession: true });
         const sent2 = [];
         const fetch2 = async (url, opts) => {
@@ -174,6 +175,28 @@ function fakeHost() {
     assert.strictEqual(r.action, 'subbot-type-number-prompt');
     assert.ok(!buttonsOf().some(b => b.startsWith('backup_full|')), 'guest must NOT see Full');
     assert.ok(!JSON.stringify(sent).includes('Full Backup'), 'guest sees no full backup');
+
+    // Session restore blocker (2026-12-26): source-stop marker, power
+    // OFF, exhausted ledger thakleo restore-e segulo sore jabe.
+    {
+        const dst2 = fs.mkdtempSync(path.join(os.tmpdir(), 'mahiru-full-dst2-'));
+        fs.mkdirSync(path.join(dst2, 'data'), { recursive: true });
+        fs.writeFileSync(path.join(dst2, 'data/.transfer-source-stopped.json'), '{}');
+        fs.writeFileSync(path.join(dst2, 'data/main-bot-power.local.json'), JSON.stringify({ mode: 'off', enabled: false }));
+        const guard = require('../lib/sessionGuard');
+        guard.markCredsExhausted({ registered: true, me: { id: 'fake' }, noiseKey: 'FAKESECRET' }, dst2);
+        const r3 = full.restoreFullBackup(made.buffer, made.key, { root: dst2 });
+        assert.strictEqual(r3.sessionVerified, true, 'session verified on disk');
+        assert.ok(!fs.existsSync(path.join(dst2, 'data/.transfer-source-stopped.json')), 'source-stop marker removed');
+        assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dst2, 'data/main-bot-power.local.json'), 'utf8')).mode, 'on', 'power OFF cleared');
+        assert.ok(!guard.isCredsExhausted({ me: { id: 'fake' }, noiseKey: 'FAKESECRET' }, guard.readGuardState(dst2)), 'exhausted ledger cleared');
+        fs.rmSync(dst2, { recursive: true, force: true });
+        // Incomplete session (pre-key nai) backup-ei reject.
+        const bad = fakeHost();
+        fs.rmSync(path.join(bad, 'session/pre-key-1.json'));
+        assert.throws(() => full.createFullBackup({ root: bad }), /incomplete/, 'incomplete session backup reject');
+        fs.rmSync(bad, { recursive: true, force: true });
+    }
 
     console.log('check-full-backup OK');
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -44,7 +44,7 @@ for (const input of invalid) {
     assert.strictEqual(isValidWhatsAppNumber(input), false, `invalid ${JSON.stringify(input)}`);
 }
 
-assert.strictEqual(maskWhatsAppNumber('01712345678'), '88017•••678');
+assert.strictEqual(maskWhatsAppNumber('01712345678'), '•••78');
 assert.strictEqual(maskWhatsAppNumber('123'), '');
 
 console.log('check-phone-number: all assertions passed');
