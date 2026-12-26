@@ -17,7 +17,7 @@ assert(src.includes('yt-dlp_linux'), 'standalone binary fallback ache');
 assert(src.includes('yt-dlp.zipapp'), 'zipapp fallback ache');
 assert(src.includes('unzipTo'), 'pip chara wheel kholar unzip ache');
 assert(src.includes('player_client='), 'player_client fallback ache');
-for (const c of ['tv_embedded', 'android_vr', 'mweb', 'ios', 'android', 'web', 'web_safari', 'tv']) {
+for (const c of ['tv_embedded', 'android_vr', 'mweb', 'ios', 'web', 'web_safari', 'tv', 'web_embedded']) {
   assert(src.includes(`'${c}'`), `bot-check client fallback ache: ${c}`);
 }
 assert(src.includes('YT_PO_TOKEN'), 'PO token env poth ache');
@@ -68,7 +68,7 @@ console.log('check-video-download timeout/format PASS');
 assert(src.includes("label: 'cookies=owner'"), 'innertube owner cookies pass ache');
 const playerPart = src.slice(src.indexOf('async function innertubeDownload'));
 assert(playerPart.indexOf("label: 'cookies=owner'") < playerPart.indexOf("label: 'cookies=none'"), 'player-e owner cookies pass age');
-for (const c of ['web_safari', 'web', 'mweb', 'tv', 'android_vr', 'ios', 'android', 'tv_embedded']) {
+for (const c of ['web_safari', 'web', 'mweb', 'tv', 'web_embedded', 'tv_embedded']) {
   assert(src.includes(`mkAttempt('${c}', ck`), `yt-dlp cookies sob client-e: ${c}`);
 }
 assert(src.includes('cookies load FAIL'), 'cookies load fail sposhto log ache');
@@ -154,3 +154,4 @@ assert(src.includes('probeDuration'), 'ffprobe duration probe ache');
 assert(src.includes("'X-Mahiru-Duration': String(duration)"), 'header-e probed duration jay');
 assert(!src.includes("'X-Mahiru-Duration': String(out.duration)"), 'header-e sorasori out.duration na');
 console.log('check-video-download ffprobe-duration PASS');
+assert(src.includes('SABR-only'), 'SABR client-e atke na theke porer client');
