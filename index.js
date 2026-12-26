@@ -1007,7 +1007,7 @@ async function createXeonBotInc() {
                 console.log(chalk.red('[CONNECTION] 403 forbidden — reconnect loop bondho, session preserve ache.'));
                 try {
                     require('./lib/telegramControl').sendTelegramNotice(
-                        '🚨 Main Bot WhatsApp 403 forbidden — account restriction hote pare. Reconnect loop bondho kora hoyeche, session preserve ache (delete/archive hoy nai). WhatsApp app-e restriction/review notice ache kina dekho; thik hole Telegram theke ON/Restart chapo.'
+                        '🚨 Main Bot WhatsApp 403 forbidden — account restriction হতে পারে। Reconnect loop বন্ধ করা হয়েছে, session সংরক্ষিত আছে (delete/archive হয়নি)। WhatsApp app-এ restriction/review notice আছে কিনা দেখো; ঠিক হলে Telegram থেকে ON/Restart চাপো।'
                     ).catch(() => {});
                 } catch (_) {}
             } else if (plan.action === 'archive') {
@@ -1261,7 +1261,7 @@ global.__mahiruSetMainBotMode = async (mode) => {
                     await Promise.race([
                         sendToBotInboxAndOwner(old, { text:
                             '⚠️ *MAHIRU BOT OFF*\n\n' +
-                            '🔴 Main Bot Full OFF করা হয়েছে — session preserve আছে, Telegram থেকে ON করলেই re-pair ছাড়া reconnect হবে।\n' +
+                            '🔴 Main Bot Full OFF করা হয়েছে — session সংরক্ষিত আছে, Telegram থেকে ON করলেই re-pair ছাড়া reconnect হবে।\n' +
                             '⏰ সময়: ' + formatDhaka() }),
                         new Promise(r => setTimeout(r, 8000))
                     ]);
@@ -1269,7 +1269,7 @@ global.__mahiruSetMainBotMode = async (mode) => {
             }
             try { old?.end?.(new Error('telegram-main-off')); } catch {}
             try { old?.ws?.close?.(); } catch {}
-            console.log('[MAIN POWER] Full OFF — socket বন্ধ, session preserve, Telegram control চলছে.');
+            console.log('[MAIN POWER] Full OFF — socket বন্ধ, session সংরক্ষিত, Telegram control চলছে.');
             return { mode, enabled: false, connected: false, seconds: Math.round((Date.now() - t0) / 100) / 10 };
         }
         // 'on' or 'silent': socket connected. Entering silent sends NO
@@ -1511,7 +1511,7 @@ persistentDataReady.then(async () => {
         if (!require('./lib/mainBotPower').isEnabled()) {
             console.log('[MAIN POWER] Boot-এ Main Bot OFF আছে — WhatsApp connect হবে না, Telegram control + Sub-Bot চলবে.');
             require('./lib/telegramControl').sendTelegramNotice(
-                '🔴 Main Bot OFF আছে — WhatsApp connect হয় নাই, session preserve আছে. ON করতে চাইলে button চাপ দাও, re-pair লাগবে না.',
+                '🔴 Main Bot OFF আছে — WhatsApp connect হয় নাই, session সংরক্ষিত আছে. ON করতে চাইলে button চাপ দাও, re-pair লাগবে না.',
                 { inline_keyboard: [[{ text: '🟢 Main Bot ON করো', callback_data: 'mainpower:on', style: 'success' }, { text: '📊 Status', callback_data: 'status' }]] }
             ).catch(() => {});
             return null;
