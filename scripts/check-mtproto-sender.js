@@ -39,7 +39,7 @@ execFileSync('python3', ['-m', 'py_compile', path.join(__dirname, '..', 'mtproto
 // loading: owner format-e bar, shotangsho, Size, Speed, ETA
 const lt = m.formatLoading('Downloading', 'Manike', 15*1048576, 30*1048576, 2*1048576);
 assert.ok(lt.includes('📥 Downloading: Manike'), lt);
-assert.ok(lt.includes('[■■■■■□□□□□] 50.00%'), lt);
+assert.ok(lt.includes('[▰▰▰▰▰▱▱▱▱▱] 50.00%'), lt);
 assert.ok(lt.includes('📦 Size: 15.0 MB / 30.0 MB'), lt);
 assert.ok(lt.includes('⚡ Speed: 2.0 MB/s'), lt);
 assert.ok(lt.includes('⏳ ETA: 8s'), lt);

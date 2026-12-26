@@ -32,7 +32,7 @@ def human(n):
 def loading_text(title, done, total, speed):
     pct = min(100.0, done * 100.0 / total) if total else 0.0
     filled = int(round(pct / 10))
-    bar = "■" * filled + "□" * (10 - filled)
+    bar = "▰" * filled + "▱" * (10 - filled)
     lines = [
         "📤 Uploading" + (": " + str(title)[:80] if title else ""),
         "[%s] %.2f%%" % (bar, pct),
