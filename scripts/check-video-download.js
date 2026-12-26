@@ -59,7 +59,7 @@ assert(src.includes('best/worst'), 'jekono available format fallback ache');
 assert(src.includes('100000'), 'mot 100s deadline ache');
 assert(src.includes('innertubeDownload'), 'Innertube direct poth ache');
 assert(src.includes('SAPISIDHASH'), 'cookies header auth ache');
-assert(src.includes('105000'), 'loading watchdog deadline ache');
+assert(src.includes('155000'), 'loading watchdog deadline ache');
 assert(!src.includes('90000'), '90s attempt timeout nei');
 console.log('check-video-download timeout/format PASS');
 
@@ -155,3 +155,14 @@ assert(src.includes("'X-Mahiru-Duration': String(duration)"), 'header-e probed d
 assert(!src.includes("'X-Mahiru-Duration': String(out.duration)"), 'header-e sorasori out.duration na');
 console.log('check-video-download ffprobe-duration PASS');
 assert(src.includes('SABR-only'), 'SABR client-e atke na theke porer client');
+
+// 2026-12-26 22:27 live: yt-dlp android_vr shudhu cookies=none
+// choleche, bot-check retry owner cookies diye asheni; innertube
+// ANDROID_VR owner full-auth-e status=unknown
+assert(src.includes("mkAttempt('android_vr', ck"), 'yt-dlp android_vr owner cookies diye ache');
+const basePart = src.slice(src.indexOf('const baseAttempts'));
+assert(basePart.indexOf("mkAttempt('android_vr', ck") < basePart.indexOf("mkAttempt('web_embedded', ck"), 'android_vr owner cookies sobar age');
+assert(src.includes('attemptQueue.splice(ai + 1, 0, mkAttempt(baseClient, ck'), 'bot-check-e eki client cookies diye sathe sathe retry');
+assert(src.includes('cookies=owner-cookie-only'), 'innertube ANDROID_VR cookie-only pass ache');
+assert(src.includes('apiError='), 'innertube api error log ache, status unknown-er karon dekhabe');
+console.log('check-video-download android-vr-owner PASS');
