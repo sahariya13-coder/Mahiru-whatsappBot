@@ -100,6 +100,23 @@ async def main():
                         _state["logged"] = True
                         print("loading edit fail: %s" % str(e1)[:200],
                               file=sys.stderr)
+                    # Mora loading id-te edit kore jawa noy: nijer
+                    # thumbnail loading bosiye setar id dhore rakho,
+                    # video ashle oi loading-i muchbe.
+                    if not _state.get("replaced"):
+                        _state["replaced"] = True
+                        try:
+                            thumb = job.get("thumb_path")
+                            if thumb and os.path.exists(thumb):
+                                sent = await app.send_photo(
+                                    int(job["chat_id"]), thumb, caption=text)
+                            else:
+                                sent = await app.send_message(
+                                    int(job["chat_id"]), text)
+                            job["loading_message_id"] = sent.id
+                        except Exception as e2:
+                            print("loading replace fail: %s" % str(e2)[:200],
+                                  file=sys.stderr)
 
         common = {
             "chat_id": int(job["chat_id"]),

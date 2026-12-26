@@ -62,4 +62,13 @@ assert.ok(js.includes('maxHeight: 720'), '720p fallback nai');
 assert.ok(js.includes('notifyFailure'), 'fail notify nai');
 assert.ok(js.includes('report.heartbeat'), 'heartbeat nai');
 
+// video ashe kintu loading/thumbnail nai (2026-12-26 owner live test):
+// download shurur agei loading jachai/bosano, heartbeat mora id-te
+// atke na theke nijer thumbnail loading, video theke frame thumbnail
+assert.ok(js.includes('await report.start()'), 'loading start jachai nai');
+assert.ok(js.includes('ensureLoading'), 'ensureLoading nai');
+assert.ok(js.includes('thumbnail loading send fail'), 'chobi fail-e text fallback nai');
+assert.ok(js.includes("'-frames:v'"), 'video frame thumbnail nai');
+assert.ok(py.includes('loading replace fail'), 'py loading replace nai');
+
 console.log('check-mtproto-sender PASS');
