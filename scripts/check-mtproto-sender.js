@@ -88,7 +88,12 @@ assert.ok(m.fillCaptionQuality('Manike\n🎬 Quality: 1080p', 720).includes('Qua
 const lt2 = m.formatLoading('Downloading', 'Manike', 5*1048576, 0, 1048576);
 assert.ok(lt2.includes('📦 Size: 5.0 MB\n'), lt2);
 assert.ok(lt2.includes('⚡ Speed: 1.0 MB/s'), lt2);
-assert.ok(!lt2.includes('%') && !lt2.includes('ETA'), lt2);
+assert.ok(lt2.includes('[▱▱▱▱▱▱▱▱▱▱] 0.00%'), lt2);
+assert.ok(lt2.includes('⏳ ETA: --'), lt2);
+const lt3 = m.formatLoading('Downloading', 'Manike', 0, 0, 0);
+assert.ok(lt3.includes('[▱▱▱▱▱▱▱▱▱▱] 0.00%'), lt3);
+assert.ok(lt3.includes('📦 Size: 0 B'), lt3);
+assert.ok(lt3.includes('⚡ Speed: 0 B/s'), lt3);
 const vd = fs.readFileSync(path.join(__dirname, '..', 'lib', 'videoDownload.js'), 'utf8');
 assert.ok(vd.includes('bv*[height<=${maxHeight}]'), 'yt-dlp quality selector nai');
 assert.ok(!vd.includes('best[height<=480]'), 'purono 480-first selector roye geche');
