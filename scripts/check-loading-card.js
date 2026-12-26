@@ -2,16 +2,16 @@
 // 1-100 loading, 100 hole media, tarpor thumbnail-soho delete.
 const assert = require('assert');
 const { startLoading, loadingBar, loadingText, loadingStatsLine } = require('../lib/loadingCard');
-// Central format (Msk 2026-12-23): [■■■■■■■□□□] 10 box + %,
+// Central format (Msk 2026-12-23): [▰▰▰▰▰▰▰▱▱▱] 10 box + %,
 // kajer naam age, hisab thakle Size/Speed/ETA.
-assert.strictEqual(loadingBar(70), '[■■■■■■■□□□]', '70% box bar owner format moto na');
-assert.strictEqual(loadingBar(40), '[■■■■□□□□□□]', '40% box bar na');
-assert.strictEqual(loadingBar(0), '[' + '□'.repeat(10) + ']', '0% faka box na');
-assert.strictEqual(loadingBar(100), '[' + '■'.repeat(10) + ']', '100% bhora box na');
+assert.strictEqual(loadingBar(70), '[▰▰▰▰▰▰▰▱▱▱]', '70% box bar owner format moto na');
+assert.strictEqual(loadingBar(40), '[▰▰▰▰▱▱▱▱▱▱]', '40% box bar na');
+assert.strictEqual(loadingBar(0), '[' + '▱'.repeat(10) + ']', '0% faka box na');
+assert.strictEqual(loadingBar(100), '[' + '▰'.repeat(10) + ']', '100% bhora box na');
 const lt = loadingText('Video', 70, '🎬', 'download হচ্ছে...',
     { bytes: 7 * 1048576, totalBytes: 10 * 1048576, speedBps: 1048576, etaSec: 3 });
 assert.ok(lt.includes('*Video* download হচ্ছে...'), 'kajer naam nai: ' + lt);
-assert.ok(lt.includes('[■■■■■■■□□□] *70%*'), 'bar+% nai: ' + lt);
+assert.ok(lt.includes('[▰▰▰▰▰▰▰▱▱▱] *70.00%*'), 'bar+% nai: ' + lt);
 assert.ok(lt.includes('Size: 7 MB / 10 MB • Speed: 1 MB/s • ETA: 3s'), 'Size/Speed/ETA nai: ' + lt);
 assert.strictEqual(loadingStatsLine({ done: 3, total: 10, etaSec: 14 }), 'Done: 3/10 • ETA: 14s');
 assert.strictEqual(loadingStatsLine(null), '', 'hisab na thakle banano line');
@@ -38,13 +38,13 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     });
     assert.ok(sent[0].image, 'thumbnail image jayni');
     assert.ok(!sent[0].caption.includes('অপেক্ষা করুন'), 'info caption-e double lekha roye geche');
-    assert.ok(/\[■?□{9,10}\] \*1%\*/.test(sent[0].caption), 'box bar 1% nai: ' + sent[0].caption);
+    assert.ok(/\[▱{10}\] \*0\.00%\*/.test(sent[0].caption), 'box bar 1% nai: ' + sent[0].caption);
     assert.ok((sent[0].caption.match(/Mahiru Shiina/g) || []).length <= 1, 'Mahiru Shiina double lekha');
     await sleep(60);
     await loading.setBytes(5 * 1048576, 10 * 1048576, 10, 90);
     await loading.set(80);
     const pcts = edits.map(e =>
-        Number(e.protocolMessage.editedMessage.imageMessage.caption.match(/\[[■□]{10}\] \*(\d+)%\*/)[1]));
+        Number(e.protocolMessage.editedMessage.imageMessage.caption.match(/\[[▰▱]{10}\] \*([\d.]+)%\*/)[1]));
     assert.ok(pcts.length >= 2, 'caption edit kom: ' + pcts.length);
     assert.ok(pcts[0] >= 49 && pcts[0] <= 51, 'byte shotangsho bhul: ' + pcts);
     assert.ok(pcts.every((p, i) => i === 0 || p > pcts[i - 1]), 'shothangsho bare ni: ' + pcts);
@@ -54,8 +54,8 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     await loading.complete();
     const last = edits[edits.length - 1]
         .protocolMessage.editedMessage.imageMessage.caption;
-    assert.ok(last.includes('*100%*'), '100% edit hoyni');
-    assert.ok(last.includes('[' + '■'.repeat(10) + ']'), 'box bar purno na');
+    assert.ok(last.includes('*100.00%*'), '100% edit hoyni');
+    assert.ok(last.includes('[' + '▰'.repeat(10) + ']'), 'box bar purno na');
     await loading.remove();
     assert.strictEqual(deletes.length, 1, 'thumbnail delete hoyni');
     assert.strictEqual(deletes[0].id, 'LOAD1', 'bhul message delete');
@@ -95,7 +95,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     await sleep(50);
     await l3.complete();
     await l3.remove();
-    assert.ok(sent3.some(c => c.edit && /\[[■□]{10}\]/.test(c.text)),
+    assert.ok(sent3.some(c => c.edit && /\[[▰▱]{10}\]/.test(c.text)),
         'text loading edit hoyni');
     assert.strictEqual(deletes3.length, 1, 'text loading delete hoyni');
 
@@ -107,7 +107,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
         relayMessage: async () => {} };
     const l4 = await startLoading(sock4, '123@g.us', { kind: 'AI Image', intervalMs: 10 });
     assert.ok(sent4[0].image && Buffer.isBuffer(sent4[0].image), 'default logo thumbnail jayni');
-    assert.ok(sent4[0].caption.includes('□'), 'box bar nai');
+    assert.ok(sent4[0].caption.includes('▱'), 'box bar nai');
     await l4.remove();
 
     // Error edit na hole loading delete hobe, roye jabe na
@@ -213,7 +213,7 @@ const { loadingCaption } = require('../lib/loadingCard');
 const cap = loadingCaption('🎵 Downloading: *Saiyaara*\n👀 Views: 803.9M\n✨ *Mahiru Shiina*', 'Audio', 1);
 assert.strictEqual((cap.match(/Mahiru Shiina/g) || []).length, 1, 'loading caption-e double Mahiru Shiina');
 assert.ok(!cap.includes('অপেক্ষা করুন'), 'loading caption-e double opekha lekha');
-assert.ok(cap.includes('[' + '□'.repeat(10) + '] *1%*'), 'loading bar nai: ' + cap);
+assert.ok(cap.includes('[' + '▱'.repeat(10) + '] *1.00%*'), 'loading bar nai: ' + cap);
 const { errorCaption } = require('../lib/loadingCard');
 const ec = errorCaption('', 'Meme', 'test error');
 assert.ok(typeof ec === 'string' && ec.includes('❌ *Meme*') && ec.includes('test error'),
@@ -232,10 +232,23 @@ assert.strictEqual(formatViews(100000), '100K', 'views 100.0K roye geche');
     scan.push(path2.join(__dirname, '..', 'main.js'), path2.join(__dirname, '..', 'index.js'));
     for (const f of scan) {
         const src = fs2.readFileSync(f, 'utf8');
-        assert.ok(!src.includes('▰') && !src.includes('▱'), f + ' purano bar roye geche');
+        assert.ok(!src.includes('\u25a0') && !src.includes('\u25a1'), f + ' purano tofu bar roye geche');
     }
     const tc = fs2.readFileSync(path2.join(__dirname, '..', 'lib', 'telegramControl.js'), 'utf8');
     assert.ok(tc.includes("require('./loadingCard')"), 'telegram central loadingCard use kore na');
     assert.ok((tc.match(/centralLoadingText\(/g) || []).length >= 15, 'telegram loading cover kom');
 }
 console.log('check-loading-card PASS');
+
+// 2026-12-26 WA live: bhua 1% / somoy-dhora bar noy, pending-e -- 
+{
+    const src2 = require('fs').readFileSync('lib/loadingCard.js', 'utf8');
+    assert.ok(src2.includes('let pct = 0'), 'loading 0 theke shuru na');
+    assert.ok(!src2.includes('byTime'), 'somoy-dhora bhua shotangsho roye geche');
+    assert.ok(!src2.includes('মাপা হচ্ছে'), 'pending lekha roye geche');
+    const line = loadingStatsLine({ bytes: 0, pending: true });
+    assert.ok(line.includes('Size: 0 B') && line.includes('Speed: --') && line.includes('ETA: --'), 'pending stats thik na: ' + line);
+    const line2 = loadingStatsLine({ bytes: 1048576, totalBytes: 10485760, speedBps: 1048576, etaSec: 9 });
+    assert.ok(line2.includes('Size: 1 MB / 10 MB') && line2.includes('Speed: 1 MB/s') && line2.includes('ETA: 9s'), 'asol stats thik na: ' + line2);
+    console.log('check-loading-card real-progress PASS');
+}
