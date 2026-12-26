@@ -488,27 +488,27 @@ async function backupBeforeUpdate(fetchImpl = fetch) {
     // na, update themeo thakbe na. Manual Backup button-e gate nai.
     const gate = require('../lib/autoBackupGate');
     if (gate.autoBackupAlreadySentToday('main')) {
-        return { skipped: true, fileName: 'আজকের automatic backup আগেই পাঠানো হইছে' };
+        return { skipped: true, fileName: 'আজকের automatic backup আগেই পাঠানো হয়েছে' };
     }
     const token = String(process.env.BACKUP_TG_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '').trim();
     const tgChatId = require('../lib/mainTransfer').effectiveOwnerChatId(process.env.BACKUP_TG_CHAT_ID || process.env.TELEGRAM_CHAT_ID);
     if (!token || !tgChatId) {
-        throw expectedError('Update-এর আগে backup পাঠানো jayni: BACKUP_TG_BOT_TOKEN / BACKUP_TG_CHAT_ID set নাই. Update abort করা হলো.');
+        throw expectedError('Update-এর আগে backup পাঠানো যায়নি: BACKUP_TG_BOT_TOKEN / BACKUP_TG_CHAT_ID বসানো নেই। Update বন্ধ করা হলো।');
     }
     let buffer, fileName;
     try {
         ({ buffer, fileName } = await require('./backup').createTelegramBackup());
     } catch (e) {
-        throw expectedError('Update-এর আগে backup toiri failed: ' + e.message + ' — Update abort করা হলো.');
+        throw expectedError('Update-এর আগে backup তৈরি হয়নি: ' + e.message + ' — Update বন্ধ করা হলো।');
     }
     if (!buffer || !buffer.length) {
-        throw expectedError('Update-এর আগে backup empty আসছে. Update abort করা হলো.');
+        throw expectedError('Update-এর আগে backup খালি এসেছে। Update বন্ধ করা হলো।');
     }
     try {
         await require('../lib/backupCard').sendBackupCard(fetchImpl, token, tgChatId,
             { buffer, fileName, title: '🛡️ Pre-Update Backup' });
     } catch (e) {
-        throw expectedError('Pre-update backup Telegram-এ পাঠানো failed: ' + e.message + ' — Update abort করা হলো.');
+        throw expectedError('Pre-update backup Telegram-এ পাঠানো যায়নি: ' + e.message + ' — Update বন্ধ করা হলো।');
     }
     gate.markAutoBackupSent('main', 'update');
     return { fileName, size: buffer.length };
@@ -562,7 +562,7 @@ async function updateCommand(sock, chatId, message, zipOverride) {
         await stage('💾 Update-এর আগে backup check হচ্ছে (automatic backup file দিনে একবারই আসে)…', 5, 'backup check হচ্ছে...');
         const preBackup = await backupBeforeUpdate();
         await stage(preBackup.skipped
-            ? '✅ আজকের automatic backup file আগেই পাঠানো হইছে — আবার পাঠানো হলো না। 🔄 বট আপডেট হচ্ছে…'
+            ? '✅ আজকের automatic backup file আগেই পাঠানো হয়েছে — আবার পাঠানো হলো না। 🔄 বট আপডেট হচ্ছে…'
             : `✅ Pre-update backup Telegram-এ পাঠানো হইছে (${preBackup.fileName})। 🔄 বট আপডেট হচ্ছে…`, 15, 'update শুরু হচ্ছে...');
         if (zipOverride === 'public' && await hasGitRepo()) {
             const { oldRev, newRev, alreadyUpToDate, commits, files, localBackup } = await updateViaGit((pct, label, stats) => stage('🔄 বট আপডেট হচ্ছে…', pct, label, stats).catch(() => {}));

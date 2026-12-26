@@ -45,7 +45,7 @@ function fakeHost() {
         assert.notStrictEqual(path.posix.basename(rel), '.env', '.env must never ride');
     }
     const made = full.createFullBackup({ root: src });
-    assert.match(made.fileName, /^Mahiru-FullBackup-.*\.bin$/);
+    assert.match(made.fileName, /^Mahiru-FullBackup-\d{2}-[A-Z][a-z]{2}-\d{4}-\d{1,2}-\d{2}-(AM|PM)\.bin$/, 'sohoj tarikher nam: ' + made.fileName);
     assert.ok(!made.buffer.toString('latin1').includes('FAKESECRET'), 'session plaintext leaked');
     assert.ok(!made.buffer.toString('latin1').includes('should-not-ride'), '.env leaked');
     assert.ok(!made.buffer.toString('latin1').includes(made.key), 'key must not be inside bundle');
@@ -117,7 +117,18 @@ function fakeHost() {
     assert.strictEqual(r.action, 'backup-full-confirm');
     r = await tc.handleTelegramUpdate(cb('backup_full_yes'), baseDeps);
     assert.strictEqual(r.action, 'backup-full-ok');
-    assert.ok(!JSON.stringify(sent).includes('DUMMYKEY'), 'key must never go to Telegram');
+    assert.ok(!JSON.stringify(sent).includes('DUMMYKEY'), 'WhatsApp-e key gele Telegram-e na');
+    assert.ok(JSON.stringify(sent).includes('WhatsApp owner inbox'), 'card-e sotti jayga lekha');
+    // Main WhatsApp session na thakle key hariye jabe na: control
+    // bot-ei alada fresh card-e Copy button-soho asbe (Msk 2026-12-26).
+    sent.length = 0;
+    r = await tc.handleTelegramUpdate(cb('backup_full_yes'),
+        { ...baseDeps, getSock: () => null });
+    assert.strictEqual(r.action, 'backup-full-ok', 'session charao full backup hobe');
+    const keyCall = sent.find(c => JSON.stringify(c.body).includes('DUMMYKEY'));
+    assert.ok(keyCall && keyCall.method === 'sendMessage', 'key control bot-e fresh message-e');
+    assert.ok(JSON.stringify(keyCall.body).includes('copy_text'), 'key card-e Copy button');
+    assert.ok(JSON.stringify(sent).includes('এই chat-এই দেওয়া হয়েছে'), 'card-e sotti jayga lekha');
 
     // Guest: no backup at all, no Main/Sub labels.
     sent.length = 0;

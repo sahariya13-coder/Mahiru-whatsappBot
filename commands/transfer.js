@@ -52,7 +52,7 @@ async function handleTransferMessage(sock, message, chatId, senderId, rawText) {
                 `MAHIRU_TRANSFER_TG_MESSAGE_ID=${sent.messageId}`;
         await require('../lib/waPairSystem').sendButtons(sock, chatId,
             '✅ *Transfer bundle Telegram-এ পাঠানো হয়েছে*\n' +
-                `Files: ${header.fileCount} | Size: ${(bundle.length / 1024 / 1024).toFixed(2)} MB` +
+                `ফাইল: ${require('../lib/backupCard').fmtCount(header.fileCount)}টি | Size: ${(bundle.length / 1024 / 1024).toFixed(2)} MB` +
                 (sent.partCount > 1 ? ` (${sent.partCount} part-এ গেছে)` : '') + '\n\n' +
                 'নিচের Copy Env button চেপে নতুন host (Altare)-এর env-এ বসাও।\n' +
                 'তারপর Altare app deploy/start করো। Import হলে Telegram bundle auto-delete হবে, ' +

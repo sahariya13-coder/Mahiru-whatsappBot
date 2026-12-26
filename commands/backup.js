@@ -97,8 +97,7 @@ function createBackupBuffer() {
 
 async function sendBackup(sock, destination = null, label = 'ম্যানুয়াল') {
     const buffer = createBackupBuffer();
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const fileName = 'Mahiru-Backup-' + stamp + '.json.gz';
+    const fileName = require('../lib/backupCard').backupFileName('Mahiru-Backup', '.json.gz');
     const backupDocument = {
         document: buffer,
         mimetype: 'application/gzip',
@@ -189,7 +188,7 @@ function writeRestoreFiles(payload) {
     }
 
     fs.mkdirSync(BACKUP_DIR, { recursive: true });
-    const safetyName = 'pre-restore-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json.gz';
+    const safetyName = require('../lib/backupCard').backupFileName('Mahiru-PreRestore', '.json.gz');
     // Safety backup local-e na rekhe Telegram-e pathao.
     { const gate = require('../lib/autoBackupGate');
       if (!gate.autoBackupAlreadySentToday('main')) {
@@ -370,7 +369,7 @@ function inspectBackupBuffer(compressed) {
 async function createTelegramBackup() {
     try { require('../lib/backupCleanup').cleanupLocalBackups(ROOT); } catch (_) {}
     const buffer = createBackupBuffer();
-    const fileName = 'Mahiru-Backup-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json.gz';
+    const fileName = require('../lib/backupCard').backupFileName('Mahiru-Backup', '.json.gz');
     markLastBackup(fileName);
     return { buffer, fileName, size: buffer.length };
 }
