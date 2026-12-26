@@ -84,6 +84,8 @@ async function notifyOwnerError(args, source = 'Console Error', opts = {}) {
     // owner report-e jabe na; sob fallback sesh-e command-er final
     // error ekbar report hobe (2026-12-19 4:29 PM owner error).
     if (/\[VIDEO-DOWNLOAD\]/.test(info.message) || /\[VIDEO-DOWNLOAD\]/.test(info.detail)) return false;
+    // Bhul backup file/key/kind sadharon user bhul — error report na.
+    try { if (require('./lib/errorRouting').isUserBackupError(info.message + ' ' + info.detail)) return false; } catch {}
     // Transient WhatsApp disconnects self-reconnect; don't alarm the Owner.
     // (Logged-out / 401 still gets reported.)
     if (isTransientError(info.message) || isTransientError(info.detail)) return false;

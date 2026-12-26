@@ -1,5 +1,5 @@
 const assert = require('assert');
-const { isTelegramError, errorRoute } = require('../lib/errorRouting');
+const { isTelegramError, errorRoute, isUserBackupError } = require('../lib/errorRouting');
 // Telegram bot error -> Telegram ONLY, never WhatsApp
 assert.deepStrictEqual(errorRoute('[TG CONTROL] Callback failed: chanwa:toggle:x Bad Request: inline keyboard button text must be encoded in UTF-8', 'Console / Command Log'),
     { telegram: true, whatsapp: false });
@@ -10,6 +10,10 @@ assert.deepStrictEqual(errorRoute('WhatsApp connection closed 428', 'Console / C
     { telegram: true, whatsapp: true });
 assert.deepStrictEqual(errorRoute('TypeError in .video command', 'Message Handler Error'),
     { telegram: true, whatsapp: true });
+// Bhul backup file/key/kind sadharon user bhul — error report na
+assert.strictEqual(isUserBackupError('[TG CONTROL] Full restore failed: এই file full backup না (kind: user-bot-backup)'), true);
+assert.strictEqual(isUserBackupError('Decrypt fail — key bhul'), true);
+assert.strictEqual(isUserBackupError('TypeError in .video command'), false);
 // notifyOwner guard: TG error never touches WhatsApp socket
 (async () => {
     let waSent = 0;

@@ -130,6 +130,44 @@ function fakeHost() {
     assert.ok(JSON.stringify(keyCall.body).includes('copy_text'), 'key card-e Copy button');
     assert.ok(JSON.stringify(sent).includes('এই chat-এই দেওয়া হয়েছে'), 'card-e sotti jayga lekha');
 
+    // Amar Bot backup Full Restore-e dile fail na, bot nije kind
+    // chine oi Bot-er restore pothe confirm screen anbe (2026-12-26).
+    {
+        const ub = require('../lib/userBotBackup');
+        const uroot = fs.mkdtempSync(path.join(os.tmpdir(), 'mahiru-ub-'));
+        fs.mkdirSync(path.join(uroot, 'session-sub1'), { recursive: true });
+        fs.writeFileSync(path.join(uroot, 'session-sub1', 'creds.json'),
+            JSON.stringify({ registered: true, me: { id: 'fake' } }));
+        const madeUb = ub.createUserBotBackup({ root: uroot, slot: 1, ownerTgId: '111', includeSession: true });
+        const sent2 = [];
+        const fetch2 = async (url, opts) => {
+            const u = String(url);
+            if (u.includes('/file/bot')) return { ok: true, arrayBuffer: async () =>
+                madeUb.buffer.buffer.slice(madeUb.buffer.byteOffset, madeUb.buffer.byteOffset + madeUb.buffer.length) };
+            const method = u.split('/').pop();
+            let body = {}; try { body = JSON.parse(opts.body || '{}'); } catch {}
+            sent2.push({ method, body });
+            const result = method === 'getFile' ? { file_path: 'docs/x.bin' } : { message_id: 42 };
+            return { ok: true, json: async () => ({ ok: true, result }) };
+        };
+        const deps2 = { ...baseDeps, fetchImpl: fetch2, subAdmins: { 1: '111' } };
+        let r2 = await tc.handleTelegramUpdate(cb('fullrestore'), deps2);
+        assert.strictEqual(r2.action, 'full-restore-prompt');
+        r2 = await tc.handleTelegramUpdate({ message: { message_id: 9, from: { id: 111 },
+            chat: { id: 111, type: 'private' },
+            document: { file_id: 'F9', file_name: madeUb.fileName, file_size: madeUb.buffer.length } } }, deps2);
+        assert.strictEqual(r2.action, 'full-restore-awaiting-key');
+        const keyPrompt = JSON.stringify(sent2);
+        assert.ok(!keyPrompt.includes('\\\\n'), 'literal \\n screen-e na');
+        assert.ok(!keyPrompt.includes('paoa'), 'Banglish paoa na');
+        r2 = await tc.handleTelegramUpdate({ message: { message_id: 10, from: { id: 111 },
+            chat: { id: 111, type: 'private' }, text: madeUb.key } }, deps2);
+        assert.strictEqual(r2.action, 'full-restore-routed-mybackup', 'kind chine mybackup pothe: ' + r2.action);
+        assert.ok(JSON.stringify(sent2).includes('mybackup:1:restore_yes'), 'confirm button oi Bot-er');
+        assert.ok(!JSON.stringify(sent2).includes('full backup না'), 'fail lekha na');
+        fs.rmSync(uroot, { recursive: true, force: true });
+    }
+
     // Guest: no backup at all, no Main/Sub labels.
     sent.length = 0;
     r = await tc.handleTelegramUpdate(cb('backup', 333), baseDeps);
