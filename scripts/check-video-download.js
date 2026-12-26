@@ -54,7 +54,7 @@ console.log('check-video-download PASS');
 
 assert(src.includes('formats=missing_pot'), 'PO token chara format ashar poth ache');
 assert(src.includes('--concurrent-fragments'), 'concurrent fragments ache');
-assert(src.includes('height<=720'), 'halka format age, jekono available fallback');
+assert(src.includes('height<=${maxHeight}'), 'chawa quality selector, jekono available fallback');
 assert(src.includes('best/worst'), 'jekono available format fallback ache');
 assert(src.includes('100000'), 'mot 100s deadline ache');
 assert(src.includes('innertubeDownload'), 'Innertube direct poth ache');

@@ -58,7 +58,7 @@ assert.ok(!lt.includes('▬') && !lt.includes('--:--'), lt);
 // sending status eshe off: owner cookies flag, 720p fallback, heartbeat,
 // fail-e nirob noy (notifyFailure) — 2026-12-26 owner live test
 assert.ok(js.includes('owner: body.owner === true'), 'owner cookies flag nai');
-assert.ok(js.includes('maxHeight: 720'), '720p fallback nai');
+assert.ok(js.includes('qualityLadder(wantQuality)'), 'quality fallback ladder nai');
 assert.ok(js.includes('notifyFailure'), 'fail notify nai');
 assert.ok(js.includes('report.heartbeat'), 'heartbeat nai');
 
@@ -70,5 +70,28 @@ assert.ok(js.includes('ensureLoading'), 'ensureLoading nai');
 assert.ok(js.includes('thumbnail loading send fail'), 'chobi fail-e text fallback nai');
 assert.ok(js.includes("'-frames:v'"), 'video frame thumbnail nai');
 assert.ok(py.includes('loading replace fail'), 'py loading replace nai');
+
+// quality button (2026-12-26): 360/480 click-e sei quality-i,
+// chawa na paile niche sera, caption-e asol quality, total na
+// janle bhua shotangsho/ETA noy
+assert.strictEqual(m.parseQuality({ kind: 'video', quality: 360 }), 360);
+assert.strictEqual(m.parseQuality({ kind: 'video', quality: 480 }), 480);
+assert.strictEqual(m.parseQuality({ kind: 'video', quality: 720 }), 720);
+assert.strictEqual(m.parseQuality({ kind: 'video', quality: 1080 }), 1080);
+assert.strictEqual(m.parseQuality({ kind: 'video' }), 1080);
+assert.strictEqual(m.parseQuality({ kind: 'audio', quality: 360 }), 0);
+assert.deepStrictEqual(m.qualityLadder(1080), [1080, 720, 480, 360]);
+assert.deepStrictEqual(m.qualityLadder(720), [720, 480, 360]);
+assert.deepStrictEqual(m.qualityLadder(360), [360]);
+assert.ok(m.fillCaptionQuality('Manike', 720).includes('Quality: 720p'));
+assert.ok(m.fillCaptionQuality('Manike\n🎬 Quality: 1080p', 720).includes('Quality: 720p'));
+const lt2 = m.formatLoading('Downloading', 'Manike', 5*1048576, 0, 1048576);
+assert.ok(lt2.includes('📦 Size: 5.0 MB\n'), lt2);
+assert.ok(lt2.includes('⚡ Speed: 1.0 MB/s'), lt2);
+assert.ok(!lt2.includes('%') && !lt2.includes('ETA'), lt2);
+const vd = fs.readFileSync(path.join(__dirname, '..', 'lib', 'videoDownload.js'), 'utf8');
+assert.ok(vd.includes('bv*[height<=${maxHeight}]'), 'yt-dlp quality selector nai');
+assert.ok(!vd.includes('best[height<=480]'), 'purono 480-first selector roye geche');
+assert.ok(vd.includes('maxHeight !== 720'), 'quality-te external skip nai');
 
 console.log('check-mtproto-sender PASS');
