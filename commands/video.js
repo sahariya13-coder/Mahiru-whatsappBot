@@ -26,9 +26,10 @@ function extractUrl(text) {
 }
 
 function formatInfo(video) {
+  const viewsText = formatViews(video.views ?? video.viewCount ?? video.view_count);
   return '🎬 Downloading: *' + (video.title || 'YouTube Video') +
     '*\n⏱ Duration: ' + fmtDuration(video.timestamp || video.duration) +
-    '\n👀 Views: ' + formatViews(video.views ?? video.viewCount ?? video.view_count);
+    (viewsText && viewsText !== 'Unavailable' ? '\n👀 Views: ' + viewsText : '');
 }
 function fmtDuration(x) {
   if(typeof x==='string'&&x.trim()&&x!=='[object Object]') return x.trim();

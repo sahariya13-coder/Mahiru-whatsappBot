@@ -252,3 +252,15 @@ console.log('check-loading-card PASS');
     assert.ok(line2.includes('Size: 1 MB / 10 MB') && line2.includes('Speed: 1 MB/s') && line2.includes('ETA: 9s'), 'asol stats thik na: ' + line2);
     console.log('check-loading-card real-progress PASS');
 }
+
+// 2026-12-26: Views bhul (18) — onno video-r tothyo merge noy,
+// na paile Views line-i thakbe na, compact K/M/B asol man.
+{
+    const ytSrc = require('fs').readFileSync('lib/mahiruYoutube.js', 'utf8');
+    assert.ok(!ytSrc.includes('|| list[0]'), 'onno video-r Views merge hobe');
+    assert.strictEqual(formatViews('18M views'), '18M', '18M views compact na');
+    assert.strictEqual(formatViews(null), 'Unavailable', 'views na paile Unavailable na');
+    const vSrc = require('fs').readFileSync('commands/video.js', 'utf8');
+    assert.ok(vSrc.includes("viewsText !== 'Unavailable' ? '\\n👀 Views: '"), 'Views na paile line thakbe');
+    console.log('check-loading-card views PASS');
+}

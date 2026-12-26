@@ -163,10 +163,11 @@ async function songCommand(sock, chatId, message, commandText = '') {
       (videoId ? 'https://i.ytimg.com/vi/' + videoId + '/hqdefault.jpg' : null);
     const duration = formatDuration(video.timestamp || video.duration || video.lengthSeconds);
 
+    const songViews = formatViews(video.views ?? video.viewCount ?? video.view_count);
     const songCaption =
       '🎵 Downloading: *' + (video.title || 'YouTube Audio') + '*\n' +
       '⏱ Duration: ' + duration + '\n' +
-      '👀 Views: ' + formatViews(video.views ?? video.viewCount ?? video.view_count) + '\n' +
+      (songViews && songViews !== 'Unavailable' ? '👀 Views: ' + songViews + '\n' : '') +
       '✨ *Mahiru Shiina*';
 
     // Thumbnail + loading 1-100 edit (Msk 2026-12-17); 100 hole
