@@ -93,22 +93,26 @@ async function downloadWithRetry(name, candidate, onProgress, deadline) {
     } catch (error) {
       lastError = error;
       console.log('[video] ' + name + ' transfer attempt ' + attempt + ' failed:', error?.message || error);
-      if (attempt < 2 && (!deadline || deadline - Date.now() > 30000))
+      // Processing timeout-e puro download+encode abar na: ek-i
+      // fol hobe, budget sesh hoye porer provider bad porto.
+      if (attempt < 2 && !/processing timeout/i.test(String(error?.message || '')) &&
+          (!deadline || deadline - Date.now() > 30000))
         await new Promise(resolve => setTimeout(resolve, 1200));
       else break;
     }
   }
-  throw lastError || new Error('Video transfer failed (time budget sesh)');
+  throw lastError || new Error('Video transfer failed (সময় শেষ)');
 }
 
 async function resolveVideo(videoUrl, onProgress, owner) {
   // Prothom poth: nijer yt-dlp (ek-i server, token/HTTP lagbe na)
+  const failures = [];
   try {
-    onProgress?.(0, 0, 'stage:50');
-    const out = await downloadMedia(videoUrl, 'video', { owner: owner === true });
+    const out = await downloadMedia(videoUrl, 'video', { owner: owner === true,
+      onProgress: (b, total) => onProgress?.(b, total, 'video') });
     const tmp = path.join(os.tmpdir(), 'mahiru-wa-video-' + process.pid + '-' + Date.now() + '-' + Math.random().toString(16).slice(2) + '.mp4');
     fs.writeFileSync(tmp, out.data);
-    onProgress?.(0, 0, 'stage:92');
+    onProgress?.(out.data.length, out.data.length, 'stage:process');
     // Height 720p cap + 64MB-er beshi hoile compress playable
     const size = await ensurePlayableVideo(tmp);
     console.log('[video] Downloaded via Mahiru yt-dlp');
@@ -117,6 +121,7 @@ async function resolveVideo(videoUrl, onProgress, owner) {
       file: { path: tmp, size, cleanup: () => { try { fs.unlinkSync(tmp); } catch {} } },
     };
   } catch (error) {
+    failures.push('Mahiru yt-dlp: ' + String(error?.message || error).slice(0, 180));
     console.log('[video] Mahiru yt-dlp failed, bahirer API try:', error?.message || error);
   }
   const steps = [
@@ -140,29 +145,35 @@ async function resolveVideo(videoUrl, onProgress, owner) {
       if (!candidates.length) throw new Error('No video format available');
       return { title: result.title, candidates };
     }],
-    ['Mahiru legacy', () => APIs.knightVideoDownload(videoUrl)],
     // Snapyt (Msk-এর দেওয়া file): format list সহ, candidate trial
     ['Snapyt', () => snapytVideoCandidates(videoUrl)],
     ['Prince', () => APIs.princeVideoDownload(videoUrl)],
-    ['Hector', () => APIs.hectorVideoDownload(videoUrl)]
+    ['Hector', () => APIs.hectorVideoDownload(videoUrl)],
+    // Legacy seshe: or encode-e 180s timeout kheye Snapyt/Prince/
+    // Hector budget-i peto na (2026-12-26 error report).
+    ['Mahiru legacy', () => APIs.knightVideoDownload(videoUrl)]
     // EliteProTech (404 deployment gone), Yupra (ENOTFOUND),
     // Okatsu (upstream SSL fail) 2026-12-15 check-এ dead — বাদ
   ];
 
-  const failures = [];
   const deadline = Date.now() + EXTERNAL_BUDGET_MS;
   // Shob provider-ei limit-er bhitore na paile shesh upay:
   // shobcheye chhoto boro candidate/file compress kore playable
   // (document na — Msk 2026-12-22)
   let oversizeCandidate = null; // {name, title, candidate, size}
   let oversizeFile = null;      // {title, file, provider}
-  for (const [name, run] of steps) {
+  for (let stepIdx = 0; stepIdx < steps.length; stepIdx++) {
+    const [name, run] = steps[stepIdx];
     if (Date.now() > deadline - 10000) {
-      failures.push(name + ': time budget sesh');
-      break;
+      failures.push(name + ': সময় শেষ');
+      continue;
     }
+    // Porer provider-gulor jonno somoy rekhe ei provider cholbe:
+    // ekta-i puro budget kheye baki sob bad porbe na.
+    const reserveMs = (steps.length - stepIdx - 1) * 35000;
+    const providerDeadline = Math.max(Date.now() + 20000, deadline - reserveMs);
     try {
-      const result = await raceTimeout(run(), Math.min(60000, Math.max(5000, deadline - Date.now())), name);
+      const result = await raceTimeout(run(), Math.min(45000, Math.max(5000, providerDeadline - Date.now())), name);
       let candidates = result?.candidates;
       if (!candidates?.length) {
         const download = result?.download || result?.dl_url || result?.dl || result?.url;
@@ -201,7 +212,7 @@ async function resolveVideo(videoUrl, onProgress, owner) {
         }
         let file;
         try {
-          file = await downloadWithRetry(name, candidate, onProgress, deadline);
+          file = await downloadWithRetry(name, candidate, onProgress, providerDeadline);
         } catch (error) {
           lastError = error;
           if (hasNext) continue;
@@ -299,16 +310,16 @@ async function videoCommand(sock, chatId, message) {
     // video asbe, tarpor thumbnail-soho loading delete
     loading = await startLoading(sock, chatId, {
       imageUrl: preview.thumbnail, info: formatInfo(preview),
-      kind: 'Video', quoted: message,
+      kind: 'Video', quoted: message, manual: true, showStats: true,
     });
-        await loading.set(20);
 
     const stopBeat = loading.heartbeat();
     let dl;
     try { dl = await resolveVideo(videoUrl, (bytes, total, part) => {
-        if (String(part).startsWith('stage:')) loading.set(Number(String(part).slice(6)));
+        if (part === 'stage:process') loading.set(loading.pct, { note: 'প্রসেস হচ্ছে', pending: false });
+        else if (String(part).startsWith('stage:')) loading.set(loading.pct, { note: 'প্রসেস হচ্ছে', pending: false });
         else if (part === 'audio') loading.setBytes(bytes, total, 80, 90);
-        else loading.setBytes(bytes, total, 15, 80);
+        else loading.setBytes(bytes, total, 5, 90);
     }, await isCookiesOwner(sock, chatId, message)); } finally { stopBeat(); }
     await loading.complete();
     const botName = settings.botName || 'Mahiru Shiina';
@@ -333,7 +344,9 @@ async function videoCommand(sock, chatId, message) {
     await loading.remove();
   } catch (err) {
     console.error('[video]', err?.message || err);
-    const errText = 'ডাউনলোড ব্যর্থ হয়েছে: ' + (err?.message || 'Unknown error');
+    // Member-er kache raw provider error na, sohoj Bangla card;
+    // bistarito upore console-e owner report-e jabe.
+    const errText = 'ভিডিওটা এই মুহূর্তে ডাউনলোড করা যাচ্ছে না। কিছুক্ষণ পরে আবার চেষ্টা করুন।';
     const shown = loading ? await loading.fail(errText) : false;
     if (!shown) await sock.sendMessage(chatId, {
       text: '❌ ' + errText
@@ -342,3 +355,4 @@ async function videoCommand(sock, chatId, message) {
 }
 
 module.exports = videoCommand;
+module.exports.__test = { resolveVideo, downloadWithRetry, EXTERNAL_BUDGET_MS };

@@ -173,22 +173,19 @@ async function songCommand(sock, chatId, message, commandText = '') {
     // audio asbe, tarpor thumbnail-soho loading delete
     loading = await startLoading(sock, chatId, {
       imageUrl: thumbnail, info: songCaption,
-      kind: 'Audio', quoted: message,
+      kind: 'Audio', quoted: message, manual: true, showStats: true,
     });
-        await loading.set(20);
-
-    await loading.set(20);
     // Prothom poth: nijer yt-dlp (ek-i server, token/HTTP lagbe na)
     let own = null;
     try {
-      await loading.set(50);
-      const stopBeat = loading.heartbeat();
-      try { own = await downloadMedia(video.url, 'audio', { owner: await isCookiesOwner(sock, chatId, message) }); } finally { stopBeat(); }
+      own = await downloadMedia(video.url, 'audio', {
+        owner: await isCookiesOwner(sock, chatId, message),
+        onProgress: (b, total) => loading.setBytes(b, total, 5, 90),
+      });
     } catch (error) {
       console.log('[song] Mahiru yt-dlp failed, bahirer API try:', error?.message || error);
     }
     if (own) {
-      await loading.set(92);
       await loading.complete();
       const fileRule = require('../lib/fileRule');
       await sock.sendMessage(chatId, fileRule.waContent({
@@ -201,14 +198,13 @@ async function songCommand(sock, chatId, message, commandText = '') {
       console.log('[song] Audio sent via Mahiru yt-dlp');
       return;
     }
-    await loading.set(35);
     // Boro hoileo file-i (document), link na (Msk file rule).
     // Ek provider-er URL download-e 403 hoile porer provider try.
     await tryAudioProviders(video.url, async (audio) => {
       await require('../lib/fileRule').sendUrlAsWaFile(sock, chatId, audio.url, {
         timeout: audio.timeoutMs || 3 * 60 * 1000,
         mime: 'audio/mpeg', caption: songCaption, quoted: message,
-        onProgress: (b, total) => loading.setBytes(b, total, 35, 92),
+        onProgress: (b, total) => loading.setBytes(b, total, 5, 90),
         onBeforeSend: () => loading.complete(),
         fileName: (String(audio.title || video.title || 'Mahiru-Song')
           .replace(/[^\w\s-]/g, '').trim().slice(0, 80) || 'Mahiru-Song') + '.mp3',
@@ -218,9 +214,7 @@ async function songCommand(sock, chatId, message, commandText = '') {
     await loading.remove();
   } catch (error) {
     console.error('[song] Command failed:', error.message);
-    const errText = error.message === 'সব Audio API ব্যর্থ হয়েছে।'
-      ? 'সব Audio API এই মুহূর্তে কাজ করছে না। পরে আবার চেষ্টা করুন।'
-      : 'গান প্রসেস করা যায়নি: ' + String(error.message || 'Unknown error').slice(0, 180);
+    const errText = 'গানটা এই মুহূর্তে ডাউনলোড করা যাচ্ছে না। কিছুক্ষণ পরে আবার চেষ্টা করুন।';
     const shown = loading ? await loading.fail(errText) : false;
     if (!shown) await sock.sendMessage(chatId, {
       text: '❌ ' + errText

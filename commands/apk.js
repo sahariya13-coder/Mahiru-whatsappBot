@@ -9,14 +9,12 @@ async function apkCommand(sock, chatId, message, query) {
     const q = String(query || '').trim();
     const send = (text) => sock.sendMessage(chatId, { text }, message ? { quoted: message } : undefined);
     if (!q) return send('📱 APK-র নাম লিখো, যেমন:\n.apk WhatsApp\n.apk VLC');
-    const loading = await startLoading(sock, chatId, { kind: 'APK File', icon: '📱', info: '📱 *' + q + '*', quoted: message });
-        await loading.set(20);
+    const loading = await startLoading(sock, chatId, { kind: 'APK File', icon: '📱', info: '📱 *' + q + '*', quoted: message, manual: true, showStats: true });
     let r = null;
     try { r = await apk.searchApk(q); } catch { r = null; }
     if (!r) { const t = `*${q}* নামে কোনো APK পাওয়া যায় নাই। নামটা ঠিক কইরা আবার try করো, যেমন .apk WhatsApp`; if (!(await loading.fail(t))) await send('❌ ' + t); return; }
     try {
-        await loading.set(20);
-        const sentApk = await apk.sendApk(sock, chatId, r, { message, onProgress: (b, total) => loading.setBytes(b, total, 20, 92), onBeforeSend: () => loading.complete() });
+        const sentApk = await apk.sendApk(sock, chatId, r, { message, onProgress: (b, total) => loading.setBytes(b, total, 5, 90), onBeforeSend: () => loading.complete() });
         await loading.remove();
         return sentApk;
     } catch (e) {

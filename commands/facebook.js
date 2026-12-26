@@ -62,7 +62,7 @@ async function sendVideo(sock, chatId, message, videoUrl, title, loading) {
   await fileRule.sendUrlAsWaFile(sock, chatId, videoUrl, {
     mime: 'video/mp4', fileName: 'facebook-video.mp4', caption, quoted: message,
     headers: { 'User-Agent': APIs.UA, Accept: 'video/mp4,video/*,*/*', Referer: 'https://www.facebook.com/' },
-    onProgress: (b, total) => loading?.setBytes(b, total, 20, 92),
+    onProgress: (b, total) => loading?.setBytes(b, total, 5, 90),
     onBeforeSend: () => loading?.complete(),
   });
 }
@@ -93,14 +93,11 @@ async function facebookCommand(sock, chatId, message) {
       );
     }
 
-    loading = await startLoading(sock, chatId, { kind: 'Facebook Video', icon: '🎬', quoted: message });
-        await loading.set(20);
+    loading = await startLoading(sock, chatId, { kind: 'Facebook Video', icon: '🎬', quoted: message, manual: true, showStats: true });
     const dl = await resolveFacebook(url);
     if (!dl?.download || !/^https?:\/\//i.test(dl.download)) {
       throw new Error('Invalid download response');
     }
-
-    await loading.set(20);
     await sendVideo(sock, chatId, message, dl.download, dl.title, loading);
     await loading.remove();
   } catch (err) {

@@ -27,7 +27,7 @@ assert(src.includes('YT_POT_PROVIDER_URL'), 'PO token provider env poth ache');
 const videoCmd = fs.readFileSync('commands/video.js', 'utf8');
 const songCmd = fs.readFileSync('commands/song.js', 'utf8');
 assert(videoCmd.includes("downloadMedia(videoUrl, 'video', { owner:"), 'WhatsApp video nijer poth');
-assert(songCmd.includes("downloadMedia(video.url, 'audio', { owner:"), 'WhatsApp song nijer poth');
+assert(songCmd.includes("downloadMedia(video.url, 'audio', {"), 'WhatsApp song nijer poth');
 assert(videoCmd.includes('snapytVideoCandidates'), 'video bahirer fallback ache');
 assert(songCmd.includes('tryAudioProviders'), 'song bahirer fallback ache (URL 403 hoile porer provider)');
 // Owner-er personal cookies: sudhu owner request-e (MSK shorto)

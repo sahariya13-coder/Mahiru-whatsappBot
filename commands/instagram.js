@@ -73,8 +73,7 @@ async function instagramCommand(sock, chatId, message) {
             });
         }
 
-        loading = await startLoading(sock, chatId, { kind: 'Instagram Media', icon: '📸', quoted: message });
-        await loading.set(20);
+        loading = await startLoading(sock, chatId, { kind: 'Instagram Media', icon: '📸', quoted: message, manual: true, showStats: true });
         const downloadData = await igdl(text);
         
         if (!downloadData || !downloadData.data || downloadData.data.length === 0) {
@@ -113,8 +112,8 @@ async function instagramCommand(sock, chatId, message) {
                     mime: isVideo ? 'video/mp4' : 'image/jpeg',
                     fileName: isVideo ? 'instagram-video.mp4' : 'instagram-image.jpg',
                     caption: "*Mahiru দিয়ে ডাউনলোড করা হয়েছে*", quoted: message,
-                    onProgress: (b, total) => loading.setBytes(b, total, 15 + (75 * i / mediaToDownload.length), 15 + (75 * (i + 1) / mediaToDownload.length)),
-                    onBeforeSend: () => (i === mediaToDownload.length - 1 ? loading.complete() : loading.set(15 + (75 * (i + 1) / mediaToDownload.length))),
+                    onProgress: (b, total) => loading.setBytes(b, total, 5 + (85 * i / mediaToDownload.length), 5 + (85 * (i + 1) / mediaToDownload.length)),
+                    onBeforeSend: () => (i === mediaToDownload.length - 1 ? loading.complete() : loading.set(5 + (85 * (i + 1) / mediaToDownload.length))),
                 });
                 
                 // Add small delay between downloads to prevent rate limiting

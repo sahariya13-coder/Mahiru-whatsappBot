@@ -129,12 +129,9 @@ async function tiktokCommand(sock, chatId, message) {
       );
     }
 
-    loading = await startLoading(sock, chatId, { kind: 'TikTok Video', icon: '🎬', quoted: message });
-        await loading.set(20);
+    loading = await startLoading(sock, chatId, { kind: 'TikTok Video', icon: '🎬', quoted: message, manual: true, showStats: true });
     const dl = await resolveTikTok(url);
-    await loading.set(20);
     if (dl.images?.length && !dl.download) {
-      await loading.set(50);
       const video = await slideshowToWhatsAppVideo(dl.images, dl.audio || null, TT_HEADERS);
       await loading.complete();
       await sock.sendMessage(chatId,
@@ -143,7 +140,7 @@ async function tiktokCommand(sock, chatId, message) {
         { quoted: message });
     } else if (dl.download) {
       // Boro hoileo file-i (document), link na (Msk file rule)
-      const f = await fetchWhatsAppVideoFile(dl.download, TT_HEADERS, { onProgress: (b, total) => loading.setBytes(b, total, 20, 88), onStage: () => loading.set(92) });
+      const f = await fetchWhatsAppVideoFile(dl.download, TT_HEADERS, { onProgress: (b, total) => loading.setBytes(b, total, 5, 90), onStage: () => loading.set(loading.pct, { note: 'প্রসেস হচ্ছে', pending: false }) });
       await loading.complete();
       try {
         await sock.sendMessage(chatId,
