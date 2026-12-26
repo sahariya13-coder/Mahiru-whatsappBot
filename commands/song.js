@@ -104,7 +104,7 @@ async function tryAudioProviders(videoUrl, attempt) {
   // Mot somoy sima (Msk 2026-12-22): 12 provider ek ek kore
   // osim somoy nibe na. Provider URL ana 45s, download baki
   // budget-er moddhe abort hobe — duplicate send-er jhuki nai.
-  const deadline = Date.now() + 4 * 60 * 1000;
+  const deadline = Date.now() + 8 * 60 * 1000;
   for (const [name, download] of providers) {
     if (Date.now() > deadline - 10000) break;
     try {
@@ -112,7 +112,7 @@ async function tryAudioProviders(videoUrl, attempt) {
         Promise.resolve().then(download),
         new Promise((_, reject) => {
           const t = setTimeout(() => reject(new Error(name + ' timeout')),
-            Math.min(45000, Math.max(5000, deadline - Date.now())));
+            Math.min(120000, Math.max(5000, deadline - Date.now())));
           t.unref?.();
         }),
       ]);
@@ -203,7 +203,7 @@ async function songCommand(sock, chatId, message, commandText = '') {
     // Ek provider-er URL download-e 403 hoile porer provider try.
     await tryAudioProviders(video.url, async (audio) => {
       await require('../lib/fileRule').sendUrlAsWaFile(sock, chatId, audio.url, {
-        timeout: audio.timeoutMs || 3 * 60 * 1000,
+        timeout: audio.timeoutMs || 6 * 60 * 1000,
         mime: 'audio/mpeg', caption: songCaption, quoted: message,
         onProgress: (b, total) => loading.setBytes(b, total, 5, 90),
         onBeforeSend: () => loading.complete(),

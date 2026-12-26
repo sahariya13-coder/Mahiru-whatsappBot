@@ -56,11 +56,14 @@ assert(src.includes('formats=missing_pot'), 'PO token chara format ashar poth ac
 assert(src.includes('--concurrent-fragments'), 'concurrent fragments ache');
 assert(src.includes('height<=${maxHeight}'), 'chawa quality selector, jekono available fallback');
 assert(src.includes('best/worst'), 'jekono available format fallback ache');
-assert(src.includes('100000'), 'mot 100s deadline ache');
+assert(src.includes('300000'), 'mot 300s deadline ache (owner: sob jaygay timeout barano)');
+assert(src.includes('210000'), 'samplecut timeout 210s');
+assert(src.includes('probeStreams') && src.includes('samplecut audio-only'), 'audio-only jachai, onno provider hobe');
+assert(!src.includes('quality: external skip'), 'quality path-eo samplecut age, skip noy');
 assert(src.includes('innertubeDownload'), 'Innertube direct poth ache');
 assert(src.includes('SAPISIDHASH'), 'cookies header auth ache');
-assert(src.includes('155000'), 'loading watchdog deadline ache');
-assert(!src.includes('90000'), '90s attempt timeout nei');
+assert(src.includes('310000'), 'loading watchdog deadline ache');
+assert(src.includes('90000'), 'attempt timeout barano ache');
 console.log('check-video-download timeout/format PASS');
 
 // 2026-12-19 4:26 PM owner error: owner hoile cookies sob client-e age,

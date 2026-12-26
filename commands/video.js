@@ -45,13 +45,13 @@ async function probeSize(url) {
   const headers = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36' };
   try {
     const head = await fetch(url, { method: 'HEAD', headers,
-      signal: AbortSignal.timeout(6000), redirect: 'follow' });
+      signal: AbortSignal.timeout(20000), redirect: 'follow' });
     const length = Number(head.headers?.get?.('content-length')) || 0;
     if (length > 0) return length;
   } catch {}
   try {
     const res = await fetch(url, { headers: { ...headers, Range: 'bytes=0-0' },
-      signal: AbortSignal.timeout(6000), redirect: 'follow' });
+      signal: AbortSignal.timeout(20000), redirect: 'follow' });
     const range = res.headers?.get?.('content-range') || '';
     const total = Number(range.split('/')[1]) || 0;
     try { await res.body?.cancel?.(); } catch {}
@@ -67,7 +67,7 @@ async function probeSize(url) {
 // age 5 provider x 5 candidate x 2 retry x 30 minute hote parto,
 // error pete osim deri. Ekhon mot 4 minute, prottek provider
 // 60s, download baki somoyer moddhe — somoy par hoile card-e error.
-const EXTERNAL_BUDGET_MS = 4 * 60 * 1000;
+const EXTERNAL_BUDGET_MS = 8 * 60 * 1000;
 function raceTimeout(promise, ms, label) {
   return Promise.race([
     Promise.resolve(promise),
@@ -82,11 +82,11 @@ async function downloadWithRetry(name, candidate, onProgress, deadline) {
   const audioUrl = typeof candidate === 'string' ? null : candidate.audioUrl;
   let lastError;
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const remaining = deadline ? deadline - Date.now() : 3 * 60 * 1000;
+    const remaining = deadline ? deadline - Date.now() : 6 * 60 * 1000;
     if (remaining < 15000) break;
     try {
       const file = await fetchWhatsAppVideoFile(download, {}, {
-        audioUrl, onProgress, timeoutMs: Math.min(remaining, 3 * 60 * 1000),
+        audioUrl, onProgress, timeoutMs: Math.min(remaining, 6 * 60 * 1000),
         onStage: (n) => onProgress?.(0, 0, 'stage:' + n),
       });
       console.log('[video] Downloaded via ' + name + (attempt > 1 ? ' (retry)' : ''));
@@ -174,7 +174,7 @@ async function resolveVideo(videoUrl, onProgress, owner) {
     const reserveMs = (steps.length - stepIdx - 1) * 35000;
     const providerDeadline = Math.max(Date.now() + 20000, deadline - reserveMs);
     try {
-      const result = await raceTimeout(run(), Math.min(45000, Math.max(5000, providerDeadline - Date.now())), name);
+      const result = await raceTimeout(run(), Math.min(120000, Math.max(5000, providerDeadline - Date.now())), name);
       let candidates = result?.candidates;
       if (!candidates?.length) {
         const download = result?.download || result?.dl_url || result?.dl || result?.url;
@@ -251,7 +251,7 @@ async function resolveVideo(videoUrl, onProgress, owner) {
     console.log('[video] Shob quality boro, shobcheye chhoto boro candidate ' +
       'download+compress kore playable: ' + name);
     const file = await downloadWithRetry(name, candidate, onProgress,
-      Date.now() + 3 * 60 * 1000);
+      Date.now() + 6 * 60 * 1000);
     return { title, file, provider: name };
   }
 

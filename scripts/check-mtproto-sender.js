@@ -103,6 +103,6 @@ assert.ok(/⚡ Speed:\s+0 B\/s/.test(lt3), lt3);
 const vd = fs.readFileSync(path.join(__dirname, '..', 'lib', 'videoDownload.js'), 'utf8');
 assert.ok(vd.includes('bv*[height<=${maxHeight}]'), 'yt-dlp quality selector nai');
 assert.ok(!vd.includes('best[height<=480]'), 'purono 480-first selector roye geche');
-assert.ok(vd.includes('maxHeight !== 720'), 'quality-te external skip nai');
+assert.ok(!vd.includes('quality: external skip'), 'quality-teo samplecut age');
 
 console.log('check-mtproto-sender PASS');
