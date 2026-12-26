@@ -39,10 +39,16 @@ execFileSync('python3', ['-m', 'py_compile', path.join(__dirname, '..', 'mtproto
 // loading: owner format-e bar, shotangsho, Size, Speed, ETA
 const lt = m.formatLoading('Downloading', 'Manike', 15*1048576, 30*1048576, 2*1048576);
 assert.ok(lt.includes('📥 Downloading: Manike'), lt);
-assert.ok(lt.includes('[▰▰▰▰▰▱▱▱▱▱] 50.00%'), lt);
-assert.ok(lt.includes('📦 Size: 15.0 MB / 30.0 MB'), lt);
-assert.ok(lt.includes('⚡ Speed: 2.0 MB/s'), lt);
-assert.ok(lt.includes('⏳ ETA: 8s'), lt);
+assert.ok(lt.includes('[▰▰▰▰▰▱▱▱▱▱]  50.00%'), lt);
+assert.ok(/📦 Size:\s+15\.0 MB \/\s+30\.0 MB/.test(lt), lt);
+assert.ok(/⚡ Speed:\s+2\.0 MB\/s/.test(lt), lt);
+assert.ok(/⏳ ETA:\s+8s/.test(lt), lt);
+// card lore na: line songkhya o protita line-er doirgho sob stage-e ek
+const stages = [['Preparing',0,0,0,0],['Downloading',9*1048576,18*1048576,1048576,7],['Uploading',18*1048576,18*1048576,3*1048576,42]]
+  .map(([st,d,t,sp,el]) => m.formatLoading(st,'Manike (Full Video): Thank God | Nora,Sidharth',d,t,sp,el));
+for (const x of stages) assert.strictEqual(x.split('\n').length, 6, x);
+assert.deepStrictEqual(stages[0].split('\n').map(l=>l.length), stages[1].split('\n').map(l=>l.length));
+assert.deepStrictEqual(stages[1].split('\n').map(l=>l.length), stages[2].split('\n').map(l=>l.length));
 assert.ok(py.includes('progress=progress'));
 assert.ok(py.includes('⚡ Speed:'));
 
@@ -86,14 +92,14 @@ assert.deepStrictEqual(m.qualityLadder(360), [360]);
 assert.ok(m.fillCaptionQuality('Manike', 720).includes('Quality: 720p'));
 assert.ok(m.fillCaptionQuality('Manike\n🎬 Quality: 1080p', 720).includes('Quality: 720p'));
 const lt2 = m.formatLoading('Downloading', 'Manike', 5*1048576, 0, 1048576);
-assert.ok(lt2.includes('📦 Size: 5.0 MB\n'), lt2);
-assert.ok(lt2.includes('⚡ Speed: 1.0 MB/s'), lt2);
-assert.ok(lt2.includes('[▱▱▱▱▱▱▱▱▱▱] 0.00%'), lt2);
-assert.ok(lt2.includes('⏳ ETA: --'), lt2);
+assert.ok(/📦 Size:\s+5\.0 MB/.test(lt2), lt2);
+assert.ok(/⚡ Speed:\s+1\.0 MB\/s/.test(lt2), lt2);
+assert.ok(lt2.includes('[▱▱▱▱▱▱▱▱▱▱]   0.00%'), lt2);
+assert.ok(/⏳ ETA:\s+--/.test(lt2), lt2);
 const lt3 = m.formatLoading('Downloading', 'Manike', 0, 0, 0);
-assert.ok(lt3.includes('[▱▱▱▱▱▱▱▱▱▱] 0.00%'), lt3);
-assert.ok(lt3.includes('📦 Size: 0 B'), lt3);
-assert.ok(lt3.includes('⚡ Speed: 0 B/s'), lt3);
+assert.ok(lt3.includes('[▱▱▱▱▱▱▱▱▱▱]   0.00%'), lt3);
+assert.ok(/📦 Size:\s+0 B/.test(lt3), lt3);
+assert.ok(/⚡ Speed:\s+0 B\/s/.test(lt3), lt3);
 const vd = fs.readFileSync(path.join(__dirname, '..', 'lib', 'videoDownload.js'), 'utf8');
 assert.ok(vd.includes('bv*[height<=${maxHeight}]'), 'yt-dlp quality selector nai');
 assert.ok(!vd.includes('best[height<=480]'), 'purono 480-first selector roye geche');

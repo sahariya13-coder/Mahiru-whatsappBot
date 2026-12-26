@@ -29,20 +29,23 @@ def human(n):
     return "%d B" % n
 
 
-def loading_text(title, done, total, speed):
+def loading_text(title, done, total, speed, elapsed=0):
+    # Card lore na: protita line sthir, title choto ek line,
+    # songkhya pad kora, Speed/ETA/elapsed line sobsomoy.
     pct = min(100.0, done * 100.0 / total) if total else 0.0
     filled = int(round(pct / 10))
     bar = "▰" * filled + "▱" * (10 - filled)
+    short = " ".join(str(title or "").split())[:28]
+    eta = ("%ds" % int((total - done) / speed + 0.999)
+           if speed > 0 and total > done else "--")
     lines = [
-        "📤 Uploading" + (": " + str(title)[:80] if title else ""),
-        "[%s] %.2f%%" % (bar, pct),
-        "📦 Size: %s / %s" % (human(done), human(total)),
+        "📤 %-11s%s" % ("Uploading", ": " + short if short else ""),
+        "[%s] %6.2f%%" % (bar, pct),
+        "📦 Size: %9s / %9s" % (human(done), human(total) if total else "--"),
+        "⚡ Speed: %11s" % (human(speed) + "/s"),
+        "⏳ ETA: %6s  ⏱ %4ds" % (eta, int(elapsed or 0)),
+        "Mahiru Shiina",
     ]
-    if speed > 0:
-        lines.append("⚡ Speed: %s/s" % human(speed))
-        eta = int((total - done) / speed + 0.999) if total > done else 0
-        lines.append("⏳ ETA: %ds" % eta)
-    lines.append("Mahiru Shiina")
     return "\n".join(lines)
 
 
@@ -85,7 +88,7 @@ async def main():
             _state["last"] = now
             _state["pct"] = pct
             speed = done / max(0.2, now - _state["start"])
-            text = loading_text(job.get("title"), done, total, speed)
+            text = loading_text(job.get("title"), done, total, speed, now - _state["start"])
             # Loading thumbnail chobi + caption; caption edit-i asol poth,
             # text edit chobir message-e fail kore. Fail log-e thakbe.
             try:
