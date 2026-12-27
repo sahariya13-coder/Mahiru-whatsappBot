@@ -1,7 +1,9 @@
 'use strict';
-/** Catalog carousel (Msk 2026-12-27): chhobi dile image header,
- * na dile shudhu text card, default chhobi na. Mixed catalog,
- * chunk, tap->order, relay fail->ager catalog, main/sub scope. */
+/** Catalog carousel (Msk 2026-12-27 live fix): text-only card
+ * WhatsApp-e unsupported, tai carousel shudhu sob item-e chhobi
+ * thakle (native builder, image header). Chhobi na thakle ager
+ * list catalog, default chhobi na. Chunk, tap->order, relay
+ * fail->ager catalog, main/sub scope, Telegram item image. */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -28,6 +30,15 @@ const root = path.join(__dirname, '..');
     const img = shop.saveBizImage(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]), 'bypass.jpg', 'image/jpeg');
     shop.setItemBizImage(1, img);
 
+    // Mixed (1ta chhobi nai): carousel na, ager list catalog
+    await shopCmd.sendCatalog(sock, '111@s.whatsapp.net', buyerMsg, '222@lid', ['222@lid', '111@s.whatsapp.net']);
+    assert(!relayed.some(r => r.message?.interactiveMessage?.carouselMessage), 'chhobi chara item thakte carousel geche (unsupported hobe)');
+    assert(relayed.length + sent.length > 0, 'no-image fallback catalog jay nai');
+    relayed.length = 0;
+    assert.strictEqual(shopCmd.catalogCarouselEligible(shop.listItems(true)), false, 'mixed eligible hoyeche');
+    // Sob item-e chhobi: native carousel
+    shop.setItemBizImage(0, shop.saveBizImage(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 4, 5, 6]), 'paid.jpg', 'image/jpeg'));
+    assert.strictEqual(shopCmd.catalogCarouselEligible(shop.listItems(true)), true, 'sob chhobi thakteo eligible na');
     await shopCmd.sendCatalog(sock, '111@s.whatsapp.net', buyerMsg, '222@lid', ['222@lid', '111@s.whatsapp.net']);
     assert.strictEqual(relayed.length, 1, 'carousel relay hoy nai');
     const msg = relayed[0].message;
@@ -35,9 +46,10 @@ const root = path.join(__dirname, '..');
     const cards = msg.interactiveMessage.carouselMessage.cards;
     assert.strictEqual(cards.length, 2, 'card 2ta na');
     assert.strictEqual(msg.interactiveMessage.carouselMessage.carouselCardType, 1, 'HSCROLL_CARDS na');
-    // No-image item: text only, kono imageMessage/default chhobi na
-    assert(!cards[0].header.imageMessage && cards[0].header.hasMediaAttachment === false, 'chhobi chara item-e image bosche');
-    assert(cards[0].header.title.includes('Paid File'), 'text header title nai');
+    // Prottek card-e image header (native builder), text-only card nai
+    assert(cards.every(c => c.header.imageMessage && c.header.hasMediaAttachment === true), 'card-e image header nai');
+    assert(cards[0].header.title.includes('Paid File'), 'header title nai');
+    assert(relayed[0].opts.additionalNodes?.[0]?.content?.[0]?.content?.[0]?.attrs?.name === 'mixed', 'biz interactive node nai');
     assert(cards[0].body.text.includes('100 টাকা') && cards[0].body.text.length <= 160, 'card body/price nai');
     // Image item: image header + text body
     assert(cards[1].header.imageMessage && cards[1].header.hasMediaAttachment === true, 'chhobi wala item-e image header nai');
@@ -73,7 +85,8 @@ const root = path.join(__dirname, '..');
     assert.strictEqual(shop.listOrders().length, ordersBefore, 'fromMe buyer order toiri hoyeche');
 
     // Many items: chunk max 10, shesh chunk-e 1 card na
-    for (let i = 3; i <= 13; i++) shop.addItem('Item ' + i + ' | ' + (i * 10));
+    for (let i = 3; i <= 13; i++) { shop.addItem('Item ' + i + ' | ' + (i * 10));
+      shop.setItemBizImage(i - 1, shop.saveBizImage(Buffer.from([0xff, 0xd8, 0xff, 0xe0, i]), 'i' + i + '.jpg', 'image/jpeg')); }
     const chunks = shopCmd.catalogChunks(shop.listItems(true));
     assert(chunks.every(c => c.length <= 10 && c.length !== 1), 'chunk limit bhul: ' + chunks.map(c => c.length));
     assert.strictEqual(chunks.flat().length, 13, 'chunk-e item hariyeche');
@@ -85,6 +98,21 @@ const root = path.join(__dirname, '..');
     assert(sent.length > sentBefore, 'fallback catalog jay nai');
   });
 
+  // Single item: carousel na (min 2), list catalog
+  await botScope.runWithScope('sub:96', async () => {
+    shop.addItem('Ekta | 50');
+    shop.setItemBizImage(0, shop.saveBizImage(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 9]), 'ekta.jpg', 'image/jpeg'));
+    assert.strictEqual(shopCmd.catalogCarouselEligible(shop.listItems(true)), false, 'single item carousel eligible');
+    const r0 = relayed.length;
+    await shopCmd.sendCatalog(sock, '111@s.whatsapp.net', buyerMsg, '222@lid', ['222@lid']);
+    assert(!relayed.slice(r0).some(r => r.message?.interactiveMessage?.carouselMessage), 'single item carousel relay hoyeche');
+  });
+  try { fs.rmSync(path.join(root, 'data', 'sub-96'), { recursive: true, force: true }); } catch {}
+  // Telegram control item image option (photo + URL + remove, scoped bizImage)
+  const tg = fs.readFileSync(path.join(root, 'lib/telegramControl.js'), 'utf8');
+  for (const needle of ["shop:item:image:", "shop:item:imagephoto:", "shop:item:imageurl:", "shop:item:imagedel:",
+      "'shop-item-image'", "'shop-item-image-url'", 'setItemBizImage(pend.shopIndex', 'setItemBizImage(pendingAll.shopIndex'])
+    assert(tg.includes(needle), 'telegram item image path nai: ' + needle);
   // Main scope-e sub-er item nai (data alada)
   await botScope.runWithScope('main', async () => {
     assert(!shop.listItems(true).some(i => i.name === 'Item 13'), 'sub item main-e geche');
