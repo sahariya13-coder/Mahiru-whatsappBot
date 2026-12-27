@@ -1526,7 +1526,9 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
                 // ekhane dhora porbe (Msk 2026-12-27 screenshot).
                 const orderTapText = require('./commands/shop').isOrderButtonTap(rawText)
                     ? rawText : tapDisplayText;
-                if (require('./commands/shop').isOrderButtonTap(orderTapText)) {
+                if (require('./commands/shop').isCatalogSelectTap(rawText)) {
+                    if (await shopAutoHandle(sock, chatId, message, senderId, rawText, senderIdentityCandidates)) return;
+                } else if (require('./commands/shop').isOrderButtonTap(orderTapText)) {
                     if (await shopAutoHandle(sock, chatId, message, senderId, orderTapText, senderIdentityCandidates)) return;
                 } else if (!message.key.fromMe &&
                     require('./lib/shop').findPendingOrderByBuyer(senderId, senderIdentityCandidates, chatId)) {

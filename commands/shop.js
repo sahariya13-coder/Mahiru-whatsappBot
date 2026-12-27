@@ -20,6 +20,7 @@ function normalizeOrderTap(text) {
 }
 const isOrderButtonTap = text => /^(payment done|payment korechi|cancel order|copybtn\s+\S+|copy\s+(bkash|nagad|rocket|upay|number)\s+number)$/i.test(normalizeOrderTap(text));
 const isCopyButtonTap = text => /^(copybtn\s+\S+|copy\s+(bkash|nagad|rocket|upay|number)\s+number)$/i.test(normalizeOrderTap(text));
+const isCatalogSelectTap = text => /^catalog select \d{1,3}$/i.test(String(text || '').trim());
 function isSelfOrderChat(sock, chatId, message) {
   try { return require('../lib/mahiruCore').isSelfChat(sock, chatId, message); } catch { return false; }
 }
@@ -369,6 +370,102 @@ function bizResultsText(results) {
     '', `সফল: ${ok}/${results.length}টা`].join('\n');
 }
 
+/* Catalog carousel (Msk 2026-12-27): item-e nijer chhobi dile
+ * image header + text body, chhobi na dile shudhu text card —
+ * default chhobi bosbe na. Baileys 7.3.1 high-level carousel
+ * prottek card-e image/video chay, tai mixed/text card raw
+ * proto relay-te jay (unwrapped, HSCROLL_CARDS). WhatsApp
+ * official carousel-e media header lage, tai text card render
+ * owner live test-ei proman hobe; relay fail hole ager catalog. */
+const CAROUSEL_MAX_CARDS = 10;
+function catalogChunks(items) {
+  const chunks = [];
+  let rest = items.map((item, n) => ({ item, n }));
+  while (rest.length) {
+    let size = Math.min(CAROUSEL_MAX_CARDS, rest.length);
+    if (rest.length - size === 1 && size > 2) size -= 1; // shesh chunk-e 1 card na
+    chunks.push(rest.slice(0, size)); rest = rest.slice(size);
+  }
+  return chunks;
+}
+function catalogCardBody(item, n) {
+  const price = item.price ? item.price + ' টাকা' : 'দাম জানতে message দাও';
+  const lines = [`*${n + 1}. ${item.name}*`, `💰 ${price}${item.duration ? '  •  ⏰ ' + item.duration : ''}`];
+  if (item.desc) lines.push('📝 ' + String(item.desc).replace(/\s+/g, ' ').trim());
+  let body = lines.join('\n');
+  if (body.length > 160) body = body.slice(0, 157).trimEnd() + '…';
+  return body;
+}
+function itemImageBuffer(item) {
+  try {
+    if (!item?.bizImage?.fileStore) return null;
+    const fs = require('fs');
+    const fp = shop.bizImagePath(item);
+    if (fp && fs.existsSync(fp)) { const b = fs.readFileSync(fp); return b.length ? b : null; }
+  } catch {}
+  return null;
+}
+async function buildCatalogCarousel(sock, chunk, page, pages, message) {
+  let baileys = null;
+  try { baileys = require('@whiskeysockets/baileys'); } catch { try { baileys = require('baileys'); } catch {} }
+  const cards = [];
+  for (const { item, n } of chunk) {
+    const img = itemImageBuffer(item);
+    const header = { title: `${n + 1}. ${item.name}`.slice(0, 60),
+      subtitle: item.price ? item.price + ' টাকা' : 'দাম জানতে message দাও',
+      hasMediaAttachment: Boolean(img) };
+    if (img) {
+      if (!baileys?.prepareWAMessageMedia || !sock?.waUploadToServer)
+        throw new Error('carousel image upload path nai');
+      const media = await baileys.prepareWAMessageMedia(
+        { image: img, mimetype: item.bizImage?.mime || 'image/jpeg' },
+        { upload: sock.waUploadToServer });
+      if (!media?.imageMessage) throw new Error('carousel image proto nai');
+      header.imageMessage = media.imageMessage;
+    }
+    cards.push({ header, body: { text: catalogCardBody(item, n) },
+      footer: { text: 'Mahiru Shiina • MSK' },
+      nativeFlowMessage: { messageVersion: 1, buttons: [{
+        name: 'quick_reply',
+        buttonParamsJson: JSON.stringify({
+          display_text: `আমি এটা নিবো: ${n + 1}`, id: 'catalog select ' + (n + 1) }) }] } });
+  }
+  const interactive = {
+    body: { text: '🛒 *Catalog*\nপাশে সরিয়ে item দেখুন, নিতে card-এর button চাপুন অথবা number লিখুন।'
+      + (pages > 1 ? ` (${page}/${pages})` : '') },
+    carouselMessage: { cards, carouselCardType: 1, messageVersion: 1 } };
+  if (message?.key?.id) interactive.contextInfo = {
+    stanzaId: message.key.id,
+    participant: message.key.participant || message.key.remoteJid,
+    quotedMessage: message.message };
+  return interactive;
+}
+async function sendCatalogCarousel(sock, chatId, message, items) {
+  if (!sock?.relayMessage) throw new Error('relayMessage nai');
+  let baileys = null;
+  try { baileys = require('@whiskeysockets/baileys'); } catch { try { baileys = require('baileys'); } catch {} }
+  const chunks = catalogChunks(items);
+  let sent = null;
+  for (let i = 0; i < chunks.length; i++) {
+    const interactive = await buildCatalogCarousel(sock, chunks[i], i + 1, chunks.length, message);
+    let waMessage;
+    if (baileys?.generateWAMessageFromContent) {
+      waMessage = baileys.generateWAMessageFromContent(chatId,
+        { interactiveMessage: interactive }, { userJid: sock?.user?.id });
+    } else {
+      waMessage = { key: { id: 'CAR' + Date.now().toString(36).toUpperCase() + i,
+        remoteJid: chatId, fromMe: true }, message: { interactiveMessage: interactive } };
+    }
+    await sock.relayMessage(chatId, waMessage.message, { messageId: waMessage.key.id,
+      additionalNodes: [{ tag: 'biz', attrs: {}, content: [{ tag: 'interactive',
+        attrs: { type: 'native_flow', v: '1' },
+        content: [{ tag: 'native_flow', attrs: { v: '9', name: 'mixed' } }] }] }] });
+    sent = { key: waMessage.key, message: waMessage.message };
+    try { require('../lib/mahiruCore').trackBotMessage(sent); } catch {}
+  }
+  return sent;
+}
+
 async function sendCatalog(sock, chatId, message, senderId, senderCands) {
   shop.setPendingSel(senderId, chatId, senderCands);
   // Catalog list select (Msk 2026-12-17 screenshot: menu-r moto
@@ -377,6 +474,10 @@ async function sendCatalog(sock, chatId, message, senderId, senderCands) {
   let sent = null;
   const items = shop.listItems(true);
   if (items.length) {
+    try { sent = await sendCatalogCarousel(sock, chatId, message, items); }
+    catch (e) { console.error('[SHOP] catalog carousel fail, ager catalog:', e?.message || e); sent = null; }
+  }
+  if (!sent && items.length) {
     try {
       const { sendInteractiveCard } = require('../lib/buttonEngine');
       sent = await sendInteractiveCard(sock, chatId, {
@@ -416,6 +517,18 @@ async function shopAutoHandle(sock, chatId, message, senderId, text, senderCands
   // bhitorei); trigger fromMe-te ager motoi bondho.
   if (await shopProofHandle(sock, chatId, message, senderId, t, senderCands)) return true;
   if (!t) return false;
+  // Carousel card tap: pending thakuk ba na thakuk, nijer item-i
+  // order hobe, AI-te jabe na. fromMe shudhu owner self-chat-e.
+  if (isCatalogSelectTap(t)) {
+    if (fromMe && !isSelfOrderChat(sock, chatId, message)) return false;
+    const item = shop.pickItem(t);
+    if (!item) return false;
+    shop.clearPendingSel(senderId, chatId, senderCands);
+    const info = await formatUserLabel(sock, senderId, { chatId, message });
+    const order = shop.createOrder({ item, buyerJid: senderId, buyerLabel: info.name || 'একজন member', chatId, slot: slotOf(sock), buyerCands: senderCands });
+    await sendOrderCard(sock, chatId, message, order);
+    return true;
+  }
   if (!fromMe && shop.matchTrigger(t)) {
     console.log('[SHOP] trigger match: buyer inbox');
     await sendCatalog(sock, chatId, message, senderId, senderCands); return true;
@@ -689,12 +802,14 @@ function isCatalogBuyerMessage(sock, message) {
     const chatId = String(key.remoteJid || '');
     if (!chatId || isGroupChat(chatId)) return false;
     // Silent-eo owner self-chat order tap cholbe; onno fromMe na.
-    if (key.fromMe && !(isOrderButtonTap(catalogTapText(message)) && isSelfOrderChat(sock, chatId, message))) return false;
-    const t = catalogTapText(message);
+    const t0 = catalogTapText(message);
+    if (key.fromMe && !((isOrderButtonTap(t0) || isCatalogSelectTap(t0)) && isSelfOrderChat(sock, chatId, message))) return false;
+    const t = t0;
     if (!t || t.startsWith('.')) return false;
     const cands = [key.participantAlt, key.remoteJidAlt, key.participantPn,
       key.senderPn, key.participant, key.remoteJid].filter(Boolean);
     const senderId = cands.find(v => String(v).toLowerCase().endsWith('@lid')) || cands[0] || chatId;
+    if (isCatalogSelectTap(t)) return Boolean(shop.pickItem(t));
     const isSelect = /^\d{1,2}$/.test(t) || /আমি এটা নিবো/.test(t);
     if (isSelect) return Boolean(shop.getPendingSel(senderId, chatId, cands));
     if (isCopyButtonTap(t)) return true;
@@ -710,4 +825,4 @@ async function handleCatalogBuyerSilent(sock, message) {
   const senderId = cands.find(v => String(v).toLowerCase().endsWith('@lid')) || cands[0] || chatId;
   return shopAutoHandle(sock, chatId, message, senderId, catalogTapText(message), cands);
 }
-module.exports = { isCatalogBuyerMessage, handleCatalogBuyerSilent, catalogTapText, normalizeOrderTap, isOrderButtonTap, isCopyButtonTap, isTextProof, shopAutoHandle, shopReportReplyHandle, shopProofHandle, deliverOrder, sendOrderCard, updateOrderCard, catalogCommand, buyCommand, orderCommand, invoiceCommand, sendCatalog, syncBusinessCatalog, bizResultsText };
+module.exports = { isCatalogBuyerMessage, handleCatalogBuyerSilent, catalogTapText, normalizeOrderTap, isOrderButtonTap, isCopyButtonTap, isCatalogSelectTap, buildCatalogCarousel, sendCatalogCarousel, catalogChunks, CAROUSEL_MAX_CARDS, isTextProof, shopAutoHandle, shopReportReplyHandle, shopProofHandle, deliverOrder, sendOrderCard, updateOrderCard, catalogCommand, buyCommand, orderCommand, invoiceCommand, sendCatalog, syncBusinessCatalog, bizResultsText };
