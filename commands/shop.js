@@ -8,6 +8,21 @@ const slotOf = sock => sock?.__mahiruBotKind === 'sub' ? Number(sock.__mahiruSlo
 // group-e kono kaj korbe na — trigger/select/proof/command sob
 // group-e silent block, group catalog add bad.
 const isGroupChat = chatId => String(chatId || '').endsWith('@g.us');
+// Order-card button tap (Msk 2026-12-27 screenshot): Copy bKash /
+// Cancel Order tap AI-te jachhilo. Button id (copybtn <id>) ba
+// label-only tap (Copy bKash) duitai ekhane normalize hobe; ei
+// tap kokhono AI/owner-agent-er kache jabe na.
+function normalizeOrderTap(text) {
+  const t = String(text || '').trim().replace(/^[^\p{L}\p{N}.]+/u, '').trim();
+  const copyLabel = t.match(/^(?:copy\s+(bkash|nagad|rocket|upay|number)|(bkash|nagad|rocket|upay|number)\s+copy)$/i);
+  if (copyLabel) return 'copy ' + String(copyLabel[1] || copyLabel[2]).toLowerCase() + ' number';
+  return t;
+}
+const isOrderButtonTap = text => /^(payment done|payment korechi|cancel order|copybtn\s+\S+|copy\s+(bkash|nagad|rocket|upay|number)\s+number)$/i.test(normalizeOrderTap(text));
+const isCopyButtonTap = text => /^(copybtn\s+\S+|copy\s+(bkash|nagad|rocket|upay|number)\s+number)$/i.test(normalizeOrderTap(text));
+function isSelfOrderChat(sock, chatId, message) {
+  try { return require('../lib/mahiruCore').isSelfChat(sock, chatId, message); } catch { return false; }
+}
 async function notify(sock, text, kb) {
   try { return await require('../lib/telegramControl').sendTelegramNotice(text, kb, { sock, force: true }); } catch { return false; }
 }
@@ -129,16 +144,20 @@ function isTextProof(t, orderId) {
  *  Telegram-e proof shoho card Paid/Cancel. */
 async function shopProofHandle(sock, chatId, message, senderId, text, senderCands) {
   if (isGroupChat(chatId)) return false;
-  if (message.key.fromMe) return false;
   const media = mediaOf(message);
-  const t = String(text || media?.caption || '').trim().replace(/^[^\p{L}\p{N}.]+/u, '').trim();
+  const t = normalizeOrderTap(text || media?.caption || '');
+  // fromMe proof/trigger ager motoi bondho (loop na); shudhu owner
+  // self-chat-e order-card button tap cholbe, jate nijer test-e
+  // Copy/Cancel kaj kore. Buyer inbox-e fromMe tap cholbe na.
+  if (message.key.fromMe && !(isOrderButtonTap(t) && !media && isSelfOrderChat(sock, chatId, message))) return false;
   // bKash/Nagad Copy button tap (Msk 2026-12-17): number-tai
   // alada message-e, proof hishebe dhora hobe na.
   const copyBtnMatch = t.match(/^copybtn\s+(\S+)$/i);
   if (copyBtnMatch && !media) {
     const cb = shop.listCopyButtons().find(b => b.id === copyBtnMatch[1]);
     if (cb) { await sock.sendMessage(chatId, { text: cb.copy }, { quoted: message }); return true; }
-    return false;
+    await sock.sendMessage(chatId, { text: '📋 এই Copy button-টা আর চালু নেই। নতুন order card থেকে আবার চেষ্টা করুন।' }, { quoted: message });
+    return true;
   }
   const copyMatch = t.match(/^copy\s+(bkash|nagad|rocket|upay|number)\s+number$/i);
   if (copyMatch && !media) {
@@ -149,6 +168,8 @@ async function shopProofHandle(sock, chatId, message, senderId, text, senderCand
       await sock.sendMessage(chatId, { text: entry.number }, { quoted: message });
       return true;
     }
+    await sock.sendMessage(chatId, { text: '📋 Payment নম্বর এখনো set করা হয়নি।' }, { quoted: message });
+    return true;
   }
   // Cancel Order button tap (Msk 2026-12-17: click korle order
   // cancel hoibo) — buyer-er pending order cancel, card update.
@@ -172,7 +193,8 @@ async function shopProofHandle(sock, chatId, message, senderId, text, senderCand
       await sock.sendMessage(chatId, { text: '✅ Payment-এর screenshot পাঠান, তাহলেই order confirm হবে।' }, { quoted: message });
       return true;
     }
-    return false;
+    await sock.sendMessage(chatId, { text: '✅ Payment নেওয়ার মতো pending order পাওয়া যায়নি।' }, { quoted: message });
+    return true;
   }
   const idMatch = t.match(/MSK-\d+/i);
   let order = idMatch ? shop.getOrder(idMatch[0]) : null;
@@ -390,7 +412,9 @@ async function shopAutoHandle(sock, chatId, message, senderId, text, senderCands
   // motoi. fromMe proof-o na — proof shudhu buyer-er. Pending
   // number select path bodlano hoy nai.
   const fromMe = Boolean(message.key.fromMe);
-  if (!fromMe && await shopProofHandle(sock, chatId, message, senderId, t, senderCands)) return true;
+  // Order tap proof-handler-ei jabe (fromMe self-chat gate tar
+  // bhitorei); trigger fromMe-te ager motoi bondho.
+  if (await shopProofHandle(sock, chatId, message, senderId, t, senderCands)) return true;
   if (!t) return false;
   if (!fromMe && shop.matchTrigger(t)) {
     console.log('[SHOP] trigger match: buyer inbox');
@@ -657,13 +681,15 @@ function catalogTapText(message) {
   let t = '';
   try { t = require('../lib/buttonEngine').extractInteractiveCommand(message) || ''; } catch {}
   if (!t) { try { t = require('../lib/silentOwner').messageText(message) || ''; } catch {} }
-  return String(t || '').trim().replace(/^[^\p{L}\p{N}.]+/u, '').trim();
+  return normalizeOrderTap(t);
 }
 function isCatalogBuyerMessage(sock, message) {
   try {
     const key = message?.key || {};
     const chatId = String(key.remoteJid || '');
-    if (!chatId || isGroupChat(chatId) || key.fromMe) return false;
+    if (!chatId || isGroupChat(chatId)) return false;
+    // Silent-eo owner self-chat order tap cholbe; onno fromMe na.
+    if (key.fromMe && !(isOrderButtonTap(catalogTapText(message)) && isSelfOrderChat(sock, chatId, message))) return false;
     const t = catalogTapText(message);
     if (!t || t.startsWith('.')) return false;
     const cands = [key.participantAlt, key.remoteJidAlt, key.participantPn,
@@ -671,8 +697,8 @@ function isCatalogBuyerMessage(sock, message) {
     const senderId = cands.find(v => String(v).toLowerCase().endsWith('@lid')) || cands[0] || chatId;
     const isSelect = /^\d{1,2}$/.test(t) || /আমি এটা নিবো/.test(t);
     if (isSelect) return Boolean(shop.getPendingSel(senderId, chatId, cands));
-    const isOrderTap = /^(payment done|payment korechi|cancel order|copybtn\s+\S+|copy\s+(bkash|nagad|rocket|upay|number)\s+number)$/i.test(t);
-    if (isOrderTap) return Boolean(shop.findPendingOrderByBuyer(senderId, cands, chatId));
+    if (isCopyButtonTap(t)) return true;
+    if (isOrderButtonTap(t)) return Boolean(shop.findPendingOrderByBuyer(senderId, cands, chatId));
     return false;
   } catch { return false; }
 }
@@ -684,4 +710,4 @@ async function handleCatalogBuyerSilent(sock, message) {
   const senderId = cands.find(v => String(v).toLowerCase().endsWith('@lid')) || cands[0] || chatId;
   return shopAutoHandle(sock, chatId, message, senderId, catalogTapText(message), cands);
 }
-module.exports = { isCatalogBuyerMessage, handleCatalogBuyerSilent, catalogTapText, isTextProof, shopAutoHandle, shopReportReplyHandle, shopProofHandle, deliverOrder, sendOrderCard, updateOrderCard, catalogCommand, buyCommand, orderCommand, invoiceCommand, sendCatalog, syncBusinessCatalog, bizResultsText };
+module.exports = { isCatalogBuyerMessage, handleCatalogBuyerSilent, catalogTapText, normalizeOrderTap, isOrderButtonTap, isCopyButtonTap, isTextProof, shopAutoHandle, shopReportReplyHandle, shopProofHandle, deliverOrder, sendOrderCard, updateOrderCard, catalogCommand, buyCommand, orderCommand, invoiceCommand, sendCatalog, syncBusinessCatalog, bizResultsText };

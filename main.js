@@ -1519,9 +1519,17 @@ async function handleMessagesScoped(sock, messageUpdate, printLog) {
         // na): pending order thakle proof media/text owner-agent,
         // PM blocker, takeover, chatbot-er agei dhora porbe, report
         // WhatsApp inbox + Telegram-e jabe.
-        if (!message.key.fromMe && !String(rawText || '').trim().startsWith('.')) {
+        if (!String(rawText || '').trim().startsWith('.')) {
             try {
-                if (require('./lib/shop').findPendingOrderByBuyer(senderId, senderIdentityCandidates, chatId)) {
+                // Order-card tap (Copy/Cancel/Payment Done) owner-agent
+                // ar AI-er AGEI shop-e jabe; self-chat fromMe tap-o
+                // ekhane dhora porbe (Msk 2026-12-27 screenshot).
+                const orderTapText = require('./commands/shop').isOrderButtonTap(rawText)
+                    ? rawText : tapDisplayText;
+                if (require('./commands/shop').isOrderButtonTap(orderTapText)) {
+                    if (await shopAutoHandle(sock, chatId, message, senderId, orderTapText, senderIdentityCandidates)) return;
+                } else if (!message.key.fromMe &&
+                    require('./lib/shop').findPendingOrderByBuyer(senderId, senderIdentityCandidates, chatId)) {
                     if (await shopProofHandle(sock, chatId, message, senderId, rawText, senderIdentityCandidates)) return;
                 }
             } catch (e) { console.error('[SHOP] proof handle failed:', e?.message || e); }
