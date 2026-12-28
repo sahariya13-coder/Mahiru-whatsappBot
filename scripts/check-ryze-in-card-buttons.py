@@ -51,8 +51,8 @@ out = ns["_rich_buttons_html"](mk)
 assert out.count("<tg-button-row>") == 3, out
 assert 'type="callback_data" style="primary" data="main_menu">🏠 Main Menu<' in out, out
 assert 'style="danger" data="close_message"' in out, out
-assert 'type="url" style="success" data="https://t.me/MSKnet0"' in out, out
-assert 'type="copy_text"' in out and 'data="https://example.com"' in out, out
+assert 'type="url" style="success" url="https://t.me/MSKnet0"' in out, out
+assert 'type="copy_text"' in out and 'text="https://example.com"' in out, out
 # Lomba label row venge jabe, label katbe na
 long_mk = SimpleNamespace(keyboard=[[btn(text="Admin Sub-Bot Mode Settings",
                                          callback_data="a"),

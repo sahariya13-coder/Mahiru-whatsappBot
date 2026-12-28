@@ -484,11 +484,15 @@ _PAUSE_MSG_DEFAULT = "⏸️ Bot এখন সাময়িকভাবে ব
 _CLAIM_LABEL_DEFAULT = "1.5M"
 def _clean_claim_label(v):
     t = str(v or "").strip()
+    t = t.translate(str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789"))
     t = re.sub(r"^[🎁\s]*", "", t)
     t = re.sub(r"(?i)^claim\s+", "", t).strip()
-    if not t or len(t) > 16 or not re.fullmatch(r"[0-9][0-9.,]*\s*[KkMmBb]?", t):
+    # 165k/165K/500K/1.5M/2M sob compact rup (Msk 2026-12-28);
+    # 1.5.2M, 0K, 1,M er moto vul rup na.
+    m = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)\s*([KkMmBb]?)", t)
+    if not m or len(t) > 16 or float(m.group(1)) <= 0:
         return None
-    return t.replace(" ", "").upper()
+    return (m.group(1) + m.group(2)).upper()
 def get_claim_label():
     return get_ryze_admin_settings()["claim_label"]
 def claim_button_label():
@@ -598,8 +602,11 @@ def get_referral_progress(user):
     """Returns (total_refs, cycle_refs, remaining_refs, sub_expires_at)."""
     total = _as_int((user or {}).get("referral_count"), 0)
     consumed = _as_int((user or {}).get("referrals_consumed"), 0)
-    cycle = max(0, total - consumed)
-    remaining = max(0, get_required_referrals() - cycle)
+    _target = get_required_referrals()
+    # Admin target komale cycle target-er beshi dekhaito (4/2);
+    # display cycle target-er bhitorei thakbe, reward logic eki.
+    cycle = max(0, total - consumed) % _target if _target else 0
+    remaining = max(0, _target - cycle)
     sub_exp = _as_int((user or {}).get("sub_expires_at"), 0)
     return total, cycle, remaining, sub_exp
 
@@ -649,7 +656,13 @@ def _capture_pending_referral(user_id, raw_text, tg_user=None):
             save_kwargs["username"] = getattr(tg_user, "username", None)
         save_user(user_id, _sync_sim=False, **save_kwargs)
 
+_FINALIZE_REF_LOCK = threading.Lock()
 def finalize_pending_referral_if_verified(user_id, tg_user=None):
+    # Ek-i invited user-ke /start + Refresh verify ekshathe credit
+    # korte gele double count hoto; ekbare ekta finalize-i cholbe.
+    with _FINALIZE_REF_LOCK:
+        return _finalize_pending_referral_if_verified(user_id, tg_user=tg_user)
+def _finalize_pending_referral_if_verified(user_id, tg_user=None):
     """Credits the referrer ONLY once the invited user passes channel verification."""
     if not referral_enabled():
         return False
@@ -2152,9 +2165,13 @@ def _rich_buttons_html(markup):
             if cb:
                 btns.append(f'<tg-button type="callback_data"{st} data="{_rich_attr(cb)}">{label}</tg-button>')
             elif url:
-                btns.append(f'<tg-button type="url"{st} data="{_rich_attr(url)}">{label}</tg-button>')
+                # Rich grammar: url button-e url=, copy_text-e text=,
+                # data= shudhu callback_data-r (Msk 2026-12-28 referral
+                # card: data= diye url/copy dile rich reject, button
+                # card-er niche classic pill hoye jeto).
+                btns.append(f'<tg-button type="url"{st} url="{_rich_attr(url)}">{label}</tg-button>')
             elif _copy_val:
-                btns.append(f'<tg-button type="copy_text"{st} data="{_rich_attr(_copy_val)}">{label}</tg-button>')
+                btns.append(f'<tg-button type="copy_text"{st} text="{_rich_attr(_copy_val)}">{label}</tg-button>')
             else:
                 return None
         if btns:
@@ -3802,6 +3819,13 @@ def build_force_join_admin():
     return "\n".join(lines), markup
 
 _REF_AWAIT = {}  # admin_id -> "target"|"reward"
+def _clear_admin_awaits(user_id, keep=None):
+    # Ekta input prompt khulle ager prompt-er await muche jabe, na hole
+    # porer lekha bhul jaygay jay (Msk 2026-12-28: Refer Target await
+    # theke jaoay Claim Label-e 165k dile "shudhu number dao" eshechilo).
+    if keep != "ref": _REF_AWAIT.pop(user_id, None)
+    if keep != "admin": _ADMIN_AWAIT.pop(user_id, None)
+    if keep != "fj": _FJ_AWAIT_ADD.discard(user_id)
 def _refer_stats():
     users = [u for u in load_backup_users().values() if isinstance(u, dict)]
     referrers = [u for u in users if _as_int(u.get("referral_count"), 0) > 0]
@@ -4892,7 +4916,7 @@ def _build_referral_links(user_id):
     ref_link = f"https://t.me/{bot_uname}?start=ref_{int(user_id)}"
     share_url = (
         f"https://t.me/share/url?url={quote(ref_link, safe='')}"
-        f"&text={quote('Ryze Daily Free 165K Coins Auto-Claim Bot!')}"
+        f"&text={quote('Ryze Daily Free ' + get_claim_label() + ' Coins Auto-Claim Bot!')}"
     )
     return ref_link, share_url
 
@@ -5334,12 +5358,13 @@ def show_referral_view(chat_id, user, message_id=None, gate_notice=False, expire
             f"{L(lang, f'Locked ({rem} more {_plural(rem, _W_REFERRAL)} needed)', f'লক করা ({to_bn_digits(rem)}টি রেফার বাকি)')}"
         )
 
-    days_bn = to_bn_digits(SUBSCRIPTION_DAYS)
+    _reward_days = get_reward_days()
+    days_bn = to_bn_digits(_reward_days)
     notice_banner = ""
     if expired_notice:
         notice_banner = (
-            f"⏰ <b>{L(lang, f'Your {SUBSCRIPTION_DAYS}-day subscription expired and your account was logged out.', f'আপনার {days_bn} দিনের সাবস্ক্রিপশন শেষ হওয়ায় অ্যাকাউন্ট লগআউট হয়েছে।')}</b>\n"
-            f"{L(lang, f'Invite {rem} more {_plural(rem, _W_FRIEND)} below to unlock another {SUBSCRIPTION_DAYS} days!', f'আবার {days_bn} দিনের জন্য আনলক করতে আরও {to_bn_digits(rem)} জন বন্ধুকে রেফার করুন!')}\n\n"
+            f"⏰ <b>{L(lang, f'Your {_reward_days}-day subscription expired and your account was logged out.', f'আপনার {days_bn} দিনের সাবস্ক্রিপশন শেষ হওয়ায় অ্যাকাউন্ট লগআউট হয়েছে।')}</b>\n"
+            f"{L(lang, f'Invite {rem} more {_plural(rem, _W_FRIEND)} below to unlock another {_reward_days} days!', f'আবার {days_bn} দিনের জন্য আনলক করতে আরও {to_bn_digits(rem)} জন বন্ধুকে রেফার করুন!')}\n\n"
         )
     elif gate_notice and not sub_active:
         notice_banner = (
@@ -5354,18 +5379,18 @@ def show_referral_view(chat_id, user, message_id=None, gate_notice=False, expire
     # f-string expression) -- host-e crash-loop, /start nirob.
     _ch_n = len(get_required_channels())
     _req_n = get_required_referrals()
-    _note_en = f"Friend must start the bot\nand join all {_ch_n} {_plural(_ch_n, _W_CHANNEL)}.\nComplete {_req_n} verified {_plural(_req_n, _W_REFERRAL)}\nto unlock {SUBSCRIPTION_DAYS} days (3 months)\nof Login & Auto-Claim."
-    _note_bn = f"বন্ধু বট স্টার্ট করে\n{to_bn_digits(_ch_n)}টি চ্যানেলেই জয়েন করলে\nতবেই রেফারেল গণ্য হবে।\n{to_bn_digits(_req_n)}টি ভেরিফাইড রেফার\nপূর্ণ হলেই {days_bn} দিনের (৩ মাস)\nলগইন ও অটো-ক্লেইম চালু হবে।"
+    _note_en = f"Friend must start the bot\nand join all {_ch_n} {_plural(_ch_n, _W_CHANNEL)}.\nComplete {_req_n} verified {_plural(_req_n, _W_REFERRAL)}\nto unlock {_reward_days} days\nof Login & Auto-Claim."
+    _note_bn = f"বন্ধু বট স্টার্ট করে\n{to_bn_digits(_ch_n)}টি চ্যানেলেই জয়েন করলে\nতবেই রেফারেল গণ্য হবে।\n{to_bn_digits(_req_n)}টি ভেরিফাইড রেফার\nপূর্ণ হলেই {days_bn} দিনের\nলগইন ও অটো-ক্লেইম চালু হবে।"
     _note = L(lang, _note_en, _note_bn)
 
-    text = build_header(f"👥 <b>REFERRAL & {SUBSCRIPTION_DAYS}-DAY PLAN</b>", f"👥 <b>রেফারেল ও {days_bn}-দিনের প্ল্যান</b>", lang) + notice_banner + (
+    text = build_header(f"👥 <b>REFERRAL & {_reward_days}-DAY PLAN</b>", f"👥 <b>রেফারেল ও {days_bn}-দিনের প্ল্যান</b>", lang) + notice_banner + (
         f"<blockquote>"
         f"{plan_line}\n"
         f"👥 <b>{L(lang, 'Current Cycle', 'বর্তমান টার্গেট')}:</b> <code>{cycle}/{get_required_referrals()}</code> "
         f"<i>({L(lang, f'{rem} left', f'{to_bn_digits(rem)} বাকি')})</i>\n"
         f"📊 <b>{L(lang, 'Total Verified Referrals', 'মোট ভেরিফাইড রেফার')}:</b> <code>{total}</code>\n\n"
-        f"📌 <b>{L(lang, 'Your Personal Referral Link', 'আপনার ব্যক্তিগত রেফারেল লিংক')}:</b>\n"
-        f"<code>{esc(ref_link)}</code>"
+        f"📌 <b>{L(lang, 'Your Personal Referral Link', 'আপনার ব্যক্তিগত রেফারেল লিংক')}:</b> "
+        f"<i>{L(lang, 'Copy button below', 'নিচের Copy button-এ')}</i>"
         f"</blockquote>\n\n"
         f"💡 <i>{_note}</i>"
     )
@@ -5389,7 +5414,7 @@ def show_referral_view(chat_id, user, message_id=None, gate_notice=False, expire
         # modified" dey, edit dekha jay na (Msk 2026-12-20). Updated
         # somoy prottek refresh-e bodlay, tai edit chokhe pore.
         _now = datetime.now(BST)
-        _stamp = _now.strftime("%d %b %Y, %I:%M:%S %p")
+        _stamp = _now.strftime("%d %b %Y, %I:%M %p")
         text += f"\n\n🔄 <b>{L(lang, 'Updated', 'আপডেট')}:</b> <code>{_stamp}</code>"
     markup = InlineKeyboardMarkup()
     markup.row(copy_btn("Link", ref_link))
@@ -6703,7 +6728,7 @@ def handle_callbacks(call):
                     L(lang, "Refreshing referral progress...", "রেফার প্রোগ্রেস রিফ্রেশ হচ্ছে..."),
                     message_id=_msg_id, delay=1.2, lang=lang)
                 try:
-                    credited = verify_pending_referrals(ref_id=user_id)
+                    credited = verify_pending_referrals(ref_id=user_id, force=True)
                     _was_shown = _loading.shown
                     if _was_shown:
                         _loading.complete()
@@ -7173,12 +7198,15 @@ def handle_callbacks(call):
             _safe_answer("⛔ Admin only", show_alert=True)  # non-admin: no info shown
         else:
             _cur = get_referral_settings(); _view = "main"
+            if data not in ("admin_ref_set_target", "admin_ref_set_reward"):
+                _clear_admin_awaits(user_id)  # Cancel/Back-e purono await thakbe na
             if data == "admin_ref_plus": save_referral_settings(target=_cur["target"] + 1)
             elif data == "admin_ref_minus": save_referral_settings(target=_cur["target"] - 1)
             elif data == "admin_ref_toggle": save_referral_settings(enabled=not _cur["enabled"])
             elif data == "admin_ref_reward_plus": save_referral_settings(reward_days=_cur["reward_days"] + 1)
             elif data == "admin_ref_reward_minus": save_referral_settings(reward_days=_cur["reward_days"] - 1)
             elif data in ("admin_ref_set_target", "admin_ref_set_reward"):
+                _clear_admin_awaits(user_id, keep="ref")
                 _REF_AWAIT[user_id] = "target" if data.endswith("target") else "reward"
                 _safe_answer()
                 _m = InlineKeyboardMarkup(row_width=1); _m.row(pbtn("❌ Cancel", callback_data="admin_ref_show", style="danger"))
@@ -7199,6 +7227,7 @@ def handle_callbacks(call):
             _safe_answer("⛔ Admin only", show_alert=True)
         else:
             if data == "admin_fj_add":
+                _clear_admin_awaits(user_id, keep="fj")
                 _FJ_AWAIT_ADD.add(user_id); _safe_answer()
                 _m = InlineKeyboardMarkup(row_width=1)
                 _m.row(pbtn("❌ Cancel", callback_data="admin_fj_list", style="danger"))
@@ -7208,6 +7237,7 @@ def handle_callbacks(call):
                 delete_required_channel("@" + data[len("admin_fj_del_"):])
                 _safe_answer("🗑 Channel deleted")
             else:
+                _clear_admin_awaits(user_id)
                 _safe_answer()
             _t, _m = build_force_join_admin()
             render_view(call.message.chat.id, _t, reply_markup=_m, message_id=call.message.message_id)
@@ -7267,6 +7297,7 @@ def handle_callbacks(call):
         if user_id != ADMIN_ID:
             _safe_answer("⛔ Admin only", show_alert=True)
         elif data in ("admin_bot_pause_msg", "admin_bot_wl_add", "admin_bot_wl_del", "admin_bot_claim_label"):
+            _clear_admin_awaits(user_id, keep="admin")
             _ADMIN_AWAIT[user_id] = {"admin_bot_pause_msg": "pause_msg",
                                      "admin_bot_wl_add": "whitelist_add",
                                      "admin_bot_wl_del": "whitelist_del",
@@ -7275,11 +7306,12 @@ def handle_callbacks(call):
             _prompt = {"pause_msg": "💬 <b>Pause Message</b>\n\nBot pause থাকলে user যেই message দেখবে, ওইটা type করে পাঠাও:",
                        "whitelist_add": "➕ <b>Whitelist Add</b>\n\nUser-এর Telegram numeric ID type করে পাঠাও:",
                        "whitelist_del": "🗑 <b>Whitelist Remove</b>\n\nUser-এর Telegram numeric ID type করে পাঠাও:",
-                       "claim_label": f"🎁 <b>Claim Amount Label</b>\n\nবর্তমান: <code>Claim {esc(get_claim_label())}</code>\nনতুন সংখ্যা type করে পাঠাও — যেমন <code>2M</code>, <code>500K</code>, <code>1.5M</code>।\n\n⚠️ এইটা শুধু button-এর লেখা, আসল coin claim logic অনুযায়ীই আসবে।"}[_ADMIN_AWAIT[user_id]]
+                       "claim_label": f"🎁 <b>Claim Amount Label</b>\n\nবর্তমান: <code>Claim {esc(get_claim_label())}</code>\nনতুন সংখ্যা type করে পাঠাও — যেমন <code>165K</code>, <code>500K</code>, <code>1.5M</code>, <code>2M</code>।\n\n⚠️ এইটা শুধু button-এর লেখা, আসল coin claim logic অনুযায়ীই আসবে।"}[_ADMIN_AWAIT[user_id]]
             _m = InlineKeyboardMarkup(row_width=1)
             _m.row(pbtn("❌ Cancel", callback_data="admin_bot_control", style="danger"))
             render_view(call.message.chat.id, _prompt, reply_markup=_m, message_id=call.message.message_id)
         else:
+            _clear_admin_awaits(user_id)  # Cancel/Back-e purono await thakbe na
             if data == "admin_bot_pause_toggle":
                 _st = save_ryze_admin_settings(paused=not get_ryze_admin_settings()["paused"])
                 _safe_answer("⏸️ Bot paused" if _st["paused"] else "▶️ Bot resumed", show_alert=True)
@@ -8461,7 +8493,7 @@ def handle_text_inputs(message):
                 save_ryze_admin_settings(claim_label=_lbl)
                 ui_send(message.chat.id, f"✅ Claim label saved: <b>Claim {esc(_lbl)}</b>\n<i>শুধু button-এর লেখা বদলাইছে, আসল coin claim logic অনুযায়ীই আসবে।</i>")
             else:
-                ui_send(message.chat.id, "❌ ঠিক format-এ দাও — যেমন <code>2M</code>, <code>500K</code>, <code>1.5M</code> (সর্বোচ্চ 16 character)")
+                ui_send(message.chat.id, "❌ ঠিক format-এ দাও — যেমন <code>165K</code>, <code>500K</code>, <code>1.5M</code>, <code>2M</code> (সর্বোচ্চ 16 character)")
         elif text.isdigit() and int(text) > 0:
             wl = get_ryze_admin_settings()["whitelist"]; tid = int(text)
             if _what == "whitelist_add" and tid not in wl:

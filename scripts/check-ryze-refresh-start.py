@@ -32,7 +32,8 @@ refer = text.split('elif data == "refer_menu":')[1].split('elif data == "start_l
 assert refer.index("show_referral_view") < refer.index("threading.Thread"), \
     "Refresh-e age edit na, verify age roye geche"
 assert "refreshed=True" in refer and "_bg_verify" in refer
-assert "Updated" in text and "%d %b %Y, %I:%M:%S %p" in text, "Updated somoy nai"
+_view = text.split("def show_referral_view")[1].split("def show_my_sims_view")[0]
+assert "Updated" in _view and "%d %b %Y, %I:%M %p" in _view and "%I:%M:%S" not in _view, "Updated somoy nai / second ache"
 
 tree = ast.parse(text)
 
