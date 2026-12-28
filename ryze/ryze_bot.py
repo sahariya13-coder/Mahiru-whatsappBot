@@ -4222,6 +4222,65 @@ def api_get_partner_token(user, partner="onmobile-gamification"):
 def api_get_gamification_components(user):
     return ryze_api_request(user, "GET", "/api/v1/components/gamification")
 
+def api_get_sim_purchase_status(user):
+    return ryze_api_request(user, "GET", "/api/v1/common/sim-purchase/status")
+
+def _find_field(data, keys, _depth=0):
+    """Nested response theke prothom asol man; na pele None (banano noy)."""
+    if _depth > 4:
+        return None
+    if isinstance(data, dict):
+        for k in keys:
+            v = data.get(k)
+            if v not in (None, "", [], {}):
+                return v
+        for v in data.values():
+            found = _find_field(v, keys, _depth + 1)
+            if found not in (None, "", [], {}):
+                return found
+    elif isinstance(data, list):
+        for item in data:
+            found = _find_field(item, keys, _depth + 1)
+            if found not in (None, "", [], {}):
+                return found
+    return None
+
+def _rule_data_line(rule_name, data):
+    """Gamize rule/data theke prize/shorto/shomoy line; khali hole ''."""
+    if not isinstance(data, dict) or data.get("error"):
+        return ""
+    prize = _find_field(data, ["prize", "reward", "coins", "points", "rewardText", "winningText", "winingText"])
+    terms = _find_field(data, ["terms", "condition", "conditions", "description", "desc"])
+    ends = _find_field(data, ["endDate", "end_date", "expiry", "expiryDate", "validTill", "valid_till"])
+    parts = []
+    if prize not in (None, ""):
+        parts.append(f"🎁 {esc(str(prize)[:80])}")
+    if ends not in (None, ""):
+        parts.append(f"⏳ {esc(str(ends)[:40])}")
+    if terms not in (None, ""):
+        parts.append(esc(str(terms)[:120]))
+    if not parts:
+        return ""
+    return f"🎰 <b>{esc(str(rule_name))}:</b> " + " · ".join(parts)
+
+def _sim_purchase_status_line(user, lang="en"):
+    """SIM kenar obostha; asol data na ele khali line (banano status noy)."""
+    if not user or not user.get("access_token"):
+        return ""
+    res = api_get_sim_purchase_status(user)
+    if not isinstance(res, dict) or res.get("error") or res.get("status") not in (None, "success"):
+        return ""
+    data = res.get("data") if isinstance(res.get("data"), (dict, list)) else res
+    status = _find_field(data, ["status", "state", "purchase_status", "order_status"])
+    if status in (None, "") or str(status).lower() == "success":
+        return ""
+    msisdn = _find_field(data, ["msisdn", "sim_number", "number"])
+    label = L(lang, "SIM Purchase", "SIM কেনা")
+    line = f"• 🛒 <b>{label}:</b> <code>{esc(str(status)[:60])}</code>"
+    if msisdn:
+        line += f" · <code>{esc(str(msisdn)[:20])}</code>"
+    return line
+
 def api_get_daily_checkin_gamification(user):
     return ryze_api_request(user, "GET", "/api/v1/campaigns/daily-checkin-gamification")
 
@@ -4309,6 +4368,7 @@ def _process_full_coin_claim_detailed(user, coins_before=None):
         if _r not in spin_rule_names:
             spin_rule_names.append(_r)
     streak_rule_names = ["daily_streak", "ryze_daily_streak", "daily_checkin"]
+    discovered_rules = []  # cholti campaign rule (tarikh-onujayi naam bodlay, hardcode noy)
 
     # Add rules from daily-checkin-gamification
     if checkin_res.get("status") == "success" and isinstance(checkin_res.get("data"), dict):
@@ -4319,6 +4379,8 @@ def _process_full_coin_claim_detailed(user, coins_before=None):
                 r_name = gd["rule_name"]
                 if r_name not in spin_rule_names:
                     spin_rule_names.append(r_name)
+                if r_name not in discovered_rules:
+                    discovered_rules.append(r_name)
 
     # Add rules from components
     comp_res = api_get_gamification_components(user)
@@ -4336,6 +4398,8 @@ def _process_full_coin_claim_detailed(user, coins_before=None):
                     r_name = item.get("rule_name")
                     if r_name and r_name not in spin_rule_names:
                         spin_rule_names.append(r_name)
+                    if r_name and r_name not in discovered_rules:
+                        discovered_rules.append(r_name)
 
     # 4. If partner token available, call Gamize APIs
     if partner_token:
@@ -4355,6 +4419,18 @@ def _process_full_coin_claim_detailed(user, coins_before=None):
                     logs.append(f"🔥 <b>Daily Streak ({s_rule}):</b> Claimed successfully! (+{format_coins(coins)} Coins)")
                 elif msg and str(msg).lower() != "none":
                     logs.append(f"ℹ️ <b>Streak ({s_rule}):</b> {msg}")
+
+        # A2. Cholti rule-er asol prize/shorto/shomoy (rule/data), claim-er age
+        for d_rule in discovered_rules[:6]:
+            rule_data = call_gamize_api(
+                "/GamificationUserService/reward/get/rule/data",
+                method="GET",
+                partner_token=partner_token,
+                params={"ruleName": d_rule}
+            )
+            line = _rule_data_line(d_rule, rule_data)
+            if line and line not in logs:
+                logs.append(line)
 
         # B. Claim Spin Wheel & Game Rewards on Gamize (APK-verified 4-step sequence)
         for sp_rule in spin_rule_names:
@@ -5444,6 +5520,9 @@ def show_my_sims_view(chat_id, user, message_id=None, reply_to_message_id=None):
     sims = get_user_sims(uid, active_only=False)
     lines = [build_header("📱 <b>MY SIMS</b>", "📱 <b>আমার SIM</b>", lang)]
     lines.append(f"• {L(lang, 'Connected', 'সংযুক্ত')}: <code>{len(sims)}/{MAX_SIMS_PER_USER}</code>")
+    _purchase_line = _sim_purchase_status_line(user, lang)
+    if _purchase_line:
+        lines.append(_purchase_line)
     if sims:
         for i, sim in enumerate(sims, 1):
             active = bool(sim.get("is_active"))
