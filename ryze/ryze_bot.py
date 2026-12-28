@@ -588,7 +588,12 @@ def _get_bot_username():
     return "ryze_aibot"
 
 def is_subscription_active(user, now_ts=None):
-    """Returns True if user has an unexpired 30-day pass or Admin login approval."""
+    """Login gate: referral OFF thakle gate-i nai, sobai login korte parbe
+    (Msk 2026-12-29). ON thakle unexpired pass / admin approval lagbe.
+    Setting prottek call-e file theke pora hoy, tai admin OFF/ON korlei
+    porer card/click-ei thik obostha dekhabe, cache nai."""
+    if not referral_enabled():
+        return True
     if not user:
         return False
     if _as_int(user.get("user_id"), 0) == ADMIN_ID:
@@ -4922,6 +4927,8 @@ def _build_referral_links(user_id):
 
 def expire_overdue_subscriptions(now_ts=None):
     """Automatically logs out non-admin users whose 30-day subscription has expired."""
+    if not referral_enabled():
+        return 0  # OFF obosthay gate nai, expiry logout-o na
     now_val = int(now_ts if now_ts is not None else time.time())
     with closing(get_db_connection()) as conn:
         c = conn.cursor()
@@ -5327,10 +5334,15 @@ def show_referral_view(chat_id, user, message_id=None, gate_notice=False, expire
     uid = user["user_id"] if user else chat_id
     lang = get_user_lang(user)
     if not referral_enabled():
-        _off = "⛔ <b>Referral এখন বন্ধ আছে।</b>\nনতুন invite link বা reward এখন কাজ করবে না।"
+        _off = ("⛔ <b>Referral এখন বন্ধ আছে।</b>\n"
+                "নতুন invite link বা reward এখন কাজ করবে না।\n"
+                "🔓 Referral ছাড়াই সরাসরি Login করা যাবে।")
         if int(uid) == ADMIN_ID:
             _off += "\n\n👑 Admin: Refer Control থেকে ON করলে আবার চালু হবে।"
         _mk = InlineKeyboardMarkup()
+        if not (user and user.get("access_token")):
+            _mk.row(pbtn(L(lang, "🔑 Login Ryze Account", "🔑 Ryze অ্যাকাউন্ট লগইন"),
+                         callback_data="start_login", style="success"))
         add_footer_buttons(_mk, lang=lang)
         render_view(chat_id, _off, reply_markup=_mk, message_id=message_id, reply_to_message_id=reply_to_message_id)
         return
@@ -5646,11 +5658,12 @@ def build_main_menu(user=None):
             callback_data="start_login",
             style="success"
         ))
-        markup.row(pbtn(
-            L(lang, "👥 Refer & Plan", "👥 রেফার ও প্ল্যান"),
-            callback_data="refer_menu",
-            style="primary"
-        ))
+        if referral_enabled():
+            markup.row(pbtn(
+                L(lang, "👥 Refer & Plan", "👥 রেফার ও প্ল্যান"),
+                callback_data="refer_menu",
+                style="primary"
+            ))
     else:
         _total, cycle, rem, _exp = get_referral_progress(user)
         _ref_link, share_url = _build_referral_links(uid)
@@ -5707,7 +5720,11 @@ def show_autoclaim_view(chat_id, user, message_id=None):
         else (
             f"🟢 {L(lang, 'Admin Approved', 'অ্যাডমিন অনুমোদিত')}"
             if _as_int(user.get("admin_approved"), 0) == 1
-            else f"🟢 {L(lang, f'{d_left}d left', f'{to_bn_digits(d_left)} দিন বাকি')} (<code>{esc(sub_exp_str)}</code>)"
+            else (
+                f"🟢 {L(lang, 'Referral OFF — open', 'Referral বন্ধ — সবার জন্য খোলা')}"
+                if not referral_enabled()
+                else f"🟢 {L(lang, f'{d_left}d left', f'{to_bn_digits(d_left)} দিন বাকি')} (<code>{esc(sub_exp_str)}</code>)"
+            )
         )
     )
     text = build_header("⏰ <b>DAILY AUTO-CLAIM SCHEDULER</b>", "⏰ <b>ডেইলি অটো-ক্লেইম সেটিংস</b>", lang) + (
@@ -6432,6 +6449,8 @@ def build_main_menu_text(user):
             plan_txt = f"🟢 <b>{L(lang, 'Admin', 'অ্যাডমিন')}</b>"
         elif _as_int(user.get("admin_approved"), 0) == 1:
             plan_txt = f"🟢 <b>{L(lang, 'Approved', 'অনুমোদিত')}</b>"
+        elif not referral_enabled():
+            plan_txt = f"🟢 <b>{L(lang, 'Referral OFF — open', 'Referral বন্ধ — খোলা')}</b>"
         elif is_subscription_active(user):
             d_left = _sub_remaining_days(user.get("sub_expires_at"))
             plan_txt = f"🟢 <b>{L(lang, f'{d_left}d Active', f'{to_bn_digits(d_left)} দিন বাকি')}</b>"
@@ -6455,7 +6474,9 @@ def build_main_menu_text(user):
             L(lang, "Admin Unlimited Access", "অ্যাডমিন আনলিমিটেড অ্যাক্সেস")
             if is_admin
             else (
-                L(lang, "Admin Approved (No Referrals Needed)", "অ্যাডমিন অনুমোদিত (রেফার ছাড়াই লগইন সক্রিয়)")
+                L(lang, "Referral OFF — login open for everyone", "Referral বন্ধ — সবার জন্য লগইন খোলা")
+                if not referral_enabled()
+                else L(lang, "Admin Approved (No Referrals Needed)", "অ্যাডমিন অনুমোদিত (রেফার ছাড়াই লগইন সক্রিয়)")
                 if is_admin_approved
                 else L(
                     lang,
@@ -6479,7 +6500,7 @@ def build_main_menu_text(user):
     if not referral_enabled():
         return build_header("🤖 <b>RYZE AUTOMATION HUB</b>", "🤖 <b>RYZE অটোমেশন হাব</b>", lang) + (
             "<blockquote>⛔ <b>Referral এখন বন্ধ আছে।</b>\n"
-            f"👥 <b>{L(lang, 'Progress', 'অগ্রগতি')}:</b> <code>{cycle}/{get_required_referrals()}</code></blockquote>"
+            "🔓 Referral ছাড়াই সরাসরি Login করা যাবে।</blockquote>"
         )
     return build_header("🤖 <b>RYZE AUTOMATION HUB</b>", "🤖 <b>RYZE অটোমেশন হাব</b>", lang) + (
         "<blockquote>"
@@ -7623,6 +7644,8 @@ def show_admin_user_view(chat_id, query_str, message_id=None):
         plan_lbl = "Admin"
     elif is_adm_app:
         plan_lbl = "Admin Approved"
+    elif not referral_enabled():
+        plan_lbl = "Referral OFF (open)"
     elif is_subscription_active(target_u):
         plan_lbl = f"Active ({_sub_remaining_days(target_u.get('sub_expires_at'))}d)"
     else:

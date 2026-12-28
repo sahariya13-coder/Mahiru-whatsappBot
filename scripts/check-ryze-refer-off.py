@@ -4,6 +4,9 @@
 Refer off korle off-i thakbe: admin-o link pabe na, notun invite
 capture/reward hobe na, main menu-te share link thakbe na,
 setting file-e save theke restart-er poro OFF thakbe.
+OFF thakle referral gate-o thakbe na (Msk 2026-12-29): progress/
+check/Login-left na, Login sorasori khulbe, expiry logout-o na.
+ON thakle ager niyom-i.
 """
 import ast
 import json
@@ -58,4 +61,36 @@ assert "def _plural(" in text
 assert "Friend must start the bot\\nand join all" in text, "refer note line vanga nai"
 assert "verified {_plural(_req_n, _W_REFERRAL)}\\nto unlock" in text, "refer note Complete line vanga nai"
 assert "A referral counts only after your friend starts the bot and joins all" not in text, "lomba note line fire eseche"
+
+# OFF = gate nai: expired / plan-hin member-o login gate par hobe,
+# ON hole ager niyom fire asbe. Toggle-e cache nai, songe songe bodlay.
+_gate = {"enabled": False}
+ns4 = {"ADMIN_ID": 1, "_as_int": lambda v, d=0: int(v or d),
+       "referral_enabled": lambda: _gate["enabled"],
+       "time": __import__("time")}
+for node in tree.body:
+    if isinstance(node, ast.FunctionDef) and node.name == "is_subscription_active":
+        exec(compile(ast.Module([node], []), str(src), "exec"), ns4)
+_expired = {"user_id": 2, "admin_approved": 0, "sub_expires_at": 0}
+assert ns4["is_subscription_active"](_expired) is True, "OFF-e gate roye geche"
+assert ns4["is_subscription_active"](None) is True, "OFF-e notun member atke"
+_gate["enabled"] = True
+assert ns4["is_subscription_active"](_expired) is False, "ON-e gate khula roye geche"
+assert ns4["is_subscription_active"](
+    {"user_id": 2, "sub_expires_at": 9999999999}) is True
+_gate["enabled"] = False
+assert ns4["is_subscription_active"](_expired) is True, "toggle songe songe kaj kore na"
+
+_exp = text[text.index("def expire_overdue_subscriptions"):text.index("def upgrade_existing")]
+assert "if not referral_enabled():\n        return 0" in _exp, "OFF-e expiry logout hobe"
+_view = text[text.index("def show_referral_view"):text.index("def show_my_sims_view")]
+_off_seg = _view.split("total, cycle")[0]
+assert 'callback_data="start_login"' in _off_seg, "OFF card-e Login button nai"
+assert "Progress" not in _off_seg and "Check Referrals" not in _off_seg
+_menu = text[text.index("def build_main_menu("):text.index("def show_autoclaim_view")]
+assert "if referral_enabled():" in _menu.split("elif is_subscription_active")[1], \
+    "OFF-e Refer & Plan button roye jabe"
+_hub = text[text.index("def build_main_menu_text"):text.index('@bot.message_handler(commands=["start"')]
+assert "Referral OFF — login open" in _hub, "hub-e OFF plan note nai"
+
 print("check-ryze-refer-off PASS")
