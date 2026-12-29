@@ -16,7 +16,7 @@ assert "_collect_rule_names(checkin_res" in text and "_collect_rule_names(comp_r
 
 tree = ast.parse(text)
 want = {"_claim_already_text", "_collect_rule_names", "_gamize_key_from", "_date_rule_candidates", "_gamize_fail_reason", "_find_field",
-        "_rule_data_line", "_identifier_jwt_from", "_partner_field_names", "_process_full_coin_claim_detailed"}
+        "_rule_data_line", "_jwt_payload", "_identifier_jwt_from", "_partner_field_names", "_process_full_coin_claim_detailed"}
 ns = {"_RULE_NAME_KEYS": ("rule_name","ruleName","streak_rule_name","streakRuleName","gamification_rule_name","campaign_rule_name","rule_code","ruleCode"), "_THREAD_LOCAL": threading.local(),
       "esc": lambda v: str(v),
       "is_auth_error": lambda r: bool(isinstance(r, dict) and r.get("auth")),

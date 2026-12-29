@@ -4323,29 +4323,100 @@ def _gamize_key_from(obj, _d=0):
                 return r
     return ""
 
+def _jwt_payload(v):
+    try:
+        part = v.split(".")[1]
+        part += "=" * (-len(part) % 4)
+        import base64 as _b64
+        return json.loads(_b64.urlsafe_b64decode(part.encode()).decode())
+    except Exception:
+        return {}
+
 def _identifier_jwt_from(token_res):
-    """Partner-token response theke identifier JWT (eyJ... duto dot).
-    data.token JWT na hole onno field-e JWT thakle setai; man log noy."""
-    found = []
+    """Partner-token response theke prottek user-er nijer Gamize identifier JWT.
+    Sob JWT candidate dekhe gamize iss-wala-tai age (capture-e iss gamize.com),
+    tarpor identifier-naamer field; onno iss-er access_token kokhono noy.
+    Bearer prefix thakle khule ney. Man log noy."""
+    cands = []  # (score, value)
+    id_keys = ("identifier", "identifier_key", "identifierKey", "identifier_token",
+               "x-gamification-identifier-key", "gamification_identifier",
+               "partner_token", "partnerToken", "gamification_token", "token", "jwt")
+    def consider(k, v):
+        if not isinstance(v, str):
+            return
+        v = v.strip()
+        if v.lower().startswith("bearer "):
+            v = v[7:].strip()
+        if v.count(".") != 2 or not v.startswith("eyJ"):
+            return
+        pl = _jwt_payload(v)
+        iss = str(pl.get("iss") or "")
+        score = 0
+        if "gamize" in iss:
+            score += 100
+        if k in id_keys[:6]:
+            score += 40
+        elif k in id_keys:
+            score += 10
+        if pl.get("sub"):
+            score += 5
+        try:
+            if float(pl.get("exp") or 0) > time.time():
+                score += 5
+        except Exception:
+            pass
+        cands.append((score, v, k))
     def walk(obj, depth=0):
-        if depth > 5 or found:
+        if depth > 6:
             return
         if isinstance(obj, dict):
-            for k in ("identifier", "identifier_key", "identifierKey", "token", "access_token", "jwt"):
-                v = obj.get(k)
-                if isinstance(v, str) and v.count(".") == 2 and v.startswith("eyJ"):
-                    found.append(v.strip()); return
-            for v in obj.values():
+            for k, v in obj.items():
+                consider(str(k), v)
                 walk(v, depth + 1)
         elif isinstance(obj, list):
             for v in obj:
                 walk(v, depth + 1)
+        elif isinstance(obj, str):
+            consider("", obj)
     walk(token_res)
-    return found[0] if found else ""
+    if not cands:
+        return ""
+    cands.sort(key=lambda x: -x[0])
+    top = cands[0]
+    # gamize iss/identifier field age; partner token field-er JWT-o cholbe,
+    # kintu onno iss-er access_token identifier noy
+    if top[0] >= 40 or top[2] in ("token", "partner_token", "partnerToken", "gamification_token", "jwt"):
+        return top[1]
+    return ""
 
 def _partner_field_names(token_res):
+    paths = []
+    def walk(obj, prefix="", depth=0):
+        if depth > 3 or len(paths) > 40:
+            return
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                paths.append(prefix + str(k))
+                walk(v, prefix + str(k) + ".", depth + 1)
+        elif isinstance(obj, list) and obj:
+            walk(obj[0], prefix + "[].", depth + 1)
     data = token_res.get("data") if isinstance(token_res, dict) else None
-    return ",".join(sorted(data.keys())) if isinstance(data, dict) else "data nei"
+    walk(data if data is not None else token_res)
+    return ",".join(paths) if paths else "data nei"
+
+def _gamize_ids(*responses):
+    """rule/data + rule/reward response theke asol ID; banano default noy."""
+    out = {}
+    for key, names in (("templateId", ["templateId", "template_id"]),
+                       ("ruleId", ["ruleId", "rule_id"]),
+                       ("offerId", ["offerId", "offer_id"]),
+                       ("orgId", ["orgId", "org_id"]),
+                       ("sessionId", ["sessionId", "session_id"])):
+        for r in responses:
+            v = _find_field(r, names) if isinstance(r, dict) else None
+            if v not in (None, ""):
+                out[key] = str(v); break
+    return out
 
 def call_gamize_api(endpoint, method="GET", partner_token="", params=None, json_data=None, api_key=""):
     """
@@ -4355,6 +4426,8 @@ def call_gamize_api(endpoint, method="GET", partner_token="", params=None, json_
     _key = (api_key or GAMIZE_API_KEY or globals().get("_RUNTIME_GAMIZE_KEY") or "").strip().strip(chr(34)).strip(chr(39)).strip()
     if not _key:
         return {"error": "Gamize key host-e bosano nei (Altare .env-te GAMIZE_API_KEY lagbe)"}
+    if not str(partner_token or "").strip():
+        return {"error": "identifier JWT nei, Gamize call kora hoy ni"}
     base_gamize = "https://api.gamize.com"
     url = f"{base_gamize}{endpoint}"
     # Owner capture-er moto header: Ktor client, chhoto hater naam, charset
@@ -4374,7 +4447,8 @@ def call_gamize_api(endpoint, method="GET", partner_token="", params=None, json_
         try:
             data = r.json()
         except Exception:
-            return {"error": f"HTTP {status_code}", "status_code": status_code, "text": getattr(r, "text", "")[:200]}
+            _txt = re.sub(r"eyJ[A-Za-z0-9_.-]+", "***", str(getattr(r, "text", "") or ""))[:300]
+            return {"error": f"HTTP {status_code}" + (f": {_txt}" if _txt else ": body faka"), "status_code": status_code, "text": _txt}
         if status_code >= 400:
             if isinstance(data, dict):
                 data["_http_status"] = status_code
@@ -4559,6 +4633,7 @@ def _process_full_coin_claim_detailed(user, coins_before=None):
     # 4. If partner token available, call Gamize APIs
     if partner_token:
         # A0. Cholti rule-er asol prize/shorto/shomoy (rule/data) claim-er agei
+        _rule_data_by_name = {}
         for d_rule in list(dict.fromkeys(streak_rule_names + discovered_rules))[:8]:
             rule_data = call_gamize_api(
                 "/GamificationUserService/reward/get/rule/data",
@@ -4566,6 +4641,7 @@ def _process_full_coin_claim_detailed(user, coins_before=None):
                 partner_token=partner_token,
                 params={"ruleName": d_rule}
             )
+            _rule_data_by_name[d_rule] = rule_data
             line = _rule_data_line(d_rule, rule_data)
             if line and line not in logs:
                 logs.append(line)
@@ -4621,13 +4697,17 @@ def _process_full_coin_claim_detailed(user, coins_before=None):
                     verified_already = True
                 continue
 
-            sess_id = w.get("sessionId", "")
-            template_id = str(sp.get("id") or "")
-            default_rule_id = "6a5efc186c0b0300011f04a1" if "150" in sp_rule else sp_rule
-            rule_id = str(sp.get("ruleId") or default_rule_id)
-            offer_id = str(sp.get("offerId") or "")
-            org_id = str(sp.get("orgId") or "214")
-            type_code = sp.get("type", 2)
+            _ids = _gamize_ids(_rule_data_by_name.get(sp_rule), rule_reward)
+            sess_id = _ids.get("sessionId", "")
+            template_id = _ids.get("templateId") or str(sp.get("templateId") or sp.get("id") or "")
+            rule_id = _ids.get("ruleId") or str(sp.get("ruleId") or "")
+            offer_id = _ids.get("offerId") or str(sp.get("offerId") or "")
+            org_id = _ids.get("orgId") or str(sp.get("orgId") or "")
+            _missing = [k for k, v in (("templateId", template_id), ("ruleId", rule_id), ("offerId", offer_id), ("orgId", org_id)) if not v]
+            if _missing:
+                error_reasons.append(f"rule {sp_rule} asol ID response-e nei: {','.join(_missing)}")
+                continue
+            type_code = sp.get("type", w.get("type", 5))
             sp_coins = _safe_int(sp.get("coins"), 0)
             reward_coins = sp_coins
             if reward_coins <= 0:
@@ -4694,10 +4774,9 @@ def _process_full_coin_claim_detailed(user, coins_before=None):
                 "text": message_text,
                 "winStatus": win_status,
                 "rewardType": reward_type,
-                "voucherCode": voucher_code,
+                "voucher": voucher_code,
                 "coins": reward_coins,
-                "points": reward_points,
-                "result": quad_res
+                "points": reward_points
             }
             won_res = call_gamize_api(
                 "/GamificationUserService/usertransaction/activity/rewardwon",
@@ -4824,12 +4903,16 @@ def handle_milestone_claim(chat_id, message_id, user, loading=None):
     
     if spins_left > 0 and w.get("display"):
         sp = w.get("spinWheel") or w.get("games") or {}
-        sess_id = w.get("sessionId", "")
-        template_id = str(sp.get("id") or "")
-        rule_id = str(sp.get("ruleId") or "6a5efc186c0b0300011f04a1")
-        offer_id = str(sp.get("offerId") or "")
-        org_id = str(sp.get("orgId") or "214")
-        type_code = sp.get("type", 2)
+        _m_rule_data = call_gamize_api(
+            "/GamificationUserService/reward/get/rule/data", method="GET",
+            partner_token=partner_token, params={"ruleName": "Slot150K"})
+        _ids = _gamize_ids(_m_rule_data, rule_reward)
+        sess_id = _ids.get("sessionId", "")
+        template_id = _ids.get("templateId") or str(sp.get("templateId") or sp.get("id") or "")
+        rule_id = _ids.get("ruleId") or str(sp.get("ruleId") or "")
+        offer_id = _ids.get("offerId") or str(sp.get("offerId") or "")
+        org_id = _ids.get("orgId") or str(sp.get("orgId") or "")
+        type_code = sp.get("type", w.get("type", 5))
         sp_coins = _safe_int(sp.get("coins"), 0)
         reward_coins = sp_coins
         quad_res = sp.get("result", 0)
@@ -4842,7 +4925,7 @@ def handle_milestone_claim(chat_id, message_id, user, loading=None):
             "type": type_code,
             "sessionId": sess_id
         }
-        disp_res = call_gamize_api(
+        disp_res = {} if not all((template_id, rule_id, offer_id, org_id)) else call_gamize_api(
             "/GamificationUserService/usertransaction/activity/displayed",
             method="POST",
             partner_token=partner_token,
@@ -4869,10 +4952,9 @@ def handle_milestone_claim(chat_id, message_id, user, loading=None):
                 "text": "win",
                 "winStatus": True,
                 "rewardType": reward_type,
-                "voucherCode": "",
+                "voucher": "",
                 "coins": reward_coins,
-                "points": 0,
-                "result": quad_res
+                "points": 0
             }
             won_res_m = call_gamize_api(
                 "/GamificationUserService/usertransaction/activity/rewardwon",
