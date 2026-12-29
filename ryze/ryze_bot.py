@@ -4447,7 +4447,13 @@ def call_gamize_api(endpoint, method="GET", partner_token="", params=None, json_
         try:
             data = r.json()
         except Exception:
-            _txt = re.sub(r"eyJ[A-Za-z0-9_.-]+", "***", str(getattr(r, "text", "") or ""))[:300]
+            _raw = str(getattr(r, "text", "") or "")
+            _txt = re.sub(r"eyJ[A-Za-z0-9_.-]+", "***", _raw)[:300]
+            # HTML 403 = Gamize WAF host/IP atkechhe, JSON auth error noy.
+            # Ek-i header baire theke 200, tai key/identifier vul noy.
+            if status_code == 403 and ("<!doctype" in _raw.lower() or "<html" in _raw.lower()):
+                return {"error": "HTTP 403 HTML (Gamize WAF host/IP block, key/identifier noy)",
+                        "status_code": 403, "_waf_block": True, "text": _txt}
             return {"error": f"HTTP {status_code}" + (f": {_txt}" if _txt else ": body faka"), "status_code": status_code, "text": _txt}
         if status_code >= 400:
             if isinstance(data, dict):
@@ -4642,6 +4648,9 @@ def _process_full_coin_claim_detailed(user, coins_before=None):
                 params={"ruleName": d_rule}
             )
             _rule_data_by_name[d_rule] = rule_data
+            if isinstance(rule_data, dict) and rule_data.get("_waf_block"):
+                error_reasons.append(_gamize_fail_reason("Gamize", rule_data))
+                break
             line = _rule_data_line(d_rule, rule_data)
             if line and line not in logs:
                 logs.append(line)
@@ -4681,6 +4690,10 @@ def _process_full_coin_claim_detailed(user, coins_before=None):
             )
 
             if not isinstance(rule_reward, dict) or rule_reward.get("error") or rule_reward.get("_http_status"):
+                if isinstance(rule_reward, dict) and rule_reward.get("_waf_block"):
+                    if not any("WAF" in e for e in error_reasons):
+                        error_reasons.append(_gamize_fail_reason("Gamize", rule_reward))
+                    break
                 if sp_rule in discovered_rules:
                     error_reasons.append(_gamize_fail_reason(f"rule {sp_rule}", rule_reward))
                 continue
@@ -4804,6 +4817,35 @@ def _process_full_coin_claim_detailed(user, coins_before=None):
     else:
         logs.append("⚠️ Gamification partner session token not found.")
         error_reasons.append("gamification partner token paoa jay ni")
+
+    # 5a. Gamize WAF block holeo Ryze API diye claim: checkin/components
+    # response-e campaign_code+reward_code thakle targeted claim path.
+    _ryze_pairs = []
+    def _scan_pairs(obj, _d=0):
+        if _d > 8:
+            return
+        if isinstance(obj, dict):
+            cc, rc = obj.get("campaign_code"), obj.get("reward_code")
+            if cc and rc and (cc, rc) not in _ryze_pairs:
+                _prog = obj.get("progress")
+                _claimable = obj.get("claimable") or obj.get("is_claimable") or obj.get("can_claim")
+                if _claimable or (_prog is not None and _safe_int(_prog, 0) >= 100) or _prog is None:
+                    _ryze_pairs.append((cc, rc, obj.get("product_code"), obj.get("product_id"), obj.get("slab_id")))
+            for v in obj.values():
+                _scan_pairs(v, _d + 1)
+        elif isinstance(obj, list):
+            for v in obj:
+                _scan_pairs(v, _d + 1)
+    _scan_pairs(checkin_res); _scan_pairs(comp_res)
+    for _cc, _rc, _pc, _pid, _sid in _ryze_pairs[:4]:
+        cl_res = api_claim_targeted_campaign_reward(user, _cc, _rc, _pc, _pid, _sid)
+        if isinstance(cl_res, dict) and cl_res.get("status") == "success":
+            cl_data = cl_res.get("data") if isinstance(cl_res.get("data"), dict) else {}
+            camp_coins = _safe_int(cl_data.get("coins") if cl_data.get("coins") is not None else cl_data.get("points"), 0)
+            if camp_coins > 0:
+                total_coins_gained += camp_coins
+                verified_claim = True
+                logs.append(f"🎁 <b>Ryze Campaign ({_cc}):</b> +{format_coins(camp_coins)} Coins")
 
     # 5. Check Targeted Campaigns (refer-and-earn / milestone)
     for mod in ["refer-and-earn", "rne-milestone"]:
