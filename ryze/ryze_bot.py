@@ -4725,8 +4725,7 @@ def _process_full_coin_claim_detailed(user, coins_before=None):
                 "templateId": template_id,
                 "ruleId": rule_id,
                 "offerId": offer_id,
-                "type": type_code,
-                "sessionId": sess_id
+                "type": type_code
             }
             disp_res = call_gamize_api(
                 "/GamificationUserService/usertransaction/activity/displayed",
@@ -4922,8 +4921,7 @@ def handle_milestone_claim(chat_id, message_id, user, loading=None):
             "templateId": template_id,
             "ruleId": rule_id,
             "offerId": offer_id,
-            "type": type_code,
-            "sessionId": sess_id
+            "type": type_code
         }
         disp_res = {} if not all((template_id, rule_id, offer_id, org_id)) else call_gamize_api(
             "/GamificationUserService/usertransaction/activity/displayed",

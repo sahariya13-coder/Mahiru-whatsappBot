@@ -39,3 +39,5 @@ assert 'asol ID response-e nei' in s
 print('check-ryze-rewardwon-body ok')
 assert '"id": activity_id' in s and 'activity/played' in s
 print('check-ryze-played-body ok')
+assert '"sessionId": sess_id' not in s
+print('check-ryze-displayed-body ok')
