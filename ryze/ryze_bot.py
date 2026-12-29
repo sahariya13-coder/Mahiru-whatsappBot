@@ -4323,24 +4323,51 @@ def _gamize_key_from(obj, _d=0):
                 return r
     return ""
 
+def _identifier_jwt_from(token_res):
+    """Partner-token response theke identifier JWT (eyJ... duto dot).
+    data.token JWT na hole onno field-e JWT thakle setai; man log noy."""
+    found = []
+    def walk(obj, depth=0):
+        if depth > 5 or found:
+            return
+        if isinstance(obj, dict):
+            for k in ("identifier", "identifier_key", "identifierKey", "token", "access_token", "jwt"):
+                v = obj.get(k)
+                if isinstance(v, str) and v.count(".") == 2 and v.startswith("eyJ"):
+                    found.append(v.strip()); return
+            for v in obj.values():
+                walk(v, depth + 1)
+        elif isinstance(obj, list):
+            for v in obj:
+                walk(v, depth + 1)
+    walk(token_res)
+    return found[0] if found else ""
+
+def _partner_field_names(token_res):
+    data = token_res.get("data") if isinstance(token_res, dict) else None
+    return ",".join(sorted(data.keys())) if isinstance(data, dict) else "data nei"
+
 def call_gamize_api(endpoint, method="GET", partner_token="", params=None, json_data=None, api_key=""):
     """
     Communicates with OnMobile Gamize backend (https://api.gamize.com)
     using credentials loaded from environment configuration.
     """
-    _key = (api_key or GAMIZE_API_KEY or globals().get("_RUNTIME_GAMIZE_KEY") or "").strip()
+    _key = (api_key or GAMIZE_API_KEY or globals().get("_RUNTIME_GAMIZE_KEY") or "").strip().strip(chr(34)).strip(chr(39)).strip()
     if not _key:
         return {"error": "Gamize key host-e bosano nei (Altare .env-te GAMIZE_API_KEY lagbe)"}
     base_gamize = "https://api.gamize.com"
     url = f"{base_gamize}{endpoint}"
+    # Owner capture-er moto header: Ktor client, chhoto hater naam, charset
     headers = {
-        "User-Agent": "okhttp/4.12.0",
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-        "X-Gamification-API-Key": _key,
-        "X-Gamification-Identifier-Key": str(partner_token),
+        "user-agent": "Ktor client",
+        "accept": "application/json",
+        "accept-charset": "UTF-8",
+        "x-gamification-api-key": _key,
+        "x-gamification-identifier-key": str(partner_token).strip(),
         "referer": ""
     }
+    if json_data is not None:
+        headers["content-type"] = "application/json"
     try:
         r = _request_with_429_retry(method, url, headers=headers, params=params, json_data=json_data, timeout=12)
         status_code = getattr(r, "status_code", 200)
@@ -4351,7 +4378,11 @@ def call_gamize_api(endpoint, method="GET", partner_token="", params=None, json_
         if status_code >= 400:
             if isinstance(data, dict):
                 data["_http_status"] = status_code
-                data.setdefault("error", data.get("message") or f"HTTP {status_code}")
+                _msg = data.get("errorMessage") or data.get("message") or data.get("error") or ""
+                if isinstance(_msg, dict):
+                    _msg = _msg.get("message") or _msg.get("errorMessage") or str(_msg)
+                _code = data.get("errorCode") or data.get("code") or ""
+                data["error"] = f"HTTP {status_code}" + (f" [{_code}]" if _code else "") + (f": {_msg}" if _msg else "")
                 return data
             return {"error": f"HTTP {status_code}", "status_code": status_code}
         return data
@@ -4455,7 +4486,9 @@ def _process_full_coin_claim_detailed(user, coins_before=None):
         meta = {"had_error": True, "error_reasons": ["auth_error"]}; _THREAD_LOCAL.last_claim_meta = meta; return logs, 0, fallback_coins, meta
     partner_token = None
     if token_res.get("status") == "success" and isinstance(token_res.get("data"), dict):
-        partner_token = token_res["data"].get("token")
+        partner_token = _identifier_jwt_from(token_res) or partner_token
+    if not partner_token:
+        error_reasons.append(f"identifier JWT partner-token response-e nei (field: {_partner_field_names(token_res)})")
 
     # 3. Discover Active Gamification Rules
     spin_rule_names = ["Slot150K", "Jackpot15K", "Pool", "spin_wheel", "ryze_spin_wheel", "daily_spin"]
@@ -4761,7 +4794,7 @@ def handle_milestone_claim(chat_id, message_id, user, loading=None):
             message_id = loading.target_id(message_id)
         send_session_expired(chat_id, message_id, user_id=user.get("user_id"), user=user)
         return
-    partner_token = token_res.get("data", {}).get("token") if token_res.get("status") == "success" and isinstance(token_res.get("data"), dict) else None
+    partner_token = _identifier_jwt_from(token_res)
     
     markup = InlineKeyboardMarkup()
     markup.row(

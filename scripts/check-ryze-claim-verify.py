@@ -16,7 +16,7 @@ assert "_collect_rule_names(checkin_res" in text and "_collect_rule_names(comp_r
 
 tree = ast.parse(text)
 want = {"_claim_already_text", "_collect_rule_names", "_gamize_key_from", "_date_rule_candidates", "_gamize_fail_reason", "_find_field",
-        "_rule_data_line", "_process_full_coin_claim_detailed"}
+        "_rule_data_line", "_identifier_jwt_from", "_partner_field_names", "_process_full_coin_claim_detailed"}
 ns = {"_RULE_NAME_KEYS": ("rule_name","ruleName","streak_rule_name","streakRuleName","gamification_rule_name","campaign_rule_name","rule_code","ruleCode"), "_THREAD_LOCAL": threading.local(),
       "esc": lambda v: str(v),
       "is_auth_error": lambda r: bool(isinstance(r, dict) and r.get("auth")),
@@ -32,7 +32,7 @@ def base(gamize, loyalty=1000, checkin=None):
         "status": "success", "data": {"daily_checkin_gamification_data":
         {"current_checkin_count": 197, "target_checkin_count": 280},
         "daily_games_data": {"rule_name": "Jackpot15kNewDec30"}}}
-    ns["api_get_partner_token"] = lambda u, p: {"status": "success", "data": {"token": "x"}}
+    ns["api_get_partner_token"] = lambda u, p: {"status": "success", "data": {"token": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.signature"}}
     ns["api_get_gamification_components"] = lambda u: {"status": "success", "data": {"components": [
         {"daily_streak_gamification_data": {"rule_name": "daily_checkin_newDec30"}}]}}
     ns["api_get_targeted_campaigns"] = lambda u, modality=None: {"status": "success", "data": {"campaigns": []}}
