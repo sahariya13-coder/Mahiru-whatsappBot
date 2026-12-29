@@ -4341,18 +4341,43 @@ def _claim_already_text(obj):
     s = str(obj or "").lower()
     return any(x in s for x in ("already claimed", "already collected", "already rewarded", "already won", "no spins left", "0 spins left", "limit reached", "already participated"))
 
-def _collect_rule_names(obj, out, _depth=0):
-    if _depth > 6:
+_RULE_NAME_KEYS = ("rule_name", "ruleName", "streak_rule_name", "streakRuleName",
+                   "gamification_rule_name", "campaign_rule_name", "rule_code", "ruleCode")
+
+def _collect_rule_names(obj, out, _depth=0, _streak_ctx=False, streak_out=None):
+    """Cholti rule naam response thekei; streak/checkin ongser rule streak_out-e,
+    naam-e daily/streak shobdo na thakleo (tarikh-onujayi naam bodlay)."""
+    if _depth > 8:
         return
     if isinstance(obj, dict):
         for k, v in obj.items():
-            if k in ("rule_name", "ruleName") and isinstance(v, str) and v and v not in out:
-                out.append(v)
+            lk = str(k).lower()
+            ctx = _streak_ctx or any(x in lk for x in ("streak", "checkin", "check_in"))
+            if k in _RULE_NAME_KEYS and isinstance(v, str) and v:
+                tgt = streak_out if (ctx and streak_out is not None) else out
+                if v not in tgt:
+                    tgt.append(v)
             else:
-                _collect_rule_names(v, out, _depth + 1)
+                _collect_rule_names(v, out, _depth + 1, ctx, streak_out)
     elif isinstance(obj, list):
         for v in obj:
-            _collect_rule_names(v, out, _depth + 1)
+            _collect_rule_names(v, out, _depth + 1, _streak_ctx, streak_out)
+
+def _gamize_fail_reason(label, res):
+    """Puro karon owner card-e: HTTP status + errorCode + errorMessage, kata noy."""
+    if not isinstance(res, dict):
+        return f"{label} fail: response paoa jay ni"
+    parts = []
+    if res.get("_http_status"):
+        parts.append(f"HTTP {res['_http_status']}")
+    for k in ("errorCode", "error_code", "code"):
+        if res.get(k):
+            parts.append(str(res[k])); break
+    for k in ("errorMessage", "message", "error"):
+        v = res.get(k)
+        if v and str(v).lower() != "none":
+            parts.append(str(v)); break
+    return f"{label} fail" + (": " + " ".join(parts) if parts else "")
 
 def _process_full_coin_claim_detailed(user, coins_before=None):
     logs = []
@@ -4395,7 +4420,7 @@ def _process_full_coin_claim_detailed(user, coins_before=None):
     for _r in ["Slot7", "5Star", "Slot250K", "Spin250K", "Spin150K", "Spin7", "Scratch15k", "New5Star"]:
         if _r not in spin_rule_names:
             spin_rule_names.append(_r)
-    streak_rule_names = ["daily_streak", "ryze_daily_streak", "daily_checkin"]
+    streak_rule_names = []  # guessed naam noy, cholti naam response thekei
     discovered_rules = []  # cholti campaign rule (tarikh-onujayi naam bodlay, hardcode noy)
 
     # Add rules from daily-checkin-gamification
@@ -4430,8 +4455,8 @@ def _process_full_coin_claim_detailed(user, coins_before=None):
                         discovered_rules.append(r_name)
 
     _all_rules = []
-    _collect_rule_names(checkin_res, _all_rules)
-    _collect_rule_names(comp_res, _all_rules)
+    _collect_rule_names(checkin_res, _all_rules, streak_out=streak_rule_names)
+    _collect_rule_names(comp_res, _all_rules, streak_out=streak_rule_names)
     for r_name in _all_rules:
         low = r_name.lower()
         if any(x in low for x in ("streak", "checkin", "check_in", "daily")):
@@ -4442,36 +4467,15 @@ def _process_full_coin_claim_detailed(user, coins_before=None):
                 spin_rule_names.append(r_name)
             if r_name not in discovered_rules:
                 discovered_rules.append(r_name)
+    if not streak_rule_names:
+        error_reasons.append("cholti streak rule naam gamification/daily-checkin response-e paoa jay ni")
     if comp_res.get("status") != "success":
         error_reasons.append("gamification rule list verify hoy ni")
 
     # 4. If partner token available, call Gamize APIs
     if partner_token:
-        # A. Claim Daily Streak Rewards on Gamize
-        for s_rule in set(streak_rule_names):
-            streak_res = call_gamize_api(
-                "/GamificationUserService/reward/get/daily/streak/reward",
-                method="GET",
-                partner_token=partner_token,
-                params={"ruleName": s_rule, "rewardWon": "true", "lang": "en"}
-            )
-            if isinstance(streak_res, dict):
-                msg = streak_res.get("message") or streak_res.get("status") or streak_res.get("errorMessage")
-                coins = _safe_int(streak_res.get("coins") if streak_res.get("coins") is not None else streak_res.get("points"), 0)
-                if streak_res.get("error") or streak_res.get("_http_status"):
-                    error_reasons.append(f"streak {s_rule} fail")
-                elif coins > 0 and (streak_res.get("rewardWon") or streak_res.get("isRewarded") or "success" in str(msg or "").lower()):
-                    total_coins_gained += coins
-                    verified_claim = True
-                    logs.append(f"🔥 <b>Daily Streak ({s_rule}):</b> Claimed successfully! (+{format_coins(coins)} Coins)")
-                elif _claim_already_text(msg):
-                    verified_already = True
-                    logs.append(f"ℹ️ <b>Streak ({s_rule}):</b> {msg}")
-                elif msg and str(msg).lower() != "none":
-                    error_reasons.append(f"streak {s_rule} verify hoy ni: {str(msg)[:60]}")
-
-        # A2. Cholti rule-er asol prize/shorto/shomoy (rule/data), claim-er age
-        for d_rule in discovered_rules[:6]:
+        # A0. Cholti rule-er asol prize/shorto/shomoy (rule/data) claim-er agei
+        for d_rule in list(dict.fromkeys(streak_rule_names + discovered_rules))[:8]:
             rule_data = call_gamize_api(
                 "/GamificationUserService/reward/get/rule/data",
                 method="GET",
@@ -4481,6 +4485,31 @@ def _process_full_coin_claim_detailed(user, coins_before=None):
             line = _rule_data_line(d_rule, rule_data)
             if line and line not in logs:
                 logs.append(line)
+            elif d_rule in streak_rule_names and isinstance(rule_data, dict) and (rule_data.get("error") or rule_data.get("_http_status")):
+                error_reasons.append(_gamize_fail_reason(f"streak rule/data {d_rule}", rule_data))
+
+        # A. Claim Daily Streak Rewards on Gamize
+        for s_rule in streak_rule_names:
+            streak_res = call_gamize_api(
+                "/GamificationUserService/reward/get/daily/streak/reward",
+                method="GET",
+                partner_token=partner_token,
+                params={"ruleName": s_rule, "rewardWon": "true", "lang": "en"}
+            )
+            if isinstance(streak_res, dict):
+                msg = streak_res.get("message") or streak_res.get("status") or streak_res.get("errorMessage")
+                coins = _safe_int(_find_field(streak_res, ["coins", "points", "rewardCoins", "coinsWon"]), 0)
+                if streak_res.get("error") or streak_res.get("_http_status"):
+                    error_reasons.append(_gamize_fail_reason(f"streak {s_rule}", streak_res))
+                elif coins > 0 and (streak_res.get("rewardWon") or streak_res.get("isRewarded") or "success" in str(msg or "").lower()):
+                    total_coins_gained += coins
+                    verified_claim = True
+                    logs.append(f"🔥 <b>Daily Streak ({s_rule}):</b> Claimed successfully! (+{format_coins(coins)} Coins)")
+                elif _claim_already_text(msg):
+                    verified_already = True
+                    logs.append(f"ℹ️ <b>Streak ({s_rule}):</b> {msg}")
+                elif msg and str(msg).lower() != "none":
+                    error_reasons.append(f"streak {s_rule} verify hoy ni: {str(msg)[:60]}")
 
         # B. Claim Spin Wheel & Game Rewards on Gamize (APK-verified 4-step sequence)
         for sp_rule in spin_rule_names:
@@ -4493,7 +4522,7 @@ def _process_full_coin_claim_detailed(user, coins_before=None):
 
             if not isinstance(rule_reward, dict) or rule_reward.get("error") or rule_reward.get("_http_status"):
                 if sp_rule in discovered_rules:
-                    error_reasons.append(f"rule {sp_rule} fail")
+                    error_reasons.append(_gamize_fail_reason(f"rule {sp_rule}", rule_reward))
                 continue
 
             w = rule_reward.get("widget") or {}
@@ -5068,7 +5097,7 @@ def _execute_claim_batch(items, runner_fn, max_workers=3, min_interval_sec=1.6, 
         else:
             failed += 1
             failed_items.append((it, logs))
-            reason_txt = "; ".join(str(x) for x in (logs or ["Failed"]))[:80]
+            reason_txt = "; ".join(str(x) for x in (logs or ["Failed"]))
             failed_details.append(f"{uid} ({ms_masked}): {reason_txt}")
 
     return {

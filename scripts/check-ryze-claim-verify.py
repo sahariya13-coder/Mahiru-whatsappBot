@@ -15,9 +15,9 @@ assert "Verified Already Claimed (0)" in text
 assert "_collect_rule_names(checkin_res" in text and "_collect_rule_names(comp_res" in text
 
 tree = ast.parse(text)
-want = {"_claim_already_text", "_collect_rule_names", "_find_field",
+want = {"_claim_already_text", "_collect_rule_names", "_gamize_fail_reason", "_find_field",
         "_rule_data_line", "_process_full_coin_claim_detailed"}
-ns = {"_THREAD_LOCAL": threading.local(),
+ns = {"_RULE_NAME_KEYS": ("rule_name","ruleName","streak_rule_name","streakRuleName","gamification_rule_name","campaign_rule_name","rule_code","ruleCode"), "_THREAD_LOCAL": threading.local(),
       "esc": lambda v: str(v),
       "is_auth_error": lambda r: bool(isinstance(r, dict) and r.get("auth")),
       "_safe_int": lambda v, d=0: int(v) if str(v).lstrip("-").isdigit() else d,
@@ -75,3 +75,33 @@ logs, gained, now, meta = ns["_process_full_coin_claim_detailed"](user, coins_be
 assert gained == 150000 and not meta["verified_claim"] and meta["had_error"], meta
 
 print("check-ryze-claim-verify PASS")
+
+
+# 5) guessed streak naam call hobe na; streak ongsher tarikh-naam (daily shobdo nei) streak-ei jabe
+calls = []
+def ctx_win(ep, method="GET", partner_token="", params=None, json_data=None):
+    calls.append((ep, (params or {}).get("ruleName")))
+    if "streak" in ep:
+        return {"rewardWon": True, "coins": 150000, "message": "success"}
+    if "rule/data" in ep:
+        return {"data": {"prize": "150K"}}
+    return {"message": "Already claimed", "widget": {"display": False, "noOfSpinsLeft": 0}}
+base(ctx_win, loyalty=151000, checkin={
+    "status": "success", "data": {"daily_checkin_gamification_data":
+    {"current_checkin_count": 1, "target_checkin_count": 7,
+     "streak_rule_name": "150kDecNew"}}})
+ns["api_get_gamification_components"] = lambda u: {"status": "success", "data": {"components": []}}
+logs, gained, now, meta = ns["_process_full_coin_claim_detailed"](user, coins_before=1000)
+streak_calls = [r for ep, r in calls if "streak" in ep]
+assert streak_calls == ["150kDecNew"], calls
+assert not any(r in ("daily_streak", "ryze_daily_streak", "daily_checkin") for _, r in calls), calls
+# rule/data streak claim-er age
+assert calls[0][0].endswith("rule/data"), calls
+assert gained == 150000 and meta["verified_claim"], (gained, meta)
+
+# 6) fail karon puro: HTTP + code + message, kata noy
+reason = ns["_gamize_fail_reason"]("streak X", {"_http_status": 400, "errorCode": "GM-123",
+    "errorMessage": "Rule not found for this campaign period"})
+assert "HTTP 400" in reason and "GM-123" in reason and "Rule not found" in reason, reason
+assert '[:80]' not in text.split("reason_txt")[1][:120]
+print("check-ryze-claim-verify context PASS")

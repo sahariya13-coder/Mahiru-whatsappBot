@@ -1,8 +1,9 @@
 import pathlib, re, sys
 s = pathlib.Path(__file__).resolve().parent.parent.joinpath('ryze/ryze_bot.py').read_text(encoding='utf-8')
 rules = ["Slot150K","Jackpot15K","Pool","spin_wheel","ryze_spin_wheel","daily_spin",
-         "Slot7","5Star","Slot250K","Spin250K","Spin150K","Spin7","Scratch15k","New5Star",
-         "daily_streak","ryze_daily_streak","daily_checkin"]
+         "Slot7","5Star","Slot250K","Spin250K","Spin150K","Spin7","Scratch15k","New5Star"]
+# guessed streak naam thakbe na, cholti naam response thekei (2026-12-30)
+assert 'streak_rule_names = []' in s
 for r in rules: assert f'"{r}"' in s, r
 for frag in ["api_get_gamification_components(user)", "daily_games_data", "gamecard_data",
              "milestone_game_data", "mini_games_data",

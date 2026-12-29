@@ -15,7 +15,7 @@ text = src.read_text(encoding="utf-8")
 assert "Jackpot15kNewDec28" not in text and "150kDecNew" not in text, "tarikher rule naam hardcode"
 assert "/GamificationUserService/reward/get/rule/data" in text
 assert "/api/v1/common/sim-purchase/status" in text
-assert "discovered_rules" in text and "for d_rule in discovered_rules[:6]" in text
+assert "discovered_rules" in text and "streak_rule_names + discovered_rules" in text
 # rule/data claim loop-er age
 assert text.index("reward/get/rule/data") < text.index("# B. Claim Spin Wheel")
 # discovered rule spin claim talikay-o thake (150kDecNew ele claim hobe)
