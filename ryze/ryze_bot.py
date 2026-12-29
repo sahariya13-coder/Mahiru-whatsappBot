@@ -4428,7 +4428,7 @@ def _date_rule_candidates(now=None):
     import datetime as _dt
     base = now or _dt.datetime.now(tz)
     out = []
-    for delta in (0, -1):
+    for delta in (-1, 0):  # owner: gotokal (Dec29) age, aj (Dec30) pore
         d = base + _dt.timedelta(days=delta)
         mon = d.strftime("%b")
         for name in (f"Jackpot15kNew{mon}{d.day}", f"150k{mon}New"):
@@ -4544,11 +4544,13 @@ def _process_full_coin_claim_detailed(user, coins_before=None):
                 spin_rule_names.append(r_name)
             if r_name not in discovered_rules:
                 discovered_rules.append(r_name)
-    for _cand in _date_rule_candidates():
-        if _cand not in spin_rule_names:
-            spin_rule_names.append(_cand)
-        if _cand not in discovered_rules:
-            discovered_rules.append(_cand)
+    for _cand in reversed(_date_rule_candidates()):
+        if _cand in spin_rule_names:
+            spin_rule_names.remove(_cand)
+        spin_rule_names.insert(0, _cand)
+        if _cand in discovered_rules:
+            discovered_rules.remove(_cand)
+        discovered_rules.insert(0, _cand)
     if not streak_rule_names:
         error_reasons.append("cholti streak rule naam gamification/daily-checkin response-e paoa jay ni")
     if comp_res.get("status") != "success":
