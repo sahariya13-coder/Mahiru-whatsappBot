@@ -102,6 +102,7 @@ def _load_env_file(env_path):
         print("[!] Failed to load .env:", e)
 
 _load_env_file(os.path.join(BASE_DIR, ".env"))
+_load_env_file(os.path.join(os.path.dirname(BASE_DIR), ".env"))  # Altare root .env
 
 # ================= CONFIGURATION =================
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
@@ -112,7 +113,8 @@ ADMIN_ID = int(os.environ.get("ADMIN_ID", "0").strip() or "0")
 if not ADMIN_ID:
     raise RuntimeError("ADMIN_ID environment variable is required.")
 
-GAMIZE_API_KEY = os.environ.get("GAMIZE_API_KEY", "").strip()
+GAMIZE_API_KEY = (os.environ.get("GAMIZE_API_KEY") or os.environ.get("RYZE_GAMIZE_API_KEY")
+                  or os.environ.get("GAMIFICATION_API_KEY") or os.environ.get("X_GAMIFICATION_API_KEY") or "").strip()
 TOKEN_ENCRYPTION_KEY = os.environ.get("TOKEN_ENCRYPTION_KEY", "").strip()
 if not TOKEN_ENCRYPTION_KEY:
     raise RuntimeError("TOKEN_ENCRYPTION_KEY environment variable is required for at-rest token encryption.")
@@ -4302,20 +4304,40 @@ def api_claim_targeted_campaign_reward(user, campaign_code, reward_code, product
     payload = {k: v for k, v in payload.items() if v is not None}
     return ryze_api_request(user, "POST", path, json_data=payload)
 
-def call_gamize_api(endpoint, method="GET", partner_token="", params=None, json_data=None):
+def _gamize_key_from(obj, _d=0):
+    """Partner-token response-e api key thakle setai; maan kokhono log noy."""
+    if _d > 6:
+        return ""
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            lk = str(k).lower().replace("-", "_")
+            if lk in ("gamize_api_key", "gamification_api_key", "x_gamification_api_key", "api_key") and isinstance(v, str) and len(v) >= 8:
+                return v.strip()
+            r = _gamize_key_from(v, _d + 1)
+            if r:
+                return r
+    elif isinstance(obj, list):
+        for v in obj:
+            r = _gamize_key_from(v, _d + 1)
+            if r:
+                return r
+    return ""
+
+def call_gamize_api(endpoint, method="GET", partner_token="", params=None, json_data=None, api_key=""):
     """
     Communicates with OnMobile Gamize backend (https://api.gamize.com)
     using credentials loaded from environment configuration.
     """
-    if not GAMIZE_API_KEY:
-        return {"error": "GAMIZE_API_KEY is not configured"}
+    _key = (api_key or GAMIZE_API_KEY or globals().get("_RUNTIME_GAMIZE_KEY") or "").strip()
+    if not _key:
+        return {"error": "Gamize key host-e bosano nei (Altare .env-te GAMIZE_API_KEY lagbe)"}
     base_gamize = "https://api.gamize.com"
     url = f"{base_gamize}{endpoint}"
     headers = {
         "User-Agent": "okhttp/4.12.0",
         "Content-Type": "application/json",
         "Accept": "application/json",
-        "X-Gamification-API-Key": GAMIZE_API_KEY,
+        "X-Gamification-API-Key": _key,
         "X-Gamification-Identifier-Key": str(partner_token),
         "referer": ""
     }
@@ -4342,7 +4364,8 @@ def _claim_already_text(obj):
     return any(x in s for x in ("already claimed", "already collected", "already rewarded", "already won", "no spins left", "0 spins left", "limit reached", "already participated"))
 
 _RULE_NAME_KEYS = ("rule_name", "ruleName", "streak_rule_name", "streakRuleName",
-                   "gamification_rule_name", "campaign_rule_name", "rule_code", "ruleCode")
+                   "gamification_rule_name", "campaign_rule_name", "rule_code", "ruleCode",
+                   "game_rule_name", "gameRuleName", "daily_rule_name", "streak_game_rule")
 
 def _collect_rule_names(obj, out, _depth=0, _streak_ctx=False, streak_out=None):
     """Cholti rule naam response thekei; streak/checkin ongser rule streak_out-e,
@@ -4353,7 +4376,7 @@ def _collect_rule_names(obj, out, _depth=0, _streak_ctx=False, streak_out=None):
         for k, v in obj.items():
             lk = str(k).lower()
             ctx = _streak_ctx or any(x in lk for x in ("streak", "checkin", "check_in"))
-            if k in _RULE_NAME_KEYS and isinstance(v, str) and v:
+            if (k in _RULE_NAME_KEYS or (ctx and k in ("name", "rule", "game_name", "gameName"))) and isinstance(v, str) and v and len(v) <= 80:
                 tgt = streak_out if (ctx and streak_out is not None) else out
                 if v not in tgt:
                     tgt.append(v)
@@ -4362,6 +4385,25 @@ def _collect_rule_names(obj, out, _depth=0, _streak_ctx=False, streak_out=None):
     elif isinstance(obj, list):
         for v in obj:
             _collect_rule_names(v, out, _depth + 1, _streak_ctx, streak_out)
+
+def _date_rule_candidates(now=None):
+    """Tarikh-onujayi rule naam fallback (owner pattern).
+    Response-e naam na pele aj o gotokal (Asia/Dhaka) chesta; hardcode ekta noy."""
+    try:
+        from zoneinfo import ZoneInfo
+        tz = ZoneInfo("Asia/Dhaka")
+    except Exception:
+        tz = None
+    import datetime as _dt
+    base = now or _dt.datetime.now(tz)
+    out = []
+    for delta in (0, -1):
+        d = base + _dt.timedelta(days=delta)
+        mon = d.strftime("%b")
+        for name in (f"Jackpot15kNew{mon}{d.day}", f"150k{mon}New"):
+            if name not in out:
+                out.append(name)
+    return out
 
 def _gamize_fail_reason(label, res):
     """Puro karon owner card-e: HTTP status + errorCode + errorMessage, kata noy."""
@@ -4408,6 +4450,7 @@ def _process_full_coin_claim_detailed(user, coins_before=None):
 
     # 2. Get Gamification partner token for OnMobile
     token_res = api_get_partner_token(user, "onmobile-gamification")
+    globals()["_RUNTIME_GAMIZE_KEY"] = _gamize_key_from(token_res) or globals().get("_RUNTIME_GAMIZE_KEY", "")
     if is_auth_error(token_res):
         meta = {"had_error": True, "error_reasons": ["auth_error"]}; _THREAD_LOCAL.last_claim_meta = meta; return logs, 0, fallback_coins, meta
     partner_token = None
@@ -4456,6 +4499,7 @@ def _process_full_coin_claim_detailed(user, coins_before=None):
 
     _all_rules = []
     _collect_rule_names(checkin_res, _all_rules, streak_out=streak_rule_names)
+    _collect_rule_names(token_res, _all_rules, streak_out=streak_rule_names)
     _collect_rule_names(comp_res, _all_rules, streak_out=streak_rule_names)
     for r_name in _all_rules:
         low = r_name.lower()
@@ -4467,6 +4511,11 @@ def _process_full_coin_claim_detailed(user, coins_before=None):
                 spin_rule_names.append(r_name)
             if r_name not in discovered_rules:
                 discovered_rules.append(r_name)
+    for _cand in _date_rule_candidates():
+        if _cand not in spin_rule_names:
+            spin_rule_names.append(_cand)
+        if _cand not in discovered_rules:
+            discovered_rules.append(_cand)
     if not streak_rule_names:
         error_reasons.append("cholti streak rule naam gamification/daily-checkin response-e paoa jay ni")
     if comp_res.get("status") != "success":
@@ -4705,6 +4754,7 @@ def process_full_coin_claim(user, coins_before=None):
 
 def handle_milestone_claim(chat_id, message_id, user, loading=None):
     token_res = api_get_partner_token(user, "onmobile-gamification")
+    globals()["_RUNTIME_GAMIZE_KEY"] = _gamize_key_from(token_res) or globals().get("_RUNTIME_GAMIZE_KEY", "")
     if is_auth_error(token_res):
         if loading is not None:
             loading.stop()

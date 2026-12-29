@@ -15,7 +15,7 @@ assert "Verified Already Claimed (0)" in text
 assert "_collect_rule_names(checkin_res" in text and "_collect_rule_names(comp_res" in text
 
 tree = ast.parse(text)
-want = {"_claim_already_text", "_collect_rule_names", "_gamize_fail_reason", "_find_field",
+want = {"_claim_already_text", "_collect_rule_names", "_gamize_key_from", "_date_rule_candidates", "_gamize_fail_reason", "_find_field",
         "_rule_data_line", "_process_full_coin_claim_detailed"}
 ns = {"_RULE_NAME_KEYS": ("rule_name","ruleName","streak_rule_name","streakRuleName","gamification_rule_name","campaign_rule_name","rule_code","ruleCode"), "_THREAD_LOCAL": threading.local(),
       "esc": lambda v: str(v),
