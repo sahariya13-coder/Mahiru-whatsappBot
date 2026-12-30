@@ -561,6 +561,7 @@ async function updateCommand(sock, chatId, message, zipOverride) {
     try {
         await stage('💾 Update-এর আগে backup check হচ্ছে (automatic backup file দিনে একবারই আসে)…', 5, 'backup check হচ্ছে...');
         const preBackup = await backupBeforeUpdate();
+        const coreBefore = require('../lib/hotReload').snapshotCore();
         await stage(preBackup.skipped
             ? '✅ আজকের automatic backup file আগেই পাঠানো হয়েছে — আবার পাঠানো হলো না। 🔄 বট আপডেট হচ্ছে…'
             : `✅ Pre-update backup Telegram-এ পাঠানো হইছে (${preBackup.fileName})। 🔄 বট আপডেট হচ্ছে…`, 15, 'update শুরু হচ্ছে...');
@@ -584,12 +585,21 @@ async function updateCommand(sock, chatId, message, zipOverride) {
             await stage('📦 নতুন package install হচ্ছে…', 90, 'package install হচ্ছে...');
             await run('npm install --legacy-peer-deps --no-audit --no-fund');
         }
+        // Restart chara update (Msk 2026-12-30): core file na bodlaile
+        // socket connected rekhe handler hot reload, restart na.
+        const hot = require('../lib/hotReload');
+        const coreChanged = hot.changedCore(coreBefore);
+        if (!coreChanged.length) {
+            try {
+                const { cleared } = hot.reloadHandlers();
+                await stage('✅ আপডেট সম্পন্ন। Restart ছাড়াই নতুন code চালু হয়েছে, WhatsApp connected আছে।\n• Reload হয়েছে: ' + cleared + 'টি file\nনতুন সংস্করণ দেখতে .ping লিখুন।', 100, 'সম্পন্ন, restart লাগেনি');
+                return;
+            } catch (e) {
+                console.error('[update] hot reload fail, restart-e jachhi:', e?.message || e);
+            }
+        }
         try {
-            const v = require('../settings').version || '';
-            // Ekই message edit (Msk 2026-12-17): সম্পন্ন -> restart-er
-            // por connect hoile oi message-tai edit hoye connected
-            // dekhabe. Tai statusKey persist, boot-e index.js edit kore.
-            await stage('✅ আপডেট সম্পন্ন। বট রিস্টার্ট হচ্ছে…', 100, 'সম্পন্ন, restart হচ্ছে...');
+            await stage('✅ আপডেট সম্পন্ন। মূল অংশ বদলেছে (' + (coreChanged.join(', ') || 'hot reload হয়নি') + '), তাই বট রিস্টার্ট হচ্ছে…', 100, 'সম্পন্ন, restart হচ্ছে...');
             try { require('../lib/restartNotice').saveRestartNotice({ chatId, messageId: statusKey?.id || null, kind: 'update', channel: 'whatsapp' }); } catch {}
             await new Promise(r => setTimeout(r, 3000));
         } catch {

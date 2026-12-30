@@ -176,7 +176,11 @@ try {
 // Recover missing/corrupt local data before loading modules that read JSON settings.
 const persistentDataReady = require('./lib/persistent_data').start()
 const axios = require('axios')
-let handleMessages, handleGroupParticipantUpdate, handleStatus;
+// Hot reload (Msk 2026-12-30): wrapper stable, bhitore handler
+// global theke ashe — update-e socket na chhuye handler bodlay.
+const handleMessages = (...a) => global.__mahiruHandlers.handleMessages(...a);
+const handleGroupParticipantUpdate = (...a) => global.__mahiruHandlers.handleGroupParticipantUpdate(...a);
+const handleStatus = (...a) => global.__mahiruHandlers.handleStatus(...a);
 let _PhoneNumber = null;
 const PhoneNumber = (...a) => (_PhoneNumber ??= require('awesome-phonenumber'))(...a); // lazy: heavy lib, only for name fallback
 const { imageToWebp, videoToWebp, writeExifImg, writeExifVid } = require('./lib/exif')
@@ -1478,7 +1482,7 @@ persistentDataReady.then(async () => {
     try { require('./lib/watchdogBridge').setMainSocketGetter(() => activeSocket); } catch (_) {}
     try { require('./lib/watchdogHeartbeat').startWatchdogHeartbeat(() => activeSocket); } catch (_) {}
     // Load handlers and data-backed state only after local data recovery.
-    ({ handleMessages, handleGroupParticipantUpdate, handleStatus } = require('./main'));
+    global.__mahiruHandlers = require('./main');
     // Clean only dedicated temp folders; session, database and backups are excluded.
     require('./lib/safeAutoCleanup').start();
     if (transferBlocked) {

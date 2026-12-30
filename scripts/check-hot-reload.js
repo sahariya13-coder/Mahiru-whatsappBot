@@ -1,0 +1,15 @@
+const assert = require('assert');
+const fs = require('fs');
+const hot = require('../lib/hotReload');
+const before = hot.snapshotCore();
+assert.deepStrictEqual(hot.changedCore(before), [], 'core unchanged');
+const fake = { ...before, 'index.js': 'x' };
+assert.deepStrictEqual(hot.changedCore(fake), ['index.js'], 'core change dhora pore');
+const idx = fs.readFileSync('index.js', 'utf8');
+assert.ok(idx.includes('global.__mahiruHandlers.handleMessages'), 'index wrapper');
+assert.ok(!idx.includes('({ handleMessages'), 'purano assignment nai');
+const upd = fs.readFileSync('commands/update.js', 'utf8');
+assert.ok(upd.includes('reloadHandlers()'), 'update hot reload');
+assert.ok(upd.includes('Restart ছাড়াই'), 'card lekha');
+assert.ok(upd.includes('মূল অংশ বদলেছে'), 'core card lekha');
+console.log('check-hot-reload PASS');
